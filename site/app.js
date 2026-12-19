@@ -126,7 +126,7 @@ function drawChips() {
     `<a href="#${esc(p.id)}" aria-current="${current && current.id === p.id}">${esc(p.name)}</a>`).join('');
   const isSaved = current && saved.includes(current.id);
   $('#star').setAttribute('aria-pressed', String(!!isSaved));
-  $('#star').textContent = isSaved ? 'Saved ✓ (tap to remove)' : 'Save place';
+  $('#star').textContent = isSaved ? '★ Saved' : '☆ Save';
 }
 
 function placeFromHash() {
@@ -217,6 +217,21 @@ function drawHero() {
   $('#signtext').textContent = v ? v.text : (hero.roadDone ? 'No pass report here' : 'Checking…');
   $('#signsub').textContent = v ? v.sub : (hero.roadDone ? 'See the official road links below' : '');
 }
+// A sensor only speaks for this spot if it sits at about the same elevation (Government Camp is 2,000 ft below Timberline).
+async function pickSensor(list, p, maxKm) {
+  const c = list.filter((x) => x.lat != null && km(p.lat, p.lon, x.lat, x.lon) < maxKm)
+    .sort((a, b) => km(p.lat, p.lon, a.lat, a.lon) - km(p.lat, p.lon, b.lat, b.lon)).slice(0, 6);
+  if (!c.length) return null;
+  const pe = p.elevFt || hero.elevFt;
+  if (!pe) return c[0];
+  try {
+    const d = await cached(`el${c.map((x) => `${x.lat},${x.lon}`).join(';')}`, 864e5, () =>
+      getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${c.map((x) => x.lat).join(',')}&longitude=${c.map((x) => x.lon).join(',')}`));
+    const i = d.elevation.findIndex((e) => Math.abs(ft(e) - pe) <= 800);
+    if (i >= 0) c[i].elevFt = ft(d.elevation[i]);
+    return i >= 0 ? c[i] : null;
+  } catch { return null; }
+}
 function setTemp(v, src, rank) {
   if (v == null || isNaN(v)) return;
   if (hero.rank != null && hero.rank <= rank) return;
@@ -261,10 +276,9 @@ async function loadRoads(p, t) {
         ${best.zones.length ? `<details><summary>Snow zones and minimum chain rules (${best.zones.length})</summary><ul class="list small">${best.zones.map((z) => `<li><b>${esc(z.segment)}</b>${esc(z.area)}<br>${esc(z.rule)}</li>`).join('')}</ul></details>` : ''}
         ${best.stations.length ? `<details><summary>Road weather stations (${best.stations.length})</summary><ul class="list small">${best.stations.map((s) => `<li><b>${esc(s.name)}</b>${['Temp', 'Road Surface Temp', 'Wind', 'Visibility'].filter((k) => s[k]).map((k) => `${esc(k)}: ${esc(s[k])}`).join(' · ')} <span class="muted">· ${esc(s.Updated || '')}</span></li>`).join('')}</ul></details>` : ''}
         ${best.other.map((o) => `<p class="small"><b>${esc(o.title)}:</b> ${esc(o.text)}</p>`).join('')}`);
-      const st = best.stations.filter((s) => s.Temp && s.lat != null)
-        .sort((a, b) => km(p.lat, p.lon, a.lat, a.lon) - km(p.lat, p.lon, b.lat, b.lon))[0];
-      if (st && km(p.lat, p.lon, st.lat, st.lon) < 15 && t === token) {
-        setTemp(parseFloat(st.Temp), `ODOT road sensor, ${st.name.replace(/ MP [\d.]+$/, '')}, ${ago(parseLocal(st.Updated)) || st.Updated || ''}`, 1);
+      const st = await pickSensor(best.stations.filter((s) => s.Temp), p, 15);
+      if (st && t === token) {
+        setTemp(parseFloat(st.Temp), `ODOT road sensor, ${st.name.replace(/ MP [\d.]+$/, '')}${st.elevFt ? ` (${st.elevFt.toLocaleString()} ft)` : ''}, ${ago(parseLocal(st.Updated)) || st.Updated || ''}`, 1);
         if (st['Road Surface Temp']) F.surface = parseFloat(st['Road Surface Temp']);
         srcNote('ODOT road weather sensor', parseLocal(st.Updated));
       }
@@ -304,9 +318,9 @@ async function loadRoads(p, t) {
             ${x.note ? `<p class="small">${esc(x.note)}</p>` : ''}
             <p class="small muted">Reported ${esc(ago(new Date(x.updated).getTime()))} (${esc(fmtTime(x.updated))})${x.commercial && !/no restriction/i.test(x.commercial) ? ` · Trucks: ${esc(x.commercial)}` : ''}</p></div>`; }).join('')}</div>`);
       }
-      const st = d.stations.filter((x) => x.temp != null && dist(x) < 10).sort((a, b) => dist(a) - dist(b))[0];
+      const st = await pickSensor(d.stations.filter((x) => x.temp != null), p, 12);
       if (st && t === token) {
-        setTemp(st.temp, `ODOT road sensor, ${st.name}, ${ago(parseLocal(st.updated)) || st.updated}`, 1);
+        setTemp(st.temp, `ODOT road sensor, ${st.name}${st.elevFt ? ` (${st.elevFt.toLocaleString()} ft)` : ''}, ${ago(parseLocal(st.updated)) || st.updated}`, 0.9);
         if (st.road != null) F.surface = st.road;
       }
       const inc = d.incidents.filter((x) => dist(x) < 25 && !/Road Work/.test(x.type) || (dist(x) < 8 && /Road Work/.test(x.type)))
@@ -373,11 +387,10 @@ async function loadRoads(p, t) {
         `<li>${a.RoadClosedFlag ? '<span class="tag closed">Closed</span>' : ''}<span class="tag">${esc(a.Road || '')} ${esc(a.RoadDirection || '')}</span>${esc(a.HeadlineMessage)}
         ${a.LastModifiedDate ? `<span class="small muted"> · ${esc(fmtTime(a.LastModifiedDate))}</span>` : ''}</li>`).join('')}</ul>`);
       cm.features.slice(0, 8).forEach((f) => cams.push({ title: f.attributes.CameraTitle, url: f.attributes.ImageURL, src: 'WSDOT' }));
-      const wst = ws.features.filter((f) => f.attributes.TemperatureFarhenheit && !isNaN(+f.attributes.TemperatureFarhenheit))
-        .sort((a, b) => km(p.lat, p.lon, a.geometry.y, a.geometry.x) - km(p.lat, p.lon, b.geometry.y, b.geometry.x))[0];
-      if (wst && km(p.lat, p.lon, wst.geometry.y, wst.geometry.x) < 8 && t === token) {
+      const wst = await pickSensor(ws.features.filter((f) => f.attributes.TemperatureFarhenheit && !isNaN(+f.attributes.TemperatureFarhenheit)).map((f) => ({ ...f, lat: f.geometry.y, lon: f.geometry.x })), p, 10);
+      if (wst && t === token) {
         const a = wst.attributes;
-        setTemp(+a.TemperatureFarhenheit, `WSDOT road sensor, ${a.WeatherStationDescription}, ${ago(a.WeatherReportDateTime)}`, 1);
+        setTemp(+a.TemperatureFarhenheit, `WSDOT road sensor, ${a.WeatherStationDescription}${wst.elevFt ? ` (${wst.elevFt.toLocaleString()} ft)` : ''}, ${ago(a.WeatherReportDateTime)}`, 1);
         srcNote('WSDOT road weather sensor', a.WeatherReportDateTime);
       }
     } catch {}
@@ -667,7 +680,7 @@ document.addEventListener('click', (e) => {
 
 // ---------- Open-Meteo: model comparison + snow level + current ----------
 async function loadModels(p, t) {
-  const multiP = getJSON(`${P.omBase}&forecast_days=7&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min&models=${MODELS.map((m) => m.k).join(',')}`);
+  const multiP = getJSON(`${P.omBase}&forecast_days=7&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min&hourly=snowfall_water_equivalent,temperature_2m&models=${MODELS.map((m) => m.k).join(',')}`);
 
   P.meteo.then(async (d) => {
     if (t !== token) return;
@@ -701,8 +714,20 @@ async function loadModels(p, t) {
     if (t !== token) return;
     srcNote('Open-Meteo models (GFS, ECMWF, GEM, ICON, NBM)', Date.now());
     const days = d.daily.time;
+    // Open-Meteo turns each global model's snow water into depth with a fixed 7:1 ratio. Mountain snow is
+    // usually fluffier than that, so we redo it hour by hour with a temperature-based ratio. NBM has its own snowfall.
+    const slrAt = (tF) => { const T = [[36, 5], [34, 6], [32, 8], [28, 10], [24, 12], [20, 14], [14, 15]];
+      if (tF >= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (tF >= T[i][0]) { const [a, x] = T[i - 1], [b, y] = T[i]; return y + (x - y) * (tF - b) / (a - b); } return 15; };
+    const ratioSnow = (m) => {
+      const swe = d.hourly?.[`snowfall_water_equivalent_${m.k}`], tmp = d.hourly?.[`temperature_2m_${m.k}`];
+      if (!swe?.some((v) => v != null)) return null;
+      const by = {};
+      d.hourly.time.forEach((tm, i) => { if (swe[i] != null) by[tm.slice(0, 10)] = (by[tm.slice(0, 10)] || 0) + swe[i] * slrAt(tmp?.[i] ?? 32); });
+      return days.map((k) => (k in by ? Math.round(by[k] * 10) / 10 : null));
+    };
     const cols = MODELS.filter((m) => d.daily[`snowfall_sum_${m.k}`]?.some((v) => v != null))
-      .map((m) => ({ ...m, vals: days.map((_, i) => d.daily[`snowfall_sum_${m.k}`]?.[i]) }));
+      .map((m) => ({ ...m, vals: (m.k !== 'ncep_nbm_conus' && ratioSnow(m)) || days.map((_, i) => d.daily[`snowfall_sum_${m.k}`]?.[i]) }));
+    F.ratioNote = true;
     if (grid?.properties?.snowfallAmount) {
       const tz = (await P.point)?.properties?.timeZone || d.timezone, sums = {};
       for (const [tm, v] of hourly(grid.properties.snowfallAmount, true)) { const k = dayKey(tm, tz); sums[k] = (sums[k] || 0) + v / 25.4; }
@@ -733,7 +758,7 @@ async function loadModels(p, t) {
       }).join('')}
       <tr class="tot"><td>Total</td>${cols.map((c) => `<td><span class="n">${num(tot(c), 0)} in</span></td>`).join('')}<td class="hl"></td></tr>
       </tbody></table></div>
-      <p class="small muted">Snowfall in inches. <b>NWS forecasters</b> is the National Weather Service's own forecast, made by people who weigh all the models (it covers about the next ${nwsDays || 7} days). <b>NBM</b> is the National Blend of Models, a bias-corrected US blend. The others are raw global models via Open-Meteo${p.elevFt ? `, adjusted to ${p.elevFt.toLocaleString()} ft` : ''}. Where they agree, trust the number more.</p>`);
+      <p class="small muted">Snowfall in inches. <b>NWS forecasters</b> is the National Weather Service's own forecast, made by people who weigh all the models (it covers about the next ${nwsDays || 7} days). <b>NBM</b> is the National Blend of Models, a bias-corrected US blend. The others are global models via Open-Meteo, with snow depth worked out here from each model's snow water using a temperature-based snow-to-liquid ratio (about 8:1 near freezing, up to 15:1 in cold snow) instead of a fixed 7:1${p.elevFt ? `, adjusted to ${p.elevFt.toLocaleString()} ft` : ''}. Where they agree, trust the number more.</p>`);
   } catch (e) {
     set('s-snow', fail('the forecast models (Open-Meteo)', 'https://open-meteo.com/'));
   }
@@ -758,7 +783,7 @@ async function loadSnotel(p, t) {
     const sign = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${v} in`);
     F.snotel = { name: st.n, elev: st.e, depth: last.value, d24: ch(d24), d72: ch(d72), temp: tb.length ? tb[tb.length - 1].value : null, at: last.date };
     srcNote(`SNOTEL ${st.n} snow sensor`, null, `Last reading ${last.date} (station local time)`);
-    if (tb.length && st.d < 8) setTemp(tb[tb.length - 1].value, `SNOTEL sensor, ${st.n}, ${last.date.slice(11)}`, 3);
+    if (tb.length && st.d < 10 && Math.abs(st.e - (current.elevFt || hero.elevFt || st.e)) <= 800) setTemp(tb[tb.length - 1].value, `SNOTEL sensor, ${st.n} (${st.e.toLocaleString()} ft), ${last.date.slice(11)}`, 3);
     drawHero();
     set('s-obs', `<div class="obs">
         <div><span class="k">On the ground</span><b>${esc(last.value)} in</b></div>
@@ -772,7 +797,7 @@ async function loadSnotel(p, t) {
   }
 }
 
-// ---------- avalanche ----------
+// ---------- avalanche: the official forecast in full ----------
 function inPoly(x, y, rings) {
   let inside = false;
   for (const ring of rings) {
@@ -784,10 +809,32 @@ function inPoly(x, y, rings) {
   return inside;
 }
 const DANGER = ['No rating', 'Low', 'Moderate', 'Considerable', 'High', 'Extreme'];
-const DCOL = ['#9aa3a0', '#55b64f', '#fff300', '#f7941e', '#ed1c24', '#231f20'];
-const DINK = ['#111', '#fff', '#111', '#111', '#fff', '#fff'];
+const DCOL = ['#c9cfcc', '#50b848', '#fff200', '#f7941e', '#ed1c24', '#231f20'];
+const DINK = ['#333', '#fff', '#111', '#111', '#fff', '#fff'];
+const BANDS = [['upper', 'Above treeline'], ['middle', 'Near treeline'], ['lower', 'Below treeline']];
+const ASPECTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+const untag = (h) => String(h || '').replace(/<\/p>\s*<p>/g, '\n\n').replace(/<br\s*\/?>/g, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'").replace(/&quot;|&ldquo;|&rdquo;/g, '"').trim();
 
-async function loadAvy(p, t) {
+// The classic avalanche rose: 8 aspects, 3 rings (inner = above treeline, outer = below treeline)
+function rose(cells) {
+  const cx = 50, cy = 50, R = [16, 31, 46];
+  const pt = (r, a) => `${(cx + r * Math.sin(a)).toFixed(2)} ${(cy - r * Math.cos(a)).toFixed(2)}`;
+  let out = '';
+  ASPECTS.forEach((asp, i) => {
+    const a0 = (i - 0.5) * Math.PI / 4, a1 = (i + 0.5) * Math.PI / 4;
+    BANDS.forEach(([band], j) => {
+      const r0 = j === 0 ? 0 : R[j - 1], r1 = R[j];
+      const on = cells.has(`${asp} ${band}`);
+      const d = r0 === 0 ? `M${cx} ${cy}L${pt(r1, a0)}A${r1} ${r1} 0 0 1 ${pt(r1, a1)}Z`
+        : `M${pt(r0, a0)}L${pt(r1, a0)}A${r1} ${r1} 0 0 1 ${pt(r1, a1)}L${pt(r0, a1)}A${r0} ${r0} 0 0 0 ${pt(r0, a0)}Z`;
+      out += `<path d="${d}" fill="${on ? 'var(--rose-on)' : 'var(--rose-off)'}" stroke="var(--card)" stroke-width="1.2"/>`;
+    });
+  });
+  return `<svg class="rose" viewBox="0 0 100 108" role="img" aria-label="${esc([...cells].join(', ') || 'no aspects listed')}">${out}<text x="50" y="106" text-anchor="middle" font-size="9" fill="currentColor">N at top</text></svg>`;
+}
+
+async function avyForecast(p) {
+  // US centers (avalanche.org): find the zone, then read its full forecast
   try {
     const d = await avyLayer();
     const polysOf = (g) => (!g ? [] : g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []);
@@ -803,40 +850,81 @@ async function loadAvy(p, t) {
     }
     if (f) {
       const a = f.properties;
-      const lv = Math.max(0, Math.min(5, a.danger_level || 0));
-      if (t !== token) return;
-      F.avy = { level: lv, name: a.name, away };
-      avyLink = [a.center || 'Avalanche center', a.link || a.center_link];
-      drawLinks();
-      set('s-avy', `<div class="avy"><div class="lvl" style="background:${DCOL[lv]};color:${DINK[lv]}"><b>${lv || '–'}</b></div><div>
-        <p style="margin:0;font-size:20px;font-weight:800">${esc(a.off_season ? 'Off season' : DANGER[lv])}</p>
-        <p class="small muted" style="margin:0">${esc(a.name)} · ${esc(a.center)}</p>
-        ${away ? `<p class="small"><b>This spot is just outside the zone</b>, about ${esc(away)} mi from its edge. Use it as a rough guide only.</p>` : ''}
-        ${a.travel_advice ? `<p class="small">${esc(a.travel_advice)}</p>` : ''}
-        <a href="${esc(a.link || a.center_link)}" target="_blank" rel="noopener">Full forecast</a></div></div>
-        <p class="small muted">Matters if you leave the road (backcountry, snowshoeing, sno-parks), not for driving the pass itself.</p>`);
-      return;
+      const base = { zone: a.name, center: a.center, link: a.link || a.center_link, away, offSeason: a.off_season, travel: a.travel_advice };
+      try {
+        const x = await getJSON(`https://api.avalanche.org/v2/public/product?type=forecast&center_id=${encodeURIComponent(a.center_id)}&zone_id=${encodeURIComponent(f.id)}`);
+        if (!x?.danger?.length) throw new Error('no ratings');
+        const exp = new Date(x.expires_time).getTime();
+        const tz = (await P.point)?.properties?.timeZone || 'America/Los_Angeles';
+        const day0 = exp - 3 * 3600e3;
+        const days = x.danger.map((r) => ({ label: fmtIn(r.valid_day === 'current' ? day0 : day0 + 864e5, tz, { weekday: 'long' }), upper: r.upper || 0, middle: r.middle || 0, lower: r.lower || 0 }));
+        const problems = (x.forecast_avalanche_problems || []).sort((m, n) => m.rank - n.rank).map((m) => ({
+          name: m.name, likelihood: m.likelihood, size: (m.size || []).length ? `Size ${[...new Set(m.size)].join('–')}` : '',
+          cells: new Set(m.location || []), text: untag(m.discussion).slice(0, 600),
+        }));
+        return { ...base, source: 'avalanche.org', issued: new Date(x.published_time).getTime(), expires: exp, author: x.author, days, problems,
+          bottom: untag(x.bottom_line), discussion: untag(x.hazard_discussion) };
+      } catch {
+        return { ...base, source: 'avalanche.org', days: [{ label: 'Today', upper: a.danger_level, middle: null, lower: null, only: true }], problems: [] };
+      }
     }
   } catch {}
+  // Canada (Avalanche Canada)
   if (p.lat > 48.3) {
-    try {
-      const d = await getJSON(`https://api.avalanche.ca/forecasts/en/products/point?lat=${p.lat}&long=${p.lon}`);
-      if (t !== token) return;
-      const r = d.report, today = r.dangerRatings?.[0];
-      const band = (k) => today?.ratings?.[k];
-      const lvl = (b) => ({ low: 1, moderate: 2, considerable: 3, high: 4, extreme: 5 }[b?.rating?.value] || 0);
-      const top = Math.max(...['alp', 'tln', 'btl'].map((k) => lvl(band(k))));
-      F.avy = { level: top, name: r.title };
-      avyLink = ['Avalanche Canada', d.url]; drawLinks();
-      set('s-avy', `<div class="avy"><div class="lvl" style="background:${DCOL[top]};color:${DINK[top]}"><b>${top || '–'}</b></div><div>
-        <p style="margin:0;font-size:20px;font-weight:800">${esc(DANGER[top])} <span class="small muted">${esc(today?.date?.display || '')}</span></p>
-        <p class="small muted" style="margin:0">${esc(r.title)} · Avalanche Canada</p>
-        <div class="bands">${['alp', 'tln', 'btl'].map((k) => band(k) ? `<div><i style="background:${DCOL[lvl(band(k))]}"></i>${esc(band(k).display)}: ${esc(band(k).rating.display)}</div>` : '').join('')}</div>
-        <a href="${esc(d.url)}" target="_blank" rel="noopener">Full forecast</a></div></div>`);
-      return;
-    } catch {}
+    const d = await getJSON(`https://api.avalanche.ca/forecasts/en/products/point?lat=${p.lat}&long=${p.lon}`);
+    const r = d.report;
+    const lv = (b) => ({ low: 1, moderate: 2, considerable: 3, high: 4, extreme: 5 }[b?.rating?.value] || 0);
+    const elevMap = { alpine: 'upper', treeline: 'middle', 'below treeline': 'lower' };
+    const list = (s) => String(s || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    return {
+      source: 'Avalanche Canada', zone: r.title, center: 'Avalanche Canada', link: d.url, away: 0,
+      issued: new Date(r.dateIssued).getTime(), expires: new Date(r.validUntil).getTime(), author: r.forecaster,
+      days: (r.dangerRatings || []).map((x) => ({ label: x.date?.display || '', upper: lv(x.ratings?.alp), middle: lv(x.ratings?.tln), lower: lv(x.ratings?.btl) })),
+      problems: (r.problems || []).map((m) => {
+        const fac = (k) => (m.factors || []).find((x) => x.type?.value === k)?.graphic?.alt || '';
+        const els = list(fac('elevation')).map((e) => elevMap[e]).filter(Boolean), asp = list(fac('aspect'));
+        return { name: m.type?.display, likelihood: fac('likelihood').trim().toLowerCase(), size: fac('expectedSize').trim() ? `Size ${fac('expectedSize').trim()}` : '',
+          cells: new Set(asp.flatMap((x) => els.map((e) => `${x} ${e}`))), text: untag(m.comment) };
+      }),
+      bottom: untag(r.highlights), discussion: untag((r.summaries || []).map((x) => `<p><b>${x.type?.display}</b></p>${x.content}`).join('')),
+    };
   }
-  if (t === token) set('s-avy', '<p class="muted">No avalanche forecast covers this spot.</p>');
+  return null;
+}
+
+async function loadAvy(p, t) {
+  let a;
+  try { a = await avyForecast(p); } catch { a = undefined; }
+  if (t !== token) return;
+  if (a === undefined) { set('s-avy', fail('the avalanche forecast', 'https://avalanche.org/')); return; }
+  if (!a) { set('s-avy', '<p class="muted">No avalanche center forecasts this spot.</p>'); return; }
+  avyLink = [`${a.center}: ${a.zone}`, a.link]; drawLinks();
+  const today = a.days[0] || {};
+  const top = Math.max(today.upper || 0, today.middle || 0, today.lower || 0);
+  F.avy = { level: top, name: a.zone, away: a.away };
+  srcNote(`${a.center} avalanche forecast`, a.issued || null, a.expires && Date.now() > a.expires ? 'Expired: the next forecast is not out yet.' : '');
+  const chip = (v) => `<span class="dchip" style="background:${DCOL[v || 0]};color:${DINK[v || 0]}">${v ? `${v} · ${DANGER[v]}` : 'No rating'}</span>`;
+  const expired = a.expires && Date.now() > a.expires;
+  const when = (ms) => fmtTime(ms);
+  set('s-avy', `
+    ${a.offSeason ? '<p class="note">This center is in its off season, so there is no daily forecast.</p>' : ''}
+    ${expired ? `<p class="note warn">This forecast expired ${esc(ago(a.expires))}. The new one usually comes out in the evening; the ratings below may be out of date.</p>` : ''}
+    ${a.away ? `<p class="note">This spot is about ${esc(a.away)} mi outside the ${esc(a.zone)} zone, the nearest one, so use it as a rough guide.</p>` : ''}
+    <div class="avyhead">
+      <div class="avybig" style="background:${DCOL[top]};color:${DINK[top]}"><b>${top || '–'}</b><span>${esc(DANGER[top])}</span></div>
+      <div><p class="avyzone">${esc(a.zone)}</p><p class="small muted">${esc(a.center)}${a.author ? ` · ${esc(a.author)}` : ''}${a.issued ? ` · issued ${esc(when(a.issued))}` : ''}${a.expires ? ` · ${expired ? 'expired' : 'valid until'} ${esc(when(a.expires))}` : ''}</p></div>
+    </div>
+    ${today.only ? '' : `<table class="dtab"><thead><tr><th></th>${a.days.map((d) => `<th>${esc(d.label)}</th>`).join('')}</tr></thead><tbody>
+      ${BANDS.map(([k, n]) => `<tr><th>${n}</th>${a.days.map((d) => `<td>${chip(d[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`}
+    ${a.bottom ? `<div class="bline"><h3>Bottom line</h3>${a.bottom.split(/\n\n/).map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : a.travel ? `<p>${esc(a.travel)}</p>` : ''}
+    ${a.problems.length ? `<h3 class="avysub">Avalanche problems</h3><div class="probs">${a.problems.map((m, i) => `<div class="prob">
+        ${rose(m.cells)}
+        <div><p class="pn">${i + 1}. ${esc(m.name)}</p>
+        <p class="small">${esc([m.likelihood && m.likelihood[0].toUpperCase() + m.likelihood.slice(1), m.size].filter(Boolean).join(' · '))}</p>
+        ${m.text ? `<details><summary class="small">Details</summary><p class="small">${esc(m.text)}</p></details>` : ''}</div></div>`).join('')}</div>
+      <p class="small muted">Dark sectors on each rose are the slopes where the problem exists: the direction a slope faces, and its elevation (center ring above treeline, outer ring below).</p>` : ''}
+    ${a.discussion ? `<details><summary>Forecaster's discussion</summary>${a.discussion.split(/\n\n/).map((x) => `<p class="small">${esc(x)}</p>`).join('')}</details>` : ''}
+    <p class="small muted">This is about backcountry slopes (skiing, snowshoeing, sno-parks), not the plowed highway. Read the <a href="${esc(a.link)}" target="_blank" rel="noopener">full forecast</a> before you go out.</p>`);
 }
 
 // ---------- the bottom line ----------
@@ -969,6 +1057,49 @@ function route() {
   const p = placeFromHash() || PRESETS.find((x) => x.id === store.get('rw.current', '')) || extra[store.get('rw.current', '')] || allPlaces()[0] || PRESETS[0];
   show(p);
 }
+
+// ---------- ask Claude about this place ----------
+function contextText() {
+  const p = current, L = [];
+  const tz = F.tz;
+  L.push(`Place: ${p.name} (${p.sub || ''}), ${(F.elev || p.elevFt || '?').toLocaleString()} ft, lat ${p.lat.toFixed(3)}, lon ${p.lon.toFixed(3)}.`);
+  L.push(`Data as of ${new Date().toLocaleString()} (from my Pass Report app).`);
+  const sum = document.querySelector('#s-sum .body');
+  if (sum) L.push(`\nSUMMARY\n${sum.innerText.replace(/\n{2,}/g, '\n').trim()}`);
+  const road = document.querySelector('#s-road .body');
+  if (road) L.push(`\nROAD REPORTS\n${road.innerText.replace(/\n{2,}/g, '\n').trim().slice(0, 1500)}`);
+  if (F.allHours?.length) {
+    const keys = [...new Set(F.allHours.map((h) => h.day))].slice(0, 7);
+    L.push('\nDAY BY DAY (forecast at this elevation)');
+    for (const k of keys) {
+      const d = dayStats(k); if (!d) continue;
+      const per = (F.periods || []).filter((x) => dayKey(new Date(x.startTime).getTime(), tz) === k).map((x) => `${x.name}: ${x.detailedForecast}`).join(' ');
+      L.push(`${k}: high ${Math.round(d.hi)}F low ${Math.round(d.lo)}F, snow ${inch(d.snow)} in, rain ${Math.round(d.rain * 100) / 100} in, snow level ${d.lvLo != null ? `${Math.round(d.lvLo)}-${Math.round(d.lvHi)} ft` : '?'}, max gust ${Math.round(d.gust)} mph. ${per ? `NWS: ${per}` : ''}`);
+    }
+  }
+  const md = F.modelDays;
+  if (md) L.push(`\nSNOW BY SOURCE (in/day, ${md.days.join(', ')})\n${md.cols.map((c) => `${c.n}: ${c.vals.map((v) => (v == null ? '-' : v)).join(', ')}`).join('\n')}`);
+  if (F.snotel) L.push(`\nMEASURED: ${F.snotel.depth} in snow on the ground at SNOTEL ${F.snotel.name} (${F.snotel.elev} ft), 24 h change ${F.snotel.d24} in.`);
+  const avy = document.querySelector('#s-avy .body');
+  if (avy) L.push(`\nAVALANCHE FORECAST\n${avy.innerText.replace(/\n{2,}/g, '\n').trim().slice(0, 1800)}`);
+  if (F.alerts?.length) L.push(`\nNWS ALERTS: ${F.alerts.map((a) => `${a.event} until ${a.ends || '?'}`).join('; ')}`);
+  return L.join('\n');
+}
+function askClaude(q) {
+  q = (q || '').trim();
+  if (!q) { $('#askq').focus(); return; }
+  const prompt = `I'm planning mountain travel and want a straight answer. Below is live road, weather and avalanche data for one place, from official sources (state DOTs, National Weather Service, forecast models, SNOTEL, avalanche centers). Answer my question using this data, say how confident you are, point out where the sources disagree or the data is old, and tell me what to check before I go. Don't make up conditions that aren't in the data.\n\nMY QUESTION: ${q}\n\n----- DATA -----\n${contextText()}`.slice(0, 13000);
+  const done = (copied) => {
+    $('#askmsg').innerHTML = `Opened Claude with your question and this page's data.${copied ? ' If the message box there is empty, paste: it is copied.' : ''}`;
+  };
+  // links over ~8 KB can be refused, so the link carries a shorter version; the full one is on the clipboard
+  const url = `https://claude.ai/new?q=${encodeURIComponent(prompt.length > 6500 ? `${prompt.slice(0, 6400)}\n[...more data in my clipboard]` : prompt)}`;
+  const w = window.open(url, '_blank', 'noopener');
+  if (!w) location.href = url;
+  navigator.clipboard?.writeText(prompt).then(() => done(true), () => done(false)) || done(false);
+}
+$('#askform').addEventListener('submit', (e) => { e.preventDefault(); askClaude($('#askq').value); });
+$('#asksug').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { $('#askq').value = b.textContent; askClaude(b.textContent); } });
 
 // ---------- search ----------
 let sTimer = null, sResults = [];

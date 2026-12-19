@@ -13,9 +13,6 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -42,8 +39,8 @@
       <p class="sub" id="psub">&nbsp;</p>
       <h1 id="pname">Loading…</h1>
       <p class="now" id="pnow">&nbsp;</p>
-      <div class="pills" id="ppills"></div>
-      <button id="star" class="star" type="button" aria-pressed="false">Save place</button>
+      <div class="placeact"><div class="pills" id="ppills"></div>
+      <button id="star" class="star" type="button" aria-pressed="false">Save place</button></div>
     </div>
     <div class="sign" id="sign" data-g="0">
       <span class="k">Road</span>
@@ -63,21 +60,26 @@
   <button type="button" data-jump="s-alerts">Alerts</button>
   <button type="button" data-jump="s-fcst">NWS</button>
   <button type="button" data-jump="s-avy">Avalanche</button>
+  <button type="button" data-jump="s-ask">Ask Claude</button>
   <button type="button" data-jump="s-fresh">Sources</button>
 </nav>
 
 <main class="wrap grid">
   <section id="s-sum" class="card wide sum"><h2>Bottom line</h2><div class="body"></div><p class="stamp small muted" id="stamp"></p></section>
   <section id="s-days" class="card wide"><h2>Day by day <span class="small muted">tap a day</span></h2><div class="body"></div></section>
+  <section id="s-ask" class="card wide ask"><h2>Ask Claude about this place</h2>
+    <form id="askform" class="askform"><input id="askq" type="text" placeholder="e.g. Is Saturday morning a good time to drive over?" aria-label="Your question" enterkeyhint="send"><button type="submit">Ask</button></form>
+    <div id="asksug" class="asksug"><button type="button">Do I need chains today?</button><button type="button">Best day this week to drive over?</button><button type="button">Best powder day this week?</button><button type="button">How sure are these snow totals?</button></div>
+    <p class="small muted" id="askmsg">Opens Claude with your question and everything on this page, so the answer uses this live data.</p></section>
   <section id="s-road" class="card wide"><h2>Road conditions</h2><div class="body"></div></section>
   <section id="s-cams" class="card wide"><h2>Cameras</h2><div class="body"></div></section>
   <section id="s-snow" class="card wide"><h2>Snow forecast: every source side by side</h2><div class="body"></div></section>
+  <section id="s-avy" class="card wide"><h2>Avalanche forecast</h2><div class="body"></div></section>
   <section id="s-obs" class="card"><h2>Snow on the ground (measured)</h2><div class="body"></div></section>
   <section id="s-alerts" class="card"><h2>Weather alerts</h2><div class="body"></div></section>
   <section id="s-fcst" class="card"><h2>National Weather Service forecast</h2><div class="body"></div></section>
   <section id="s-level" class="card"><h2>Snow level vs. this spot</h2><div class="body"></div></section>
-  <section id="s-avy" class="card"><h2>Avalanche danger (backcountry)</h2><div class="body"></div></section>
-  <section id="s-afd" class="card"><h2>Forecaster discussion</h2><div class="body"></div></section>
+  <section id="s-afd" class="card wide"><h2>Forecaster discussion</h2><div class="body"></div></section>
   <section id="s-links" class="card wide"><h2>More sources</h2><div class="body"></div></section>
   <details id="s-fresh" class="card wide fresh"><summary><h2>Where this comes from, and how fresh</h2></summary><div class="body"></div></details>
 </main>
