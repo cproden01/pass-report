@@ -212,10 +212,13 @@ function drawHero() {
     ? `<b>${esc(Math.round(hero.temp))}°F</b> ${esc(hero.wx || '')} <span class="small">· ${esc(hero.tempSrc || '')}</span>${hero.model ? `<br><span class="small">Models now: ${esc(hero.model)}</span>` : ''}` : '&nbsp;';
   $('#ppills').innerHTML = (hero.alerts || []).slice(0, 3).map((a) =>
     `<button type="button" class="pill ${/warning/i.test(a) ? 'warn' : 'watch'}" data-jump="s-alerts">${esc(a)}</button>`).join('');
-  const v = hero.road;
+  const v = hero.road, sc = hero.score;
   $('#sign').dataset.g = v ? v.g : 0;
-  $('#signtext').textContent = v ? v.text : (hero.roadDone ? 'No pass report here' : 'Checking…');
-  $('#signsub').textContent = v ? v.sub : (hero.roadDone ? 'See the official road links below' : '');
+  $('#sign').style.setProperty('--sc', sc ? SCORE_COL[sc.s] : '#9aa3a0');
+  $('#signscore').innerHTML = sc ? `<b>${sc.s}</b><i>/10</i>` : '';
+  $('#signk').textContent = sc ? `Road · ${SCORE_WORD(sc.s)}${sc.est ? ' (estimate)' : ''}` : 'Road';
+  $('#signtext').textContent = v ? v.text : (hero.roadDone ? 'No crew report here' : 'Checking…');
+  $('#signsub').textContent = v ? v.sub : (hero.roadDone ? (sc ? 'Rating estimated from the forecast' : 'See the official road links') : '');
 }
 // A sensor only speaks for this spot if it sits at about the same elevation (Government Camp is 2,000 ft below Timberline).
 async function pickSensor(list, p, maxKm) {
@@ -596,6 +599,7 @@ function drawDays() {
   if (!F.allHours?.length) return;
   const keys = [...new Set(F.allHours.map((h) => h.day))].slice(0, 7);
   const days = keys.map(dayStats).filter(Boolean);
+  days.forEach((d, i) => { d.prevWet = i > 0 ? days[i - 1].snow >= 0.3 || days[i - 1].rain >= 0.1 : F.snotel?.d24 > 0; });
   if (selFor !== current.id || !keys.includes(selDay)) { selDay = keys[0]; selFor = current.id; }
   const name = (k, i) => (i === 0 ? 'Today' : fmtDay(k));
   const r = (x) => Math.round(x);
@@ -604,6 +608,7 @@ function drawDays() {
       <span class="di" aria-label="${esc(iconWord[icon(d.type, d.code)])}">${icon(d.type, d.code)}</span>
       <span class="dt"><b>${r(d.hi)}°</b> ${r(d.lo)}°</span>
       <span class="ds">${d.snow >= 0.1 ? `${inch(d.snow)}″ snow` : d.rain >= 0.03 ? `${Math.round(d.rain * 100) / 100}″ rain` : '&nbsp;'}</span>
+      <span class="dr" style="--sc:${SCORE_COL[dayScore(d).s]}">Road ${i === 0 && F.score ? F.score.s : dayScore(d).s}</span>
     </button>`).join('')}</div><div id="daydetail"></div>`);
   drawDay(selDay);
 }
@@ -660,7 +665,7 @@ function drawDay(k) {
       </div>`).join('')}</div></div>
     <p class="small muted">Every 3 hours: temperature, snow or rain in inches (or chance of precipitation), and wind gusts. From ${esc(F.hoursSrc || 'the forecast')}${F.elev ? ` at ${F.elev.toLocaleString()} ft` : ''}.</p>
     <div class="drive" data-g="${today && road ? Math.max(road.g, est.g) : est.g}">
-      <h4>Driving${today ? '' : ' (forecast estimate)'}</h4>
+      <h4>Driving${today ? '' : ' (forecast estimate)'} ${scoreBadge(today && F.score ? F.score : dayScore(d))}</h4>
       ${today && road ? `<p><b>Reported now:</b> ${esc(road.text)}${road.pave ? `, ${esc(String(road.pave).toLowerCase())}` : ''} <span class="small muted">(${esc(road.src)}${road.at ? `, ${esc(ago(road.at))}` : ''})</span></p><p><b>Rest of today:</b> ${esc(est.text)}</p>`
         : `<p>${esc(est.text)}</p>`}
       ${F.zoneRule ? `<p class="small"><b>Standing rule here:</b> ${esc(F.zoneRule)}</p>` : ''}
@@ -927,6 +932,122 @@ async function loadAvy(p, t) {
     <p class="small muted">This is about backcountry slopes (skiing, snowshoeing, sno-parks), not the plowed highway. Read the <a href="${esc(a.link)}" target="_blank" rel="noopener">full forecast</a> before you go out.</p>`);
 }
 
+// ---------- road rating: 0 = dry road, 10 = closed ----------
+// A translation of the DOT crews' words plus current weather into one number. Not an official score.
+const SCORE_WORD = (s) => (s >= 10 ? 'Closed' : s >= 8 ? 'Very poor' : s >= 6 ? 'Poor' : s >= 4 ? 'Fair' : s >= 2 ? 'Good' : 'Excellent');
+const SCORE_COL = ['#2e9d5b', '#46a85a', '#8cbf3f', '#c2c62f', '#f2c40f', '#f6a313', '#f2820f', '#ea5a12', '#d9361a', '#b81d1d', '#7a0f14'];
+function roadScore() {
+  const r = F.road, why = [];
+  const hrs = (F.hours || []).slice(0, 3);
+  let s = null, est = false;
+  if (F.closureNearby) return { s: 10, why: [`Closure reported nearby: ${F.closureNearby.slice(0, 140)}`], est: false };
+  if (r && (r.pave || r.text)) {
+    const pave = String(r.pave || '').toLowerCase(), rule = String(r.text || '').toLowerCase(), g = r.g;
+    if (g === 4 || /\bclosed\b/.test(pave)) return { s: 10, why: ['The road is reported closed.'], est: false };
+    const wetNow = hrs.some((h) => h.type !== 'dry');
+    if (/ice|icy/.test(pave)) { s = 8; why.push(`Crews report ice (${pave}): 8.`); }
+    else if (/packed|compact/.test(pave)) { s = 6; why.push(`Crews report packed or compact snow: 6.`); }
+    else if (/slush|breaking up/.test(pave)) { s = 5; why.push(`Crews report slush: 5.`); }
+    else if (/snow/.test(pave)) { s = 6; why.push(`Crews report snow on the road: 6.`); }
+    else if (/wet/.test(pave)) { s = 1; why.push('Bare and wet road: 1.'); }
+    else if (/dry/.test(pave)) { s = 0; why.push('Bare and dry road: 0.'); }
+    else if (/bare/.test(pave)) { s = wetNow ? 1 : 0; why.push(`Bare pavement${wetNow ? ', and rain or snow is falling, so likely wet' : ''}: ${s}.`); }
+    else { s = 2; why.push(`Road reported as "${r.pave || r.text}": 2.`); }
+    if (g === 3 || /required/.test(rule)) {
+      const m = /all vehicles/.test(rule) ? 8 : 7;
+      if (s < m) { why.push(`Chains are required: at least ${m}.`); s = m; }
+    } else if (/traction tires advised|advised/.test(rule)) {
+      if (s < 3) { why.push('Traction tires advised: at least 3.'); s = 3; }
+    } else if (/carry chains/.test(rule)) {
+      if (s < 2) { why.push('Carry chains or traction tires (often a standing winter rule, not a sign of bad road): at least 2.'); s = 2; }
+    }
+    const age = r.at ? Date.now() - r.at : 0;
+    if (age > 6 * 3600e3 && hrs.some((h) => h.type === 'snow')) { s += 1; why.push(`The report is ${ago(r.at)} and it is snowing now, so it is likely worse: +1.`); }
+  } else if (F.allHours?.length) {
+    const d = dayStats(F.allHours[0].day);
+    if (d) { const e = dayScore(d); s = e.s; est = true; why.push('No crew report here, so this is estimated from today\'s forecast.', ...e.why); }
+  }
+  if (s == null) return null;
+  const snow3 = hrs.reduce((a, h) => a + h.snow, 0);
+  if (snow3 >= 1) { s += 2; why.push(`Heavy snow in the next 3 hours (${inch(snow3)} in): +2.`); }
+  else if (snow3 >= 0.3) { s += 1; why.push(`Snow falling in the next 3 hours (${inch(snow3)} in): +1.`); }
+  if (F.surface != null && F.surface <= 32 && hrs.some((h) => h.type !== 'dry')) { s += 1; why.push(`Road surface ${Math.round(F.surface)}°F with precipitation: ice risk, +1.`); }
+  const gust = Math.max(0, ...hrs.map((h) => h.gust || 0));
+  if (gust >= 45) { s += 1; why.push(`Gusts to ${Math.round(gust)} mph (blowing snow, poor visibility): +1.`); }
+  return { s: Math.max(0, Math.min(9, Math.round(s))), why, est };
+}
+// Forecast-only estimate for a day (no DOT predicts road conditions ahead of time)
+function dayScore(d) {
+  const why = [];
+  let s;
+  const cold = d.lo <= 31, wet = d.snow >= 0.1 || d.rain >= 0.03;
+  if (d.snow >= 12) { s = 8; why.push(`${inch(d.snow)} in of snow forecast: 8.`); }
+  else if (d.snow >= 6) { s = 7; why.push(`${inch(d.snow)} in of snow forecast: 7.`); }
+  else if (d.snow >= 2) { s = 5; why.push(`${inch(d.snow)} in of snow forecast: 5.`); }
+  else if (d.snow >= 0.3) { s = 4; why.push(`A little snow forecast (${inch(d.snow)} in): 4.`); }
+  else if (wet && cold) { s = 3; why.push('Wet with temperatures below freezing (ice risk): 3.'); }
+  else if (cold && d.prevWet) { s = 2; why.push('Dry but cold after wet weather (black ice risk): 2.'); }
+  else if (wet) { s = 1; why.push('Rain, wet road: 1.'); }
+  else { s = 0; why.push('Dry: 0.'); }
+  if (d.gust >= 45) { s += 1; why.push(`Gusts to ${Math.round(d.gust)} mph: +1.`); }
+  return { s: Math.min(9, s), why };
+}
+const scoreBadge = (sc, big) => sc ? `<span class="score${big ? ' big' : ''}" style="--sc:${SCORE_COL[sc.s]}"><b>${sc.s}</b><i>/10</i></span>` : '';
+
+// ---------- road page: the rating and why ----------
+function drawRate(sc) {
+  const keys = F.allHours ? [...new Set(F.allHours.map((h) => h.day))].slice(0, 7) : [];
+  const days = keys.map(dayStats).filter(Boolean);
+  days.forEach((d, i) => { d.prevWet = i > 0 ? days[i - 1].snow >= 0.3 || days[i - 1].rain >= 0.1 : F.snotel?.d24 > 0; });
+  set('s-rate', `${sc ? `<div class="ratehead">${scoreBadge(sc, true)}<div><p class="rw">${esc(SCORE_WORD(sc.s))}${sc.est ? ' <span class="small muted">(estimated from the forecast)</span>' : ''}</p>
+      <p class="small muted">0 is a dry road, 10 is closed</p></div></div>
+      <h3 class="avysub">Why ${sc.s}</h3><ul class="why">${sc.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '<p class="muted">Not enough road data here for a rating.</p>'}
+    ${days.length ? `<h3 class="avysub">Next 7 days (forecast estimate)</h3><div class="rdays">${days.map((d, i) => { const e = i === 0 && sc ? sc : dayScore(d); return `<button type="button" class="rday" data-day="${d.k}" data-goto="weather">
+      <span>${esc(i === 0 ? 'Today' : fmtDay(d.k))}</span>${scoreBadge(e)}<small>${esc(SCORE_WORD(e.s))}</small></button>`; }).join('')}</div>` : ''}
+    <details class="small"><summary>How the rating works</summary>
+      <p>It turns the DOT crews' words into a number: dry 0, wet 1, slush 5, packed snow 6, ice 8, closed 10. A chain rule sets a floor: carry chains 2, traction tires advised 3, chains required 7 (8 for all vehicles). Heavy snow in the next 3 hours, a road surface at or below freezing while it is wet, very strong gusts, or an old report while it snows each add a point.</p>
+      <p>Future days have no DOT report, so their rating comes only from the forecast snow, rain, temperature and wind. No DOT publishes a numeric rating: this is this app's scale, a guide rather than a measurement.</p></details>`);
+}
+
+// ---------- today page: one tile per section ----------
+function drawTiles(sc, snow24, snow48) {
+  const hrs = F.hours || [];
+  const now = hrs[0];
+  const gust = Math.max(0, ...hrs.slice(0, 24).map((h) => h.gust || 0));
+  const kinds = new Set(hrs.slice(0, 24).map((h) => h.type));
+  const wx = kinds.has('snow') && (kinds.has('rain') || kinds.has('mix')) ? 'Rain and snow' : kinds.has('snow') ? 'Snow' : kinds.has('rain') || kinds.has('mix') ? 'Rain' : 'Dry';
+  const a = F.avy;
+  const t = (view, k, big, sub, col) => `<button type="button" class="tile" data-goto="${view}"${col ? ` style="--sc:${col}"` : ''}><span class="k">${k}</span><b>${big}</b><span class="sub">${sub}</span></button>`;
+  set('s-tiles', `<div class="tiles">
+    ${t('road', 'Road', sc ? `${sc.s}<small>/10</small> ${esc(SCORE_WORD(sc.s))}` : '–', esc(F.road ? F.road.text : 'No crew report'), sc ? SCORE_COL[sc.s] : '')}
+    ${t('weather', 'Weather', F.obsTemp ? `${Math.round(F.obsTemp.v)}°F` : now?.temp != null ? `${Math.round(now.temp)}°F` : '–', esc(`${wx} next 24 h${gust >= 25 ? `, gusts ${Math.round(gust)} mph` : ''}`))}
+    ${t('snow', 'Snow report', hrs.length ? `${inch(snow24)}″ <small>next 24 h</small>` : '–', esc(`${inch(snow48)}″ in 48 h${F.snotel ? ` · ${F.snotel.depth}″ on the ground` : ''}`))}
+    ${t('avalanche', 'Avalanche', a ? esc(a.level ? `${a.level} ${DANGER[a.level]}` : 'No rating') : '–', esc(a ? a.name : 'No forecast here'), a?.level ? DCOL[a.level] : '')}
+  </div>`);
+}
+
+// ---------- pages ----------
+const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'ask', 'sources'];
+let view = store.get('rw.view', 'today');
+function setView(v, scrollTo) {
+  if (!VIEWS.includes(v)) v = 'today';
+  view = v; store.set('rw.view', v);
+  document.querySelectorAll('main > [data-v]').forEach((el) => el.classList.toggle('off', !el.dataset.v.split(' ').includes(v)));
+  document.querySelectorAll('[data-goto-nav]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.gotoNav === v)));
+  if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  else window.scrollTo({ top: 0 });
+}
+document.addEventListener('click', (e) => {
+  const n = e.target.closest('[data-goto-nav]');
+  if (n) { setView(n.dataset.gotoNav); return; }
+  const g = e.target.closest('[data-goto]');
+  if (g) {
+    if (g.dataset.day) { selDay = g.dataset.day; drawDays(); setView(g.dataset.goto, 's-days'); return; }
+    setView(g.dataset.goto); return;
+  }
+});
+setView(view);
+
 // ---------- the bottom line ----------
 function summarize(p) {
   const road = F.road, hrs = F.hours || [], tz = F.tz, elev = F.elev || p.elevFt;
@@ -983,6 +1104,12 @@ function summarize(p) {
   if (F.snotel) pts.push(['Snow on the ground', `${F.snotel.depth} in at ${F.snotel.name} (${F.snotel.elev.toLocaleString()} ft)${F.snotel.d24 != null ? `, ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h` : ''}.`]);
   if (F.avy && F.avy.level >= 3) pts.push(['Backcountry', `${DANGER[F.avy.level]} avalanche danger (${F.avy.name}). Matters only off the road.`]);
 
+  // road rating
+  const sc = roadScore();
+  hero.score = sc; F.score = sc; drawHero();
+  drawRate(sc);
+  drawTiles(sc, snow24, snow48);
+  if (sc) pts.unshift(['Road rating', `${sc.s}/10, ${SCORE_WORD(sc.s).toLowerCase()}${sc.est ? ' (estimated from the forecast)' : ''}. 0 is a dry road, 10 is closed.`]);
   $('#s-sum').dataset.lvl = lvl;
   set('s-sum', `<p class="bl">${esc(head)}</p>
     <dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
@@ -1023,7 +1150,9 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-jump]');
   if (!b) return;
   const el = document.getElementById(b.dataset.jump);
-  if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (!el) return;
+  if (el.classList.contains('off')) { setView(el.dataset.v.split(' ')[0], el.id); return; }
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 function show(p) {
   current = p;
@@ -1038,7 +1167,7 @@ function show(p) {
   P.meteo.catch(() => {});
   document.title = `${p.name} · Pass Report`;
   drawChips(); drawHero(); drawLinks();
-  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh']) set(id, '<p class="loading">Loading</p>');
+  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles']) set(id, '<p class="loading">Loading</p>');
   set('s-sum', '<p class="loading">Reading every source</p>');
   $('#s-sum').dataset.lvl = '';
   $('#refresh').classList.add('spin');

@@ -43,46 +43,46 @@
       <button id="star" class="star" type="button" aria-pressed="false">Save place</button></div>
     </div>
     <div class="sign" id="sign" data-g="0">
-      <span class="k">Road</span>
+      <div class="signtop"><span class="signscore" id="signscore"></span><span class="k" id="signk">Road</span></div>
       <strong id="signtext">Checking…</strong>
       <span id="signsub"></span>
     </div>
   </div>
 </header>
 
-<nav class="wrap jump scroll" aria-label="Jump to section">
-  <button type="button" data-jump="s-sum">Summary</button>
-  <button type="button" data-jump="s-days">Day by day</button>
-  <button type="button" data-jump="s-road">Road</button>
-  <button type="button" data-jump="s-cams">Cameras</button>
-  <button type="button" data-jump="s-snow">Snow forecast</button>
-  <button type="button" data-jump="s-obs">Snow on ground</button>
-  <button type="button" data-jump="s-alerts">Alerts</button>
-  <button type="button" data-jump="s-fcst">NWS</button>
-  <button type="button" data-jump="s-avy">Avalanche</button>
-  <button type="button" data-jump="s-ask">Ask Claude</button>
-  <button type="button" data-jump="s-fresh">Sources</button>
-</nav>
-
-<main class="wrap grid">
-  <section id="s-sum" class="card wide sum"><h2>Bottom line</h2><div class="body"></div><p class="stamp small muted" id="stamp"></p></section>
-  <section id="s-days" class="card wide"><h2>Day by day <span class="small muted">tap a day</span></h2><div class="body"></div></section>
-  <section id="s-ask" class="card wide ask"><h2>Ask Claude about this place</h2>
+<div class="wrap app">
+  <nav class="side" aria-label="Sections">
+    <button type="button" data-goto-nav="today"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Today</span></button>
+    <button type="button" data-goto-nav="road"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 5 21M15 3l4 18M12 5v2M12 11v2M12 17v2"/></svg><span>Road</span></button>
+    <button type="button" data-goto-nav="weather"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"/></svg><span>Weather</span></button>
+    <button type="button" data-goto-nav="snow"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11M9 3.5l3 2 3-2M9 20.5l3-2 3 2"/></svg><span>Snow report</span></button>
+    <button type="button" data-goto-nav="avalanche"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20 10 7l3 5 2-3 6 11z"/></svg><span>Avalanche</span></button>
+    <button type="button" data-goto-nav="ask" class="desk"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Ask Claude</span></button>
+    <button type="button" data-goto-nav="sources" class="desk"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Sources</span></button>
+  </nav>
+  <main class="grid">
+  <section id="s-sum" class="card wide sum" data-v="today"><h2>Bottom line</h2><div class="body"></div><p class="stamp small muted" id="stamp"></p></section>
+  <section id="s-tiles" class="card wide bare" data-v="today"><h2>At a glance</h2><div class="body"></div></section>
+  <section id="s-days" class="card wide" data-v="today weather"><h2>Day by day <span class="small muted">tap a day</span></h2><div class="body"></div></section>
+  <section id="s-ask" class="card wide ask" data-v="today ask"><h2>Ask Claude about this place</h2>
     <form id="askform" class="askform"><input id="askq" type="text" placeholder="e.g. Is Saturday morning a good time to drive over?" aria-label="Your question" enterkeyhint="send"><button type="submit">Ask</button></form>
     <div id="asksug" class="asksug"><button type="button">Do I need chains today?</button><button type="button">Best day this week to drive over?</button><button type="button">Best powder day this week?</button><button type="button">How sure are these snow totals?</button></div>
     <p class="small muted" id="askmsg">Opens Claude with your question and everything on this page, so the answer uses this live data.</p></section>
-  <section id="s-road" class="card wide"><h2>Road conditions</h2><div class="body"></div></section>
-  <section id="s-cams" class="card wide"><h2>Cameras</h2><div class="body"></div></section>
-  <section id="s-snow" class="card wide"><h2>Snow forecast: every source side by side</h2><div class="body"></div></section>
-  <section id="s-avy" class="card wide"><h2>Avalanche forecast</h2><div class="body"></div></section>
-  <section id="s-obs" class="card"><h2>Snow on the ground (measured)</h2><div class="body"></div></section>
-  <section id="s-alerts" class="card"><h2>Weather alerts</h2><div class="body"></div></section>
-  <section id="s-fcst" class="card"><h2>National Weather Service forecast</h2><div class="body"></div></section>
-  <section id="s-level" class="card"><h2>Snow level vs. this spot</h2><div class="body"></div></section>
-  <section id="s-afd" class="card wide"><h2>Forecaster discussion</h2><div class="body"></div></section>
-  <section id="s-links" class="card wide"><h2>More sources</h2><div class="body"></div></section>
-  <details id="s-fresh" class="card wide fresh"><summary><h2>Where this comes from, and how fresh</h2></summary><div class="body"></div></details>
-</main>
+  <section id="s-rate" class="card wide" data-v="road"><h2>Road rating</h2><div class="body"></div></section>
+  <section id="s-road" class="card wide" data-v="road"><h2>Road conditions</h2><div class="body"></div></section>
+  <section id="s-cams" class="card wide" data-v="road"><h2>Cameras</h2><div class="body"></div></section>
+  <section id="s-alerts" class="card" data-v="weather"><h2>Weather alerts</h2><div class="body"></div></section>
+  <section id="s-fcst" class="card" data-v="weather"><h2>National Weather Service forecast</h2><div class="body"></div></section>
+  <section id="s-afd" class="card wide" data-v="weather"><h2>Forecaster discussion</h2><div class="body"></div></section>
+  <section id="s-snow" class="card wide" data-v="snow"><h2>Snow forecast: every source side by side</h2><div class="body"></div></section>
+  <section id="s-obs" class="card" data-v="snow"><h2>Snow on the ground (measured)</h2><div class="body"></div></section>
+  <section id="s-level" class="card" data-v="snow weather"><h2>Snow level vs. this spot</h2><div class="body"></div></section>
+  <section id="s-avy" class="card wide" data-v="avalanche"><h2>Avalanche forecast</h2><div class="body"></div></section>
+  <section id="s-links" class="card wide" data-v="sources"><h2>More sources</h2><div class="body"></div></section>
+  <section id="s-fresh" class="card wide" data-v="sources"><h2>Where this comes from, and how fresh</h2><div class="body"></div></section>
+  <p class="mobsrc" data-v="today"><button type="button" data-goto-nav="sources">Sources and data freshness</button></p>
+  </main>
+</div>
 
 <footer class="wrap foot">
   <p id="updated"></p>
