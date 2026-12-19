@@ -27,6 +27,9 @@ jobs:
       - name: Copy ODOT TripCheck pass reports
         run: node scripts/fetch-oregon.mjs
         continue-on-error: true
+      - name: Copy ODOT statewide road reports, sensors and closures
+        run: node scripts/fetch-oregon-roads.mjs
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

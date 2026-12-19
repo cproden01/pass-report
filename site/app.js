@@ -159,11 +159,13 @@ function cached(key, ms, fn) {
   return p;
 }
 const oregonData = () => cached('or', 5 * 60e3, () => getJSON(`data/oregon-passes.json?t=${Math.floor(Date.now() / 60e3)}`));
+const oregonRoads = () => cached('orr', 5 * 60e3, () => getJSON(`data/oregon-roads.json?t=${Math.floor(Date.now() / 60e3)}`));
 const wsdotPasses = () => cached('wa', 5 * 60e3, () => getJSON('https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoMtPassReports/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json'));
 const avyLayer = () => cached('avy', 30 * 60e3, () => getJSON('https://api.avalanche.org/v2/public/products/map-layer'));
 const nwsPoint = (p) => cached(`pt${p.lat.toFixed(4)},${p.lon.toFixed(4)}`, 60 * 60e3, () =>
   getJSON(`https://api.weather.gov/points/${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).catch(() => null));
 
+const inOR = (p) => p.lat > 41.9 && p.lat < 46.4 && p.lon > -124.8 && p.lon < -116.3;
 const inWA = (p) => p.lat > 45.5 && p.lat < 49.1 && p.lon > -124.9 && p.lon < -116.8;
 const inBC = (p) => p.lat > 48.2 && p.lat < 60.1 && p.lon > -139.1 && p.lon < -114;
 const envelope = (p, d) => `geometry=${p.lon - d},${p.lat - d},${p.lon + d},${p.lat + d}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects`;
@@ -235,7 +237,7 @@ async function loadRoads(p, t) {
     const d = await oregonData();
     let best = d.passes.find((x) => p.tc && x.slug === p.tc);
     if (!best) {
-      let min = 45;
+      let min = 30;
       for (const x of d.passes) { const k = km(p.lat, p.lon, x.lat, x.lon); if (k < min) { min = k; best = x; } }
     }
     if (best) {
@@ -272,6 +274,50 @@ async function loadRoads(p, t) {
     }
   } catch (e) {
     if (p.tc) out.push(fail('the Oregon TripCheck copy', `https://tripcheck.com/Pages/Mountain-Passes/${p.tc}`));
+  }
+
+  // Oregon statewide: every ODOT crew report, road weather station and closure (TripCheck map data)
+  if (inOR(p)) {
+    try {
+      const d = await oregonRoads();
+      const dist = (x) => km(p.lat, p.lon, x.lat, x.lon);
+      const reps = d.reports.filter((x) => x.lat != null && dist(x) < 16).sort((a, b) => dist(a) - dist(b));
+      const near = reps.filter((x, i) => i === 0 || dist(x) < dist(reps[0]) + 6).slice(0, 3);
+      const hwy = (x) => String(x.hwy || '').replace(/^ORE/, 'OR ').replace(/^HWY/, 'Hwy ').replace(/^US(\d)/, 'US $1');
+      const nm = (x) => x.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\b(Mt|Smt|Nb|Sb|Eb|Wb|Jct)\b/g, (w) => ({ Mt: 'Mt', Smt: 'Summit', Nb: 'NB', Sb: 'SB', Eb: 'EB', Wb: 'WB', Jct: 'Jct' }[w]));
+      if (near.length) {
+        const top = near[0], at = new Date(top.updated).getTime();
+        const g = Math.max(grade(top.chains), grade(top.pavement) === 4 ? 4 : 0) || 1;
+        // the nearest crew report wins over the pass page when it is closer to this spot (e.g. Timberline vs Government Camp)
+        if (!verdict || !verdict.pave || dist(top) < 3 || !out.join('').includes(top.name)) {
+          const rule = (top.chains || top.pavement).split(/\.\s+/);
+          verdict = { g, text: rule[0].replace(/\.$/, ''), sub: `${rule.length > 1 ? `${rule.slice(1).join('. ')} · ` : ''}${top.pavement} · ODOT crews at ${nm(top)} (${hwy(top)}), ${ago(at)}`, at, src: `ODOT crews at ${nm(top)}`, pave: top.pavement };
+        }
+        srcNote(`ODOT crew report, ${nm(top)}`, at, Date.now() - at > 8 * 3600e3 ? 'Older than 8 hours: crews may not have updated it since this morning.' : '');
+        F.zoneRule ||= top.zones?.length ? `Snow zone: ${top.zones[0]}.` : '';
+        out.unshift(`<h3 class="small muted">ODOT crew report${near.length > 1 ? 's' : ''} nearest this spot</h3>
+          <div class="reports">${near.map((x) => { const gg = Math.max(grade(x.chains), grade(x.pavement) === 4 ? 4 : 0) || 1; return `<div class="rep" data-g="${gg}">
+            <h3>${esc(nm(x))} <span class="muted small">${esc(hwy(x))} · ${esc(Math.round(dist(x) * 0.621 * 10) / 10)} mi away</span></h3>
+            <p class="rule">${esc(x.chains || 'No chain info')}</p>
+            <div class="kv"><span><b>Road</b> ${esc(x.pavement)}</span><span><b>Weather</b> ${esc(x.weather)}</span>${x.temp != null ? `<span><b>Temp</b> ${esc(x.temp)}°F</span>` : ''}
+            ${x.newSnow != null ? `<span><b>New snow</b> ${esc(x.newSnow)} in</span>` : ''}${x.snowDepth != null ? `<span><b>Roadside snow</b> ${esc(x.snowDepth)} in</span>` : ''}</div>
+            ${x.note ? `<p class="small">${esc(x.note)}</p>` : ''}
+            <p class="small muted">Reported ${esc(ago(new Date(x.updated).getTime()))} (${esc(fmtTime(x.updated))})${x.commercial && !/no restriction/i.test(x.commercial) ? ` · Trucks: ${esc(x.commercial)}` : ''}</p></div>`; }).join('')}</div>`);
+      }
+      const st = d.stations.filter((x) => x.temp != null && dist(x) < 10).sort((a, b) => dist(a) - dist(b))[0];
+      if (st && t === token) {
+        setTemp(st.temp, `ODOT road sensor, ${st.name}, ${ago(parseLocal(st.updated)) || st.updated}`, 1);
+        if (st.road != null) F.surface = st.road;
+      }
+      const inc = d.incidents.filter((x) => dist(x) < 25 && !/Road Work/.test(x.type) || (dist(x) < 8 && /Road Work/.test(x.type)))
+        .sort((a, b) => (b.closed - a.closed) || dist(a) - dist(b)).slice(0, 6);
+      const closure = inc.find((x) => x.closed && !x.seasonal && dist(x) < 15);
+      if (closure) F.closureNearby = `${closure.route} ${closure.where}: ${closure.sub}. ${closure.text}`.trim();
+      if (inc.length) out.push(`<h3 class="small muted">ODOT incidents within about 15 miles</h3><ul class="list">${inc.map((x) =>
+        `<li>${x.closed && !x.seasonal ? '<span class="tag closed">Closed</span>' : x.seasonal ? '<span class="tag">Seasonal closure</span>' : ''}<span class="tag">${esc(x.route)}</span><b>${esc(x.sub)}</b> ${esc(x.where)}${x.text ? `<br><span class="small">${esc(x.text.slice(0, 220))}</span>` : ''}
+        <span class="small muted"> · ${esc(Math.round(dist(x) * 0.621))} mi away, updated ${esc(fmtTime(x.updated))}</span></li>`).join('')}</ul>`);
+      if (!links.some(([, u]) => /tripcheck/.test(u))) links.push(['TripCheck map', `https://tripcheck.com/?lat=${p.lat}&lon=${p.lon}`]);
+    } catch {}
   }
 
   // Washington (WSDOT)
