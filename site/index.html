@@ -23,7 +23,7 @@
   <div class="wrap bar">
     <strong class="brand">Pass Report</strong>
     <form id="search" class="search" role="search" autocomplete="off">
-      <input id="q" type="search" placeholder="Search any place, or lat, lon" aria-label="Search a place" enterkeyhint="search">
+      <input id="q" type="search" placeholder="Search a mountain, pass, town or lat, lon" aria-label="Search a place" enterkeyhint="search">
       <ul id="results" class="results" hidden></ul>
     </form>
     <button id="locate" class="icon" type="button" aria-label="Use my location" title="Use my location">
@@ -55,7 +55,7 @@
 
 <nav class="wrap jump scroll" aria-label="Jump to section">
   <button type="button" data-jump="s-sum">Summary</button>
-  <button type="button" data-jump="s-48">Next 48 h</button>
+  <button type="button" data-jump="s-days">Day by day</button>
   <button type="button" data-jump="s-road">Road</button>
   <button type="button" data-jump="s-cams">Cameras</button>
   <button type="button" data-jump="s-snow">Snow forecast</button>
@@ -68,7 +68,7 @@
 
 <main class="wrap grid">
   <section id="s-sum" class="card wide sum"><h2>Bottom line</h2><div class="body"></div><p class="stamp small muted" id="stamp"></p></section>
-  <section id="s-48" class="card wide"><h2>Next 48 hours</h2><div class="body"></div></section>
+  <section id="s-days" class="card wide"><h2>Day by day <span class="small muted">tap a day</span></h2><div class="body"></div></section>
   <section id="s-road" class="card wide"><h2>Road conditions</h2><div class="body"></div></section>
   <section id="s-cams" class="card wide"><h2>Cameras</h2><div class="body"></div></section>
   <section id="s-snow" class="card wide"><h2>Snow forecast: every source side by side</h2><div class="body"></div></section>
@@ -88,6 +88,7 @@
   <p id="install" hidden>On iPhone: tap Share, then <b>Add to Home Screen</b>, to open this like an app.</p>
 </footer>
 
+<script src="mountains.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
