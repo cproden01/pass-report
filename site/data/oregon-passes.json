@@ -1,0 +1,888 @@
+{
+ "source": "ODOT TripCheck",
+ "fetched": "2026-12-19T00:05:52.662Z",
+ "passes": [
+  {
+   "slug": "santiam-pass",
+   "name": "Santiam Pass",
+   "lat": 44.43628,
+   "lon": -121.93815,
+   "url": "https://tripcheck.com/Pages/Mountain-Passes/santiam-pass",
+   "elevation": "4817 ft",
+   "route": "US20",
+   "region": "Central Cascades",
+   "stations": [
+    {
+     "name": "US20 at Santiam Pass MP 080",
+     "Temp": "36.3F",
+     "Wind": "W 18 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 44.42139,
+     "lon": -121.85539
+    }
+   ],
+   "reports": [
+    {
+     "segment": "US20: MP 71.59 to 88",
+     "name": "SANTIAM PASS SMT",
+     "station": "Station 140",
+     "weather": "Rain",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "36°F",
+     "newSnow": "0 in.",
+     "snowDepth": "23 in.",
+     "updated": "12/18/2026 3:42 PM"
+    },
+    {
+     "segment": "US20: MP 52.5 to 71.59",
+     "name": "TOMBSTONE",
+     "station": "Station 150",
+     "weather": "Intermittent Showers",
+     "pavement": "Spots of Ice",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "37°F",
+     "newSnow": "0 in.",
+     "snowDepth": "16 in.",
+     "updated": "12/18/2026 3:16 PM"
+    }
+   ],
+   "zones": [
+    {
+     "segment": "US20: MP 52.5 to 88",
+     "area": "Tombstone Pass Summit (Elev. 4236')/Santiam Pass Summit (Elev. 4817') - Fernview Campground (Upper Soda) to east of Suttle Lake Loop Rd (USFS 2070)",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    }
+   ],
+   "other": [],
+   "cams": [
+    {
+     "title": "US20 at Santiam Jct",
+     "url": "https://tripcheck.com/RoadCams/cams/US20%20at%20Santiam%20Jct_pid1675.JPG"
+    },
+    {
+     "title": "US20 at Santiam Pass",
+     "url": "https://tripcheck.com/RoadCams/cams/Santiam%20Pass_pid2728.JPG"
+    },
+    {
+     "title": "OR22 at Santiam Park",
+     "url": "https://tripcheck.com/RoadCams/cams/ORE22%20at%20Santiam%20Park%20EB_pid2993.JPG"
+    },
+    {
+     "title": "OR22 at Santiam Park",
+     "url": "https://tripcheck.com/RoadCams/cams/ORE22%20at%20Santiam%20Park%20WB_pid2997.JPG"
+    },
+    {
+     "title": "US20 at Santiam Jct",
+     "url": "https://tripcheck.com/RoadCams/cams/US20%20at%20Santiam%20Jct%20WB_pid3342.JPG"
+    },
+    {
+     "title": "US20 at Santiam Pass",
+     "url": "https://tripcheck.com/RoadCams/cams/Santiam%20Pass%20WB_pid5258.jpg"
+    }
+   ]
+  },
+  {
+   "slug": "willamette-pass",
+   "name": "Willamette Pass",
+   "lat": 43.59702,
+   "lon": -122.03386,
+   "url": "https://tripcheck.com/Pages/Mountain-Passes/willamette-pass",
+   "elevation": "5128 ft",
+   "route": "OR58",
+   "region": "Central Cascades",
+   "stations": [
+    {
+     "name": "OR58 at Salt Creek Tunnel MP 55.95",
+     "Temp": "41.5F",
+     "Road Surface Temp": "40.2F",
+     "Wind": "N 5 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 43.61698,
+     "lon": -122.13565
+    },
+    {
+     "name": "OR58 at Willamette Pass - Odell Lake MP 62.3",
+     "Temp": "38.5F",
+     "Wind": "W 4 mph",
+     "Updated": "12/18/2026 3:58 pm",
+     "lat": 43.59693,
+     "lon": -122.0332
+    }
+   ],
+   "reports": [
+    {
+     "segment": "ORE58: MP 48.7 to 69.52",
+     "name": "WILLAMETTE PASS",
+     "station": "Station 460",
+     "weather": "Rain",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "37°F",
+     "newSnow": "0 in.",
+     "snowDepth": "21 in.",
+     "updated": "12/18/2026 3:43 PM"
+    },
+    {
+     "segment": "ORE58: MP 77.42 to 70",
+     "name": "WILLAMETTE PASS EAST",
+     "station": "Station 465",
+     "weather": "Intermittent Showers",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "39°F",
+     "newSnow": "0 in.",
+     "snowDepth": "5 in.",
+     "updated": "12/18/2026 3:16 PM"
+    }
+   ],
+   "zones": [
+    {
+     "segment": "ORE58: MP 48.7 to 69.52",
+     "area": "Willamette Pass Summit (Elev. 5128') - East of McCreadie Springs to Odell Lake",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    },
+    {
+     "segment": "ORE58: MP 77.42 to 70",
+     "area": "Willamette Pass East EB - Odell Butte to Crescent Lake Jct",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    },
+    {
+     "segment": "ORE58: MP 86.45 to 70",
+     "area": "Willamette Pass East WB - OR58/US97 Jct to Crescent Lake Jct",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    }
+   ],
+   "other": [],
+   "cams": [
+    {
+     "title": "OR58 at Willamette Pass",
+     "url": "https://tripcheck.com/RoadCams/cams/WillamettePass_pid658.jpg"
+    },
+    {
+     "title": "OR58 at Salt Creek Tunnel",
+     "url": "https://tripcheck.com/RoadCams/cams/ORE58%20at%20Salt%20Creek%20Tunnel%20WB_pid3021.JPG"
+    },
+    {
+     "title": "OR58 at Salt Creek Tunnel",
+     "url": "https://tripcheck.com/RoadCams/cams/ORE58%20at%20Salt%20Creek%20Tunnel%20EB_pid3025.JPG"
+    },
+    {
+     "title": "OR58 at Willamette Pass",
+     "url": "https://tripcheck.com/RoadCams/cams/Willamette%20Pass_pid3351.JPG"
+    }
+   ]
+  },
+  {
+   "slug": "cabbage-hill-deadman-pass",
+   "name": "Cabbage Hill / Deadman Pass",
+   "lat": 45.60035,
+   "lon": -118.50341,
+   "url": "https://tripcheck.com/Pages/Mountain-Passes/cabbage-hill-deadman-pass",
+   "elevation": "4193 ft",
+   "route": "I-84",
+   "region": "Eastern Oregon",
+   "stations": [
+    {
+     "name": "I-84 WB at Cabbage Hill MP 220.83",
+     "Temp": "44.2F",
+     "Road Surface Temp": "42.9F",
+     "Visibility": "1.24 mi.",
+     "Wind": "NE 7 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.59542,
+     "lon": -118.61732
+    },
+    {
+     "name": "I-84 WB at Cabbage Hill MP 222.35",
+     "Temp": "41.5F",
+     "Road Surface Temp": "40.8F",
+     "Visibility": "1.24 mi.",
+     "Wind": "S 10 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.58333,
+     "lon": -118.62233
+    },
+    {
+     "name": "I-84 WB at Cabbage Hill MP 223.52",
+     "Temp": "40.3F",
+     "Road Surface Temp": "40.1F",
+     "Visibility": "1.24 mi.",
+     "Wind": "S 11 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.58569,
+     "lon": -118.59933
+    },
+    {
+     "name": "I-84 EB at Deadman Pass MP 229.18",
+     "Temp": "38.7F",
+     "Road Surface Temp": "39.2F",
+     "Visibility": "1.24 mi.",
+     "Wind": "S 3 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.59977,
+     "lon": -118.50186
+    },
+    {
+     "name": "I-84 WB at Cabbage Hill MP 221.45",
+     "Temp": "43.2F",
+     "Road Surface Temp": "41.9F",
+     "Visibility": "1.24 mi.",
+     "Wind": "NE 7 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.59109,
+     "lon": -118.61096
+    }
+   ],
+   "reports": [
+    {
+     "segment": "I-84: Westbound MP 250 to 226",
+     "name": "MEACHAM WB",
+     "station": "Station 100",
+     "weather": "Intermittent Showers",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "36°F",
+     "newSnow": "0 in.",
+     "snowDepth": "4 in.",
+     "updated": "12/18/2026 3:03 PM"
+    },
+    {
+     "segment": "I-84: Eastbound MP 226 to 250",
+     "name": "MEACHAM EB",
+     "station": "Station 101",
+     "weather": "Intermittent Showers",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "36°F",
+     "newSnow": "0 in.",
+     "snowDepth": "4 in.",
+     "updated": "12/18/2026 3:03 PM"
+    },
+    {
+     "segment": "I-84: Eastbound MP 216 to 226",
+     "name": "CABBAGE HILL EB",
+     "station": "Station 103",
+     "weather": "Intermittent Showers",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "40°F",
+     "newSnow": "0 in.",
+     "snowDepth": "0 in.",
+     "updated": "12/18/2026 3:02 PM"
+    },
+    {
+     "segment": "I-84: Westbound MP 226 to 216",
+     "name": "CABBAGE HILL WB",
+     "station": "Station 102",
+     "weather": "Intermittent Showers",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "40°F",
+     "newSnow": "0 in.",
+     "snowDepth": "0 in.",
+     "updated": "12/18/2026 3:02 PM"
+    }
+   ],
+   "zones": [
+    {
+     "segment": "I-84: MP 216 to 261",
+     "area": "(Pendleton to La Grande) Cabbage Hill/Deadman Pass (Elev.3615') - Summit Blue Mountains (Elev. 4193')",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    }
+   ],
+   "other": [],
+   "cams": [
+    {
+     "title": "I-84 at Cabbage Hill - Deadman Pass",
+     "url": "https://tripcheck.com/RoadCams/cams/DeadmanP-CabbageHill_pid623.jpg"
+    },
+    {
+     "title": "I-84 at Deadman Pass",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20DeadmanPassW_pid4467.jpg"
+    },
+    {
+     "title": "I-84 at Deadman Pass",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20DeadmanPassE_pid4469.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill MP223.52",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP223.52%20WB_pid4479.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill MP223.52",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP223.52%20EB_pid4481.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill MP222.35",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP222.35%20WB_pid4483.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill MP222.35",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP222.35%20EB_pid4485.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill MP221.45",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP221.45%20WB_pid4487.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill MP221.45",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP221.45%20EB_pid4489.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill MP220.83",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP220.83%20WB_pid4491.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill MP220.83",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP220.83%20EB_pid4493.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP220.59%20WB_pid4495.jpg"
+    },
+    {
+     "title": "I-84 at Cabbage Hill",
+     "url": "https://tripcheck.com/RoadCams/cams/I-84%20at%20Cabbage%20Hill%20MP220.59%20EB_pid4497.jpg"
+    }
+   ]
+  },
+  {
+   "slug": "mt-hood",
+   "name": "Mt. Hood",
+   "lat": 45.2977,
+   "lon": -121.7215,
+   "url": "https://tripcheck.com/Pages/Mountain-Passes/mt-hood",
+   "elevation": "4025 ft",
+   "route": "US26 / OR35 / OR173",
+   "region": "North Central Oregon",
+   "stations": [
+    {
+     "name": "US26 at USFS Rd MP 047.83",
+     "Temp": "42.1F",
+     "Road Surface Temp": "41.9F",
+     "Visibility": "1.24 mi.",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.30694,
+     "lon": -121.85444
+    },
+    {
+     "name": "US26 at Runaway Truck Ramp MP 049.95",
+     "Temp": "39.9F",
+     "Road Surface Temp": "39.4F",
+     "Visibility": "1.24 mi.",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.30502,
+     "lon": -121.81695
+    },
+    {
+     "name": "US26 at Ski Bowl West MP 052.44",
+     "Temp": "36.9F",
+     "Road Surface Temp": "36.5F",
+     "Visibility": "1.24 mi.",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.3029,
+     "lon": -121.7787
+    },
+    {
+     "name": "US26 at Government Camp Loop Rd MP 053.93",
+     "Temp": "35.2F",
+     "Road Surface Temp": "36.0F",
+     "Visibility": "1.24 mi.",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.30221,
+     "lon": -121.74754
+    },
+    {
+     "name": "US26 at Government Camp MP 054.2",
+     "Temp": "34.2F",
+     "Updated": "12/18/2026 3:58 pm",
+     "lat": 45.30184,
+     "lon": -121.744
+    },
+    {
+     "name": "US26 at Trillium Lake MP 055.99",
+     "Temp": "35.4F",
+     "Road Surface Temp": "36.0F",
+     "Updated": "12/18/2026 3:58 pm",
+     "lat": 45.28413,
+     "lon": -121.72479
+    },
+    {
+     "name": "US26 at Frog Lake MP 062.0",
+     "Temp": "32.4F",
+     "Road Surface Temp": "34.9F",
+     "Visibility": "1.24 mi.",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 45.22876,
+     "lon": -121.70028
+    },
+    {
+     "name": "US26 at Blue Box Pass MP 063.4",
+     "Temp": "35.8F",
+     "Wind": "NW 8 mph",
+     "Updated": "12/18/2026 3:58 pm",
+     "lat": 45.2079,
+     "lon": -121.698
+    }
+   ],
+   "reports": [
+    {
+     "segment": "ORE35: MP 68 to 83.55",
+     "name": "PARKDALE",
+     "station": "Station 450",
+     "weather": "Overcast",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "45°F",
+     "newSnow": "0 in.",
+     "snowDepth": "0 in.",
+     "updated": "12/18/2026 3:30 PM"
+    },
+    {
+     "segment": "ORE35: MP 62 to 68",
+     "name": "BENNETT PASS/MT HOOD MEADOWS",
+     "station": "Station 430",
+     "weather": "Overcast",
+     "pavement": "Packed Snow",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "30°F",
+     "newSnow": "0 in.",
+     "snowDepth": "19 in.",
+     "updated": "12/18/2026 3:30 PM"
+    },
+    {
+     "segment": "ORE35: MP 60 to 62",
+     "name": "WHITE RIVER",
+     "station": "Station 429",
+     "weather": "Rain",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "34°F",
+     "newSnow": "0 in.",
+     "snowDepth": "24 in.",
+     "updated": "12/18/2026 3:21 PM"
+    },
+    {
+     "segment": "ORE173: MP 0.12 to 5.49",
+     "name": "TIMBERLINE LODGE",
+     "station": "Station 210",
+     "weather": "Overcast",
+     "pavement": "Spots of Ice",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "31°F",
+     "newSnow": "0 in.",
+     "snowDepth": "42 in.",
+     "updated": "12/18/2026 3:20 PM"
+    },
+    {
+     "segment": "US26: MP 42.5 to 60",
+     "name": "GOVERNMENT CAMP",
+     "station": "Station 200",
+     "weather": "Rain",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "36°F",
+     "newSnow": "0 in.",
+     "snowDepth": "16 in.",
+     "updated": "12/18/2026 3:20 PM"
+    },
+    {
+     "segment": "US26: MP 57.3 to 50",
+     "name": "OCHOCO SUMMIT",
+     "station": "Station 250",
+     "weather": "Intermittent Showers",
+     "pavement": "Spots of Ice",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "37°F",
+     "newSnow": "0 in.",
+     "snowDepth": "2 in.",
+     "updated": "12/18/2026 10:25 AM"
+    },
+    {
+     "segment": "US26: MP 67 to 75.5",
+     "name": "WARM SPRINGS JCT",
+     "station": "Station 230",
+     "weather": "Rain",
+     "pavement": "Spots of Ice",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "38°F",
+     "newSnow": "0 in.",
+     "snowDepth": "2 in.",
+     "updated": "12/18/2026 9:32 AM"
+    },
+    {
+     "segment": "US26: MP 59.57 to 67",
+     "name": "BLUE BOX PASS",
+     "station": "Station 240",
+     "weather": "Intermittent Showers",
+     "pavement": "Spots of Ice",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "36°F",
+     "newSnow": "0 in.",
+     "snowDepth": "12 in.",
+     "updated": "12/18/2026 9:32 AM"
+    }
+   ],
+   "zones": [
+    {
+     "segment": "US26: MP 42.5 to 60",
+     "area": "Mt Hood (Elev. 3995') - Zigzag to Jct with OR35",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    },
+    {
+     "segment": "US26: MP 59.57 to 75.5",
+     "area": "Blue Box Pass (Elev. 4025') & Warm Springs Jct - OR35 Jct to Warm Springs Jct",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    },
+    {
+     "segment": "ORE35: MP 60 to 83.56",
+     "area": "White River - Jct US26 to ODOT Maintenance Station",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    },
+    {
+     "segment": "ORE173: MP 0.12 to 5.49",
+     "area": "Timberline - US26/Government Camp to Timberline Lodge",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    }
+   ],
+   "other": [],
+   "cams": [
+    {
+     "title": "US26 at USFS Rd 35",
+     "url": "https://tripcheck.com/RoadCams/cams/US26%20at%20USFS%20Rd%20EB_pid4105.jpg"
+    },
+    {
+     "title": "US26 at Run Away Truck Ramp",
+     "url": "https://tripcheck.com/RoadCams/cams/US26%20at%20Run%20Away%20Truck%20Ramp%20WB_pid4109.jpg"
+    },
+    {
+     "title": "US26 at West of Mirror Lake Trailhead",
+     "url": "https://tripcheck.com/RoadCams/cams/US26%20at%20West%20of%20Mirror%20Lake%20Trailhead%20WB_pid4113.jpg"
+    },
+    {
+     "title": "US26 at Ski Bowl West",
+     "url": "https://tripcheck.com/RoadCams/cams/US26%20at%20Ski%20Bowl%20West%20EB_pid4117.jpg"
+    },
+    {
+     "title": "US26 at Govt Camp Lp Rd",
+     "url": "https://tripcheck.com/RoadCams/cams/US26%20at%20Govt%20Camp%20Lp%20Rd_pid1776.JPG"
+    },
+    {
+     "title": "US26 at Government Camp Maint",
+     "url": "https://tripcheck.com/RoadCams/cams/US26%20at%20Govn%20Camp%20Maint_pid1899.JPG"
+    },
+    {
+     "title": "US26 at Government Camp",
+     "url": "https://tripcheck.com/RoadCams/cams/GovernmentCamp_pid624.jpg"
+    },
+    {
+     "title": "US26 at Trillium Lake",
+     "url": "https://tripcheck.com/RoadCams/cams/US26%20at%20Trillium%20Lake%20EB_pid1887.JPG"
+    },
+    {
+     "title": "US26 at Hwy35",
+     "url": "https://tripcheck.com/RoadCams/cams/US26%20at%20Hwy35_pid1881.JPG"
+    },
+    {
+     "title": "US26 at Frog Lake",
+     "url": "https://tripcheck.com/RoadCams/cams/US26%20at%20Frog%20Lake%20VMS_pid1773.JPG"
+    },
+    {
+     "title": "US26 at Blue Box Pass Summit",
+     "url": "https://tripcheck.com/RoadCams/cams/Blue%20Box%20Pass_pid1919.JPG"
+    },
+    {
+     "title": "OR35 at Meadows Dr",
+     "url": "https://tripcheck.com/RoadCams/cams/ORE35%20at%20Meadows%20Dr%20SB_pid3874.jpg"
+    }
+   ]
+  },
+  {
+   "slug": "diamond-lake",
+   "name": "Diamond Lake",
+   "lat": 43.12657,
+   "lon": -122.132,
+   "url": "https://tripcheck.com/Pages/Mountain-Passes/diamond-lake",
+   "elevation": "5183 ft",
+   "route": "OR138",
+   "region": "Southern Oregon",
+   "stations": [
+    {
+     "name": "OR138 NB at Diamond Lake MP83.08 MP 83.08",
+     "Temp": "37.0F",
+     "Wind": "SW 6 mph",
+     "Updated": "12/18/2026 3:58 pm",
+     "lat": 43.12657,
+     "lon": -122.132
+    }
+   ],
+   "reports": [
+    {
+     "segment": "ORE138: MP 83 to 100.82",
+     "name": "E DIAMOND LAKE SMT",
+     "station": "Station 520",
+     "weather": "Intermittent Showers",
+     "pavement": "Slush, Snow Pack Breaking Up",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "34°F",
+     "newSnow": "0 in.",
+     "snowDepth": "6 in.",
+     "updated": "12/18/2026 3:31 PM"
+    },
+    {
+     "segment": "ORE138: MP 58 to 83",
+     "name": "TOKETEE",
+     "station": "Station 512",
+     "weather": "Intermittent Showers",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "40°F",
+     "newSnow": "0 in.",
+     "snowDepth": "9 in.",
+     "updated": "12/18/2026 3:31 PM"
+    }
+   ],
+   "zones": [
+    {
+     "segment": "ORE138: MP 58 to 100.82",
+     "area": "North Umpqua - Toketee to US97 Intersection",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    }
+   ],
+   "other": [],
+   "cams": [
+    {
+     "title": "OR138 at OR230 Diamond Lake",
+     "url": "https://tripcheck.com/RoadCams/cams/ORE230%20at%20ORE138%20Diamond%20Lake_pid2289.JPG"
+    },
+    {
+     "title": "OR138 at OR230 Diamond Lake",
+     "url": "https://tripcheck.com/RoadCams/cams/ORE230%20at%20ORE138%20Diamond%20Lake_pid2293.JPG"
+    },
+    {
+     "title": "OR138 at Diamond Lake Jct",
+     "url": "https://tripcheck.com/RoadCams/cams/ORE138%20at%20Diamond%20Lake%20Jct.%20W_pid3995.JPG"
+    }
+   ]
+  },
+  {
+   "slug": "sexton-pass",
+   "name": "Sexton Pass",
+   "lat": 42.59884,
+   "lon": -123.38441,
+   "url": "https://tripcheck.com/Pages/Mountain-Passes/sexton-pass",
+   "elevation": "1960 ft",
+   "route": "I-5",
+   "region": "Southern Oregon",
+   "stations": [
+    {
+     "name": "I-5 at Sexton Summit MP 069.00",
+     "Temp": "43.3F",
+     "Road Surface Temp": "48.6F",
+     "Wind": "N 3 mph",
+     "Updated": "12/18/2026 3:58 pm",
+     "lat": 42.59884,
+     "lon": -123.38441
+    }
+   ],
+   "reports": [
+    {
+     "segment": "I-5: Southbound MP 81 to 66",
+     "name": "SEXTON PASS TO STAGE PASS SB",
+     "station": "Station 61",
+     "weather": "Overcast",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "43°F",
+     "newSnow": "0 in.",
+     "snowDepth": "0 in.",
+     "updated": "12/18/2026 3:29 PM"
+    },
+    {
+     "segment": "I-5: Northbound MP 66 to 81",
+     "name": "SEXTON PASS TO STAGE PASS NB",
+     "station": "Station 60",
+     "weather": "Overcast",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "43°F",
+     "newSnow": "",
+     "snowDepth": "",
+     "updated": "12/18/2026 3:29 PM"
+    }
+   ],
+   "zones": [
+    {
+     "segment": "I-5: MP 66 to 81",
+     "area": "Smith Hill (Elev. 1730'), Stage Rd Pass (Elev. 1830') and Sexton Mountain Pass (Elev. 1960') Summits - Grants Pass to the Glendale Exit",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    }
+   ],
+   "other": [],
+   "cams": [
+    {
+     "title": "I-5 at Sexton Summit",
+     "url": "https://tripcheck.com/RoadCams/cams/SextonSummitN_pid2527.JPG"
+    },
+    {
+     "title": "I-5 at Sexton Summit",
+     "url": "https://tripcheck.com/RoadCams/cams/SextonSummitS_pid2531.JPG"
+    }
+   ]
+  },
+  {
+   "slug": "siskiyou-summit",
+   "name": "Siskiyou Summit",
+   "lat": 42.07246,
+   "lon": -122.60612,
+   "url": "https://tripcheck.com/Pages/Mountain-Passes/siskiyou-summit",
+   "elevation": "4310 ft",
+   "route": "I-5",
+   "region": "Southern Oregon",
+   "stations": [
+    {
+     "name": "I-5 MP 4.62 NB Siskiyou Summit MP 004.62",
+     "Temp": "44.4F",
+     "Road Surface Temp": "46.4F",
+     "Visibility": "1.24 mi.",
+     "Wind": "NW 2 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 42.06352,
+     "lon": -122.60305
+    },
+    {
+     "name": "I-5 MP 6.87 NB Siskiyou MP 006.87",
+     "Temp": "43.0F",
+     "Road Surface Temp": "45.4F",
+     "Visibility": "1.24 mi.",
+     "Wind": "SE 4 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 42.09242,
+     "lon": -122.60286
+    },
+    {
+     "name": "I-5 MP 10.08 NB Siskiyou MP 010.08",
+     "Temp": "43.0F",
+     "Road Surface Temp": "44.2F",
+     "Visibility": "1.24 mi.",
+     "Wind": "SW 2 mph",
+     "Updated": "12/18/2026 3:59 pm",
+     "lat": 42.13114,
+     "lon": -122.63203
+    }
+   ],
+   "reports": [
+    {
+     "segment": "I-5: Southbound MP 11 to 1",
+     "name": "SISKIYOU SUMMIT SB",
+     "station": "Station 70",
+     "weather": "Overcast",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "45°F",
+     "newSnow": "0 in.",
+     "snowDepth": "1 in.",
+     "updated": "12/18/2026 3:30 PM"
+    },
+    {
+     "segment": "I-5: Northbound MP 1 to 11",
+     "name": "SISKIYOU SUMMIT NB",
+     "station": "Station 71",
+     "weather": "Overcast",
+     "pavement": "Bare Pavement",
+     "chains": "Carry Chains or Traction Tires",
+     "commercial": "No restriction",
+     "temp": "45°F",
+     "newSnow": "0 in.",
+     "snowDepth": "1 in.",
+     "updated": "12/18/2026 3:30 PM"
+    }
+   ],
+   "zones": [
+    {
+     "segment": "I-5: MP 1 to 11",
+     "area": "Siskiyou Summit (Elev. 4310) - California State Line to the Talent Exit",
+     "rule": "Carry chains or traction tires regardless of conditions."
+    }
+   ],
+   "other": [],
+   "cams": [
+    {
+     "title": "I-5 at Exit 6 Near Siskiyou Summit",
+     "url": "https://tripcheck.com/RoadCams/cams/I-5atExit6_pid625.jpg"
+    },
+    {
+     "title": "I-5 at Siskiyou Exit 1",
+     "url": "https://tripcheck.com/RoadCams/cams/Siskiyou%20I-5%20SB%20at%20Exit%201_pid1669.JPG"
+    },
+    {
+     "title": "I-5 at Siskiyou Exit 1",
+     "url": "https://tripcheck.com/RoadCams/cams/Siskiyou%20I-5%20NB%20at%20Exit%201_pid1682.JPG"
+    },
+    {
+     "title": "I-5 at CA Border (Siskiyou)",
+     "url": "https://tripcheck.com/RoadCams/cams/Siskiyou%20I-5%20SB%20at%20MP.2_pid1685.JPG"
+    },
+    {
+     "title": "I-5 at CA Border (Siskiyou)",
+     "url": "https://tripcheck.com/RoadCams/cams/Siskiyou%20I-5%20NB%20at%20MP.2_pid1688.JPG"
+    },
+    {
+     "title": "I-5 at Crowson Rd - Siskiyou Chain Up Area",
+     "url": "https://tripcheck.com/RoadCams/cams/Siskiyou%20Chain%20Up%20Area%20N_pid2515.JPG"
+    },
+    {
+     "title": "I-5 at Siskiyou Summit",
+     "url": "https://tripcheck.com/RoadCams/cams/I-5%20at%20Siskiyou%20Summit%20S_pid4690.jpg"
+    },
+    {
+     "title": "I-5 at Siskiyou",
+     "url": "https://tripcheck.com/RoadCams/cams/I-5%20at%20Siskiyou%20MP3.68%20NB_pid4692.jpg"
+    },
+    {
+     "title": "I-5 at Siskiyou",
+     "url": "https://tripcheck.com/RoadCams/cams/I-5%20at%20Siskiyou%20MP6.87%20SB_pid4696.jpg"
+    },
+    {
+     "title": "I-5 at Siskiyou",
+     "url": "https://tripcheck.com/RoadCams/cams/I-5%20at%20Siskiyou%20MP6.87NB_pid4698.jpg"
+    },
+    {
+     "title": "I-5 at Siskiyou",
+     "url": "https://tripcheck.com/RoadCams/cams/I-5%20at%20Siskiyou%2010N_pid4700.jpg"
+    },
+    {
+     "title": "I-5 at Siskiyou",
+     "url": "https://tripcheck.com/RoadCams/cams/I-5%20at%20Siskiyou%2010S_pid4702.jpg"
+    },
+    {
+     "title": "I-5 at Crowson Rd - Siskiyou Chain Up Area",
+     "url": "https://tripcheck.com/RoadCams/cams/I-5%20at%20Crowson%20Rd%20S_pid4726.jpg"
+    }
+   ]
+  }
+ ],
+ "errors": []
+}

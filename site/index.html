@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pass Report</title>
+<meta name="description" content="Road conditions, chain rules, cameras, avalanche danger and forecast-model comparison for mountain passes and any place you search.">
+<meta name="theme-color" content="#00653a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pass Report">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="top">
+  <div class="wrap bar">
+    <strong class="brand">Pass Report</strong>
+    <form id="search" class="search" role="search" autocomplete="off">
+      <input id="q" type="search" placeholder="Search any place, or lat, lon" aria-label="Search a place" enterkeyhint="search">
+      <ul id="results" class="results" hidden></ul>
+    </form>
+    <button id="locate" class="icon" type="button" aria-label="Use my location" title="Use my location">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button id="refresh" class="icon" type="button" aria-label="Refresh" title="Refresh">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+  <nav class="wrap chips scroll" id="chips" aria-label="Saved places"></nav>
+</div>
+
+<header class="hero">
+  <div class="wrap herogrid">
+    <div class="place">
+      <p class="sub" id="psub">&nbsp;</p>
+      <h1 id="pname">Loading…</h1>
+      <p class="now" id="pnow">&nbsp;</p>
+      <div class="pills" id="ppills"></div>
+      <button id="star" class="star" type="button" aria-pressed="false">Save place</button>
+    </div>
+    <div class="sign" id="sign" data-g="0">
+      <span class="k">Road</span>
+      <strong id="signtext">Checking…</strong>
+      <span id="signsub"></span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap grid">
+  <section id="s-road" class="card wide"><h2>Road conditions</h2><div class="body"></div></section>
+  <section id="s-alerts" class="card"><h2>Weather alerts</h2><div class="body"></div></section>
+  <section id="s-avy" class="card"><h2>Avalanche danger</h2><div class="body"></div></section>
+  <section id="s-snow" class="card wide"><h2>Snow forecast: models side by side</h2><div class="body"></div></section>
+  <section id="s-level" class="card"><h2>Freezing level vs. this spot</h2><div class="body"></div></section>
+  <section id="s-fcst" class="card"><h2>National Weather Service forecast</h2><div class="body"></div></section>
+  <section id="s-cams" class="card wide"><h2>Cameras</h2><div class="body"></div></section>
+  <section id="s-afd" class="card wide"><h2>Forecaster discussion</h2><div class="body"></div></section>
+  <section id="s-links" class="card wide"><h2>More sources</h2><div class="body"></div></section>
+</main>
+
+<footer class="wrap foot">
+  <p id="updated"></p>
+  <p>Data: ODOT TripCheck, WSDOT, DriveBC, National Weather Service, Open-Meteo (GFS, ECMWF, Canadian GEM and German ICON models), avalanche.org and Avalanche Canada. Always check the official source before you drive.</p>
+  <p id="install" hidden>On iPhone: tap Share, then <b>Add to Home Screen</b>, to open this like an app.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
