@@ -290,4 +290,9 @@ section.card,details.card{scroll-margin-top:120px}
 .tile b{font-size:22px;line-height:1.2}.tile b small{font-size:13px;font-weight:600;color:var(--muted)}
 .tile .sub{font-size:13px;color:var(--muted);line-height:1.35}
 @media(max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.radar{display:block;width:100%;max-width:620px;border-radius:10px;background:#000}
+.vt{border-collapse:collapse;width:100%;font-size:14.5px;margin-bottom:8px}
+.vt th{text-align:left;font-size:12.5px;color:var(--muted);font-weight:600;padding:4px 10px 6px 0;border-bottom:1px solid var(--line)}
+.vt td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.vt tr.best td{background:light-dark(#eaf6ef,#14261d)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
