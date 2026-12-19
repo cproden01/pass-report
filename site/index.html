@@ -53,21 +53,38 @@
   </div>
 </header>
 
+<nav class="wrap jump scroll" aria-label="Jump to section">
+  <button type="button" data-jump="s-sum">Summary</button>
+  <button type="button" data-jump="s-48">Next 48 h</button>
+  <button type="button" data-jump="s-road">Road</button>
+  <button type="button" data-jump="s-cams">Cameras</button>
+  <button type="button" data-jump="s-snow">Snow forecast</button>
+  <button type="button" data-jump="s-obs">Snow on ground</button>
+  <button type="button" data-jump="s-alerts">Alerts</button>
+  <button type="button" data-jump="s-fcst">NWS</button>
+  <button type="button" data-jump="s-avy">Avalanche</button>
+  <button type="button" data-jump="s-fresh">Sources</button>
+</nav>
+
 <main class="wrap grid">
+  <section id="s-sum" class="card wide sum"><h2>Bottom line</h2><div class="body"></div><p class="stamp small muted" id="stamp"></p></section>
+  <section id="s-48" class="card wide"><h2>Next 48 hours</h2><div class="body"></div></section>
   <section id="s-road" class="card wide"><h2>Road conditions</h2><div class="body"></div></section>
-  <section id="s-alerts" class="card"><h2>Weather alerts</h2><div class="body"></div></section>
-  <section id="s-avy" class="card"><h2>Avalanche danger</h2><div class="body"></div></section>
-  <section id="s-snow" class="card wide"><h2>Snow forecast: models side by side</h2><div class="body"></div></section>
-  <section id="s-level" class="card"><h2>Freezing level vs. this spot</h2><div class="body"></div></section>
-  <section id="s-fcst" class="card"><h2>National Weather Service forecast</h2><div class="body"></div></section>
   <section id="s-cams" class="card wide"><h2>Cameras</h2><div class="body"></div></section>
-  <section id="s-afd" class="card wide"><h2>Forecaster discussion</h2><div class="body"></div></section>
+  <section id="s-snow" class="card wide"><h2>Snow forecast: every source side by side</h2><div class="body"></div></section>
+  <section id="s-obs" class="card"><h2>Snow on the ground (measured)</h2><div class="body"></div></section>
+  <section id="s-alerts" class="card"><h2>Weather alerts</h2><div class="body"></div></section>
+  <section id="s-fcst" class="card"><h2>National Weather Service forecast</h2><div class="body"></div></section>
+  <section id="s-level" class="card"><h2>Snow level vs. this spot</h2><div class="body"></div></section>
+  <section id="s-avy" class="card"><h2>Avalanche danger (backcountry)</h2><div class="body"></div></section>
+  <section id="s-afd" class="card"><h2>Forecaster discussion</h2><div class="body"></div></section>
   <section id="s-links" class="card wide"><h2>More sources</h2><div class="body"></div></section>
+  <details id="s-fresh" class="card wide fresh"><summary><h2>Where this comes from, and how fresh</h2></summary><div class="body"></div></details>
 </main>
 
 <footer class="wrap foot">
   <p id="updated"></p>
-  <p>Data: ODOT TripCheck, WSDOT, DriveBC, National Weather Service, Open-Meteo (GFS, ECMWF, Canadian GEM and German ICON models), avalanche.org and Avalanche Canada. Always check the official source before you drive.</p>
+  <p>Data: ODOT TripCheck, WSDOT, DriveBC, National Weather Service, NRCS SNOTEL, Open-Meteo (GFS, ECMWF, Canadian GEM, German ICON and the NBM blend), avalanche.org and Avalanche Canada. Always check the official source before you drive.</p>
   <p id="install" hidden>On iPhone: tap Share, then <b>Add to Home Screen</b>, to open this like an app.</p>
 </footer>
 

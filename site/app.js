@@ -40,6 +40,7 @@ const MODELS = [
   { k: 'ecmwf_ifs025', n: 'ECMWF (Euro)', c: 'ecmwf' },
   { k: 'gem_seamless', n: 'GEM (Canada)', c: 'gem' },
   { k: 'icon_seamless', n: 'ICON (German)', c: 'icon' },
+  { k: 'ncep_nbm_conus', n: 'NBM (US blend)', c: 'nbm' },
 ];
 
 const WMO = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Freezing fog', 51: 'Light drizzle',
@@ -131,6 +132,37 @@ const inWA = (p) => p.lat > 45.5 && p.lat < 49.1 && p.lon > -124.9 && p.lon < -1
 const inBC = (p) => p.lat > 48.2 && p.lat < 60.1 && p.lon > -139.1 && p.lon < -114;
 const envelope = (p, d) => `geometry=${p.lon - d},${p.lat - d},${p.lon + d},${p.lat + d}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects`;
 
+// ---------- facts gathered for the summary ----------
+// Each loader fills F (facts) as it goes; summarize() reads it once everything has settled.
+let F = {};
+let P = {}; // shared promises for the current place
+const srcNote = (name, at, note) => { (F.src ||= []).push({ name, at, note }); };
+const ago = (ms) => {
+  if (!ms || isNaN(ms)) return '';
+  const m = Math.round((Date.now() - ms) / 60e3);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h} h ${m % 60 ? `${m % 60} min ` : ''}ago` : `${Math.floor(h / 24)} d ago`;
+};
+// DOT times like "12/18/2026 3:42 PM" are Pacific wall-clock times, whatever zone the viewer is in.
+function parseLocal(s, tz = 'America/Los_Angeles') {
+  const m = /(\d+)\/(\d+)\/(\d{4})\s+(\d+):(\d+)\s*(am|pm)?/i.exec(s || '');
+  if (!m) return null;
+  let h = +m[4] % 12; if (/pm/i.test(m[6] || '')) h += 12; if (!m[6]) h = +m[4];
+  const guess = Date.UTC(+m[3], +m[1] - 1, +m[2], h, +m[5]);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(guess).map((x) => [x.type, x.value]));
+  const wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute);
+  return guess - (wall - guess);
+}
+const tzFmt = {};
+const fmtIn = (ms, tz, o) => { const k = tz + JSON.stringify(o); return (tzFmt[k] ||= new Intl.DateTimeFormat([], { ...o, timeZone: tz || undefined })).format(ms); };
+const dayKey = (ms, tz) => fmtIn(ms, tz, { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/(\d+)\/(\d+)\/(\d+)/, '$3-$1-$2');
+const hourLbl = (ms, tz) => fmtIn(ms, tz, { weekday: 'short', hour: 'numeric' });
+const hourOnly = (ms, tz) => fmtIn(ms, tz, { hour: 'numeric' });
+const localHour = (ms, tz) => +fmtIn(ms, tz, { hour: 'numeric', hour12: false }) % 24;
+const inch = (v) => (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
+
 // ---------- hero ----------
 let hero = {};
 function drawHero() {
@@ -141,12 +173,18 @@ function drawHero() {
   $('#pnow').innerHTML = hero.temp != null
     ? `<b>${esc(Math.round(hero.temp))}°F</b> ${esc(hero.wx || '')} <span class="small">· ${esc(hero.tempSrc || '')}</span>${hero.model ? `<br><span class="small">Models now: ${esc(hero.model)}</span>` : ''}` : '&nbsp;';
   $('#ppills').innerHTML = (hero.alerts || []).slice(0, 3).map((a) =>
-    `<a class="pill ${/warning/i.test(a) ? 'warn' : 'watch'}" href="#s-alerts">${esc(a)}</a>`).join('');
+    `<button type="button" class="pill ${/warning/i.test(a) ? 'warn' : 'watch'}" data-jump="s-alerts">${esc(a)}</button>`).join('');
   const v = hero.road;
-  const sign = $('#sign');
-  sign.dataset.g = v ? v.g : 0;
+  $('#sign').dataset.g = v ? v.g : 0;
   $('#signtext').textContent = v ? v.text : (hero.roadDone ? 'No pass report here' : 'Checking…');
   $('#signsub').textContent = v ? v.sub : (hero.roadDone ? 'See the official road links below' : '');
+}
+function setTemp(v, src, rank) {
+  if (v == null || isNaN(v)) return;
+  if (hero.rank != null && hero.rank <= rank) return;
+  if (hero.wx && rank < 9) { hero.model = hero.wx; hero.wx = ''; }
+  hero.temp = v; hero.tempSrc = src; hero.rank = rank;
+  F.obsTemp = { v, src, model: rank >= 9 };
 }
 
 // ---------- road conditions ----------
@@ -165,14 +203,17 @@ async function loadRoads(p, t) {
       for (const x of d.passes) { const k = km(p.lat, p.lon, x.lat, x.lon); if (k < min) { min = k; best = x; } }
     }
     if (best) {
-      const age = (Date.now() - new Date(d.fetched)) / 60e3;
-      const reps = best.reports.map((r) => {
-        const g = Math.max(grade(r.chains), grade(r.pavement) === 4 ? 4 : 0) || (r.chains ? grade(r.chains) : 0);
-        return { ...r, g };
-      });
+      const age = Date.now() - new Date(d.fetched);
+      srcNote('ODOT TripCheck copy (GitHub, every 15 min)', new Date(d.fetched).getTime(), age > 45 * 60e3 ? 'Older than usual: GitHub may be running the update late.' : '');
+      const reps = best.reports.map((r) => ({ ...r, g: Math.max(grade(r.chains), grade(r.pavement) === 4 ? 4 : 0) || (r.chains ? 1 : 0) }));
       const top = reps[0];
-      if (top) verdict = { g: top.g || 1, text: top.chains || top.pavement || 'See report', sub: `${top.pavement} · ODOT crew report, ${top.updated}` };
-      out.push(`<h3 class="small muted">ODOT TripCheck · ${esc(best.name)} (${esc(best.route)}) · copied ${esc(Math.round(age))} min ago</h3>
+      if (top) {
+        const at = parseLocal(top.updated);
+        verdict = { g: top.g || 1, text: top.chains || top.pavement || 'See report', sub: `${top.pavement} · ODOT crew report, ${ago(at) || top.updated}`, at, src: 'ODOT crews', pave: top.pavement, snowDepth: top.snowDepth };
+        srcNote('ODOT crew report', at);
+      }
+      out.push(`<p class="take">${esc(top ? `${top.chains || 'No chain rule given'}, ${top.pavement.toLowerCase()}, per ODOT crews ${ago(parseLocal(top.updated)) || ''}.` : '')}</p>
+        <h3 class="small muted">ODOT TripCheck · ${esc(best.name)} (${esc(best.route)})${age > 45 * 60e3 ? ` · <b>copy is ${esc(ago(new Date(d.fetched)))}</b>` : ''}</h3>
         <div class="reports">${reps.map((r) => `<div class="rep" data-g="${r.g}">
           <h3>${esc(r.name)} <span class="muted small">${esc(r.segment)}</span></h3>
           <p class="rule">${esc(r.chains || 'No chain info')}</p>
@@ -185,8 +226,9 @@ async function loadRoads(p, t) {
       const st = best.stations.filter((s) => s.Temp && s.lat != null)
         .sort((a, b) => km(p.lat, p.lon, a.lat, a.lon) - km(p.lat, p.lon, b.lat, b.lon))[0];
       if (st && km(p.lat, p.lon, st.lat, st.lon) < 15 && t === token) {
-        if (hero.wx) { hero.model = hero.wx; hero.wx = ''; }
-        hero.temp = parseFloat(st.Temp); hero.tempSrc = `ODOT road sensor, ${st.name.replace(/ MP [\d.]+$/, '')}, ${st.Updated || ''}`;
+        setTemp(parseFloat(st.Temp), `ODOT road sensor, ${st.name.replace(/ MP [\d.]+$/, '')}, ${ago(parseLocal(st.Updated)) || st.Updated || ''}`, 1);
+        if (st['Road Surface Temp']) F.surface = parseFloat(st['Road Surface Temp']);
+        srcNote('ODOT road weather sensor', parseLocal(st.Updated));
       }
       best.cams.forEach((c) => cams.push({ title: c.title, url: c.url, src: 'ODOT' }));
       links.push([`TripCheck: ${best.name}`, best.url]);
@@ -202,16 +244,18 @@ async function loadRoads(p, t) {
       let best = null, min = 45;
       for (const f of d.features) {
         const a = f.attributes, k = km(p.lat, p.lon, f.geometry.y, f.geometry.x);
-        if ((p.wsdot && a.PassName.startsWith(p.wsdot)) || k < min) { min = p.wsdot && a.PassName.startsWith(p.wsdot) ? -1 : k; best = a; }
-        if (min === -1) break;
+        if (p.wsdot && a.PassName.startsWith(p.wsdot)) { best = a; break; }
+        if (k < min) { min = k; best = a; }
       }
       if (best) {
         const msgs = [[best.TravelDirection1, best.PublicMessage1], [best.TravelDirection2, best.PublicMessage2]].filter((m) => m[1]);
         const g = Math.max(grade(best.RoadCondition) === 4 ? 4 : 0, ...msgs.map((m) => grade(m[1])), grade(best.RoadCondition) ? 1 : 0);
         const worst = msgs.slice().sort((a, b) => grade(b[1]) - grade(a[1]))[0];
-        const v = { g: g || 1, text: worst ? worst[1] : best.RoadCondition, sub: `${best.RoadCondition} · WSDOT` };
+        const v = { g: g || 1, text: worst ? worst[1] : best.RoadCondition, sub: `${best.RoadCondition} · WSDOT`, at: best.DisplayDate || null, src: 'WSDOT', pave: best.RoadCondition };
         if (!verdict || v.g > verdict.g) verdict = v;
-        out.push(`<h3 class="small muted">WSDOT · ${esc(best.PassName)} · ${esc(best.Elevation)} ft</h3>
+        srcNote('WSDOT pass report', best.DisplayDate || null, best.DisplayDate ? '' : 'WSDOT does not publish a time for this report.');
+        out.push(`<p class="take">${esc(`${worst ? worst[1] : 'No restrictions listed'} ${best.RoadCondition ? `Road: ${best.RoadCondition.toLowerCase()}` : ''}`)}</p>
+          <h3 class="small muted">WSDOT · ${esc(best.PassName)} · ${esc(best.Elevation)} ft</h3>
           <div class="reports"><div class="rep" data-g="${g || 1}">
             <h3>${esc(best.PassName)}</h3>
             ${msgs.map((m) => `<p><b>${esc(m[0])}:</b> <span class="rule">${esc(m[1])}</span></p>`).join('')}
@@ -224,19 +268,29 @@ async function loadRoads(p, t) {
     try {
       const base = 'https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation';
       const q = `query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.3)}`;
-      const [pt, cl, cm] = await Promise.all([
+      const [pt, cl, cm, ws] = await Promise.all([
         getJSON(`${base}/TravelInfoRoadAlerts/FeatureServer/0/${q}`),
         getJSON(`${base}/TravelInfoRoadAlerts/FeatureServer/2/${q}`).catch(() => ({ features: [] })),
         getJSON(`${base}/TravelInfoCamerasWeather/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.12)}`).catch(() => ({ features: [] })),
+        getJSON(`${base}/TravelInfoCamerasWeather/FeatureServer/1/query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.12)}`).catch(() => ({ features: [] })),
       ]);
       const seen = new Set();
       const alerts = [...cl.features, ...pt.features].map((f) => f.attributes)
         .filter((a) => a.HeadlineMessage && !seen.has(a.HeadlineMessage) && seen.add(a.HeadlineMessage) && !/rest area/i.test(a.EventCategoryDescription || ''))
         .sort((a, b) => (b.RoadClosedFlag || 0) - (a.RoadClosedFlag || 0) || (a.EventPriorityID || 9) - (b.EventPriorityID || 9)).slice(0, 8);
+      F.roadAlerts = alerts.length;
+      if (alerts.some((a) => a.RoadClosedFlag)) F.closureNearby = alerts.find((a) => a.RoadClosedFlag).HeadlineMessage;
       if (alerts.length) out.push(`<h3 class="small muted">WSDOT alerts within about 20 miles</h3><ul class="list">${alerts.map((a) =>
         `<li>${a.RoadClosedFlag ? '<span class="tag closed">Closed</span>' : ''}<span class="tag">${esc(a.Road || '')} ${esc(a.RoadDirection || '')}</span>${esc(a.HeadlineMessage)}
         ${a.LastModifiedDate ? `<span class="small muted"> · ${esc(fmtTime(a.LastModifiedDate))}</span>` : ''}</li>`).join('')}</ul>`);
       cm.features.slice(0, 8).forEach((f) => cams.push({ title: f.attributes.CameraTitle, url: f.attributes.ImageURL, src: 'WSDOT' }));
+      const wst = ws.features.filter((f) => f.attributes.TemperatureFarhenheit && !isNaN(+f.attributes.TemperatureFarhenheit))
+        .sort((a, b) => km(p.lat, p.lon, a.geometry.y, a.geometry.x) - km(p.lat, p.lon, b.geometry.y, b.geometry.x))[0];
+      if (wst && km(p.lat, p.lon, wst.geometry.y, wst.geometry.x) < 8 && t === token) {
+        const a = wst.attributes;
+        setTemp(+a.TemperatureFarhenheit, `WSDOT road sensor, ${a.WeatherStationDescription}, ${ago(a.WeatherReportDateTime)}`, 1);
+        srcNote('WSDOT road weather sensor', a.WeatherReportDateTime);
+      }
     } catch {}
   }
 
@@ -245,23 +299,26 @@ async function loadRoads(p, t) {
     try {
       const d = 0.6;
       const r = await getJSON(`https://api.open511.gov.bc.ca/events?status=ACTIVE&limit=30&bbox=${p.lon - d},${p.lat - d},${p.lon + d},${p.lat + d}`);
-      const ev = r.events.sort((a, b) => ['MAJOR', 'MODERATE', 'MINOR', 'UNKNOWN'].indexOf(a.severity) - ['MAJOR', 'MODERATE', 'MINOR', 'UNKNOWN'].indexOf(b.severity)).slice(0, 10);
+      const order = ['MAJOR', 'MODERATE', 'MINOR', 'UNKNOWN'];
+      const ev = r.events.sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity)).slice(0, 10);
       const closed = ev.find((e) => (e.roads || []).some((x) => /CLOSED/.test(x.state || '')));
-      if (closed && (!verdict || verdict.g < 4)) verdict = { g: 4, text: 'Road closure nearby', sub: `${closed.roads[0].name} · DriveBC` };
-      else if (!verdict) verdict = { g: 0, text: ev.length ? `${ev.length} DriveBC event${ev.length > 1 ? 's' : ''} nearby` : 'No DriveBC events nearby', sub: 'No closures reported within about 40 miles · DriveBC' };
+      if (closed && (!verdict || verdict.g < 4)) verdict = { g: 4, text: 'Road closure nearby', sub: `${closed.roads[0].name} · DriveBC`, src: 'DriveBC' };
+      else if (!verdict) verdict = { g: 0, text: ev.length ? `${ev.length} DriveBC event${ev.length > 1 ? 's' : ''} nearby` : 'No DriveBC events nearby', sub: 'No closures reported within about 40 miles · DriveBC', src: 'DriveBC' };
+      srcNote('DriveBC events', Date.now());
       out.push(`<h3 class="small muted">DriveBC events within about 40 miles</h3>${ev.length ? `<ul class="list">${ev.map((e) =>
         `<li><span class="tag ${/CLOSED/.test((e.roads || [])[0]?.state || '') ? 'closed' : ''}">${esc(e.event_type)}</span><b>${esc((e.roads || []).map((x) => x.name).join(', '))}</b>${esc(e.description)}</li>`).join('')}</ul>` : '<p class="muted">No active DriveBC events nearby.</p>'}`);
     } catch { out.push(fail('DriveBC', 'https://www.drivebc.ca/')); }
   }
 
   // Official road links for wherever this is
-  const pt = await nwsPoint(p);
+  const pt = await P.point;
   const st = p.state || pt?.properties?.relativeLocation?.properties?.state || STATES[p.admin1] || PROVINCES[p.admin1] || (inBC(p) && !pt ? 'BC' : null);
   if (st && ROADS_511[st]) links.unshift([ROADS_511[st][0], ROADS_511[st][1]]);
   else if (pt) links.unshift(['US road info by state (FHWA)', 'https://ops.fhwa.dot.gov/trafficinfo/']);
+  F.roadSite = st && ROADS_511[st] ? ROADS_511[st] : null;
 
   if (t !== token) return;
-  hero.road = verdict; hero.roadDone = true;
+  hero.road = verdict; hero.roadDone = true; F.road = verdict;
   if (!out.length) out.push(`<p>No state DOT pass report is wired up for this spot. ${st && ROADS_511[st] ? `Check <a href="${esc(ROADS_511[st][1])}" target="_blank" rel="noopener">${esc(ROADS_511[st][0])}</a>.` : 'Use the official road links below.'}</p>`);
   set('s-road', out.join(''));
   set('s-cams', cams.length ? `<div class="cams">${cams.slice(0, 9).map((c) => {
@@ -275,108 +332,240 @@ async function loadRoads(p, t) {
 
 // ---------- NWS: alerts, forecast, discussion ----------
 async function loadNWS(p, t) {
-  const pt = await nwsPoint(p);
+  const pt = await P.point;
   if (t !== token) return;
   if (!pt) {
-    const msg = '<p class="muted">The US National Weather Service only covers the United States. The model comparison above still works here.</p>';
+    const msg = '<p class="muted">The US National Weather Service only covers the United States. The model forecasts still work here.</p>';
     set('s-alerts', inBC(p) || p.lat > 41.6 ? `${msg}<p><a href="https://weather.gc.ca/" target="_blank" rel="noopener">Environment Canada alerts</a></p>` : msg);
     set('s-fcst', msg); set('s-afd', '<p class="muted">Not available outside the US.</p>');
-    hero.alerts = []; drawHero();
+    hero.alerts = []; F.alerts = []; drawHero();
     return;
   }
   const pr = pt.properties;
   nwsLink = `https://forecast.weather.gov/MapClick.php?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}`;
   drawLinks();
 
-  getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).then((d) => {
+  const a1 = getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).then((d) => {
     if (t !== token) return;
     const a = d.features.map((f) => f.properties);
     hero.alerts = a.map((x) => x.event); drawHero();
+    F.alerts = a.map((x) => ({ event: x.event, ends: x.ends || x.expires, severity: x.severity }));
+    srcNote('NWS alerts', Date.now());
     set('s-alerts', a.length ? a.map((x) => `<div class="alert ${/Severe|Extreme/.test(x.severity) ? 'sev' : ''}">
       <h3>${esc(x.event)}</h3><p class="small muted">Until ${esc(x.ends || x.expires ? fmtTime(x.ends || x.expires) : 'further notice')} · ${esc(x.senderName)}</p>
       <details><summary>${esc((x.headline || '').slice(0, 140))}</summary><pre>${esc(x.description)}${x.instruction ? `\n\n${esc(x.instruction)}` : ''}</pre></details></div>`).join('')
       : '<p>No active weather alerts for this spot.</p>');
-  }).catch(() => set('s-alerts', fail('NWS alerts', 'https://alerts.weather.gov/')));
+  }).catch(() => { F.alerts = null; set('s-alerts', fail('NWS alerts', 'https://alerts.weather.gov/')); });
 
-  getJSON(pr.forecast).then((d) => {
+  const a2 = getJSON(pr.forecast).then((d) => {
     if (t !== token) return;
     const ps = d.properties.periods.slice(0, 7);
     const el = d.properties.elevation?.value;
+    F.periods = ps;
+    srcNote('NWS forecast text', new Date(d.properties.updateTime || d.properties.generatedAt).getTime());
     set('s-fcst', `<p class="small muted">For the ${esc(el ? `${ft(el).toLocaleString()} ft` : '')} forecast grid near ${esc(pr.relativeLocation?.properties?.city || '')}, issued ${esc(fmtTime(d.properties.updateTime || d.properties.generatedAt))}</p>
       <ul class="periods">${ps.map((x) => `<li><span class="t">${esc(x.temperature)}°</span><b>${esc(x.name)}</b> · ${esc(x.shortForecast)}<br><span class="small">${esc(x.detailedForecast)}</span></li>`).join('')}</ul>`);
   }).catch(() => set('s-fcst', fail('the NWS forecast', nwsLink)));
 
-  getJSON(`https://api.weather.gov/products/types/AFD/locations/${pr.gridId}`).then(async (d) => {
+  const a3 = getJSON(`https://api.weather.gov/products/types/AFD/locations/${pr.gridId}`).then(async (d) => {
     const id = d['@graph']?.[0]?.id;
     if (!id) throw new Error('none');
     const prod = await getJSON(`https://api.weather.gov/products/${id}`);
     if (t !== token) return;
     const txt = prod.productText || '';
+    srcNote('NWS forecaster discussion', new Date(prod.issuanceTime).getTime());
     set('s-afd', `<p class="small">Human forecasters at the NWS ${esc(pr.gridId)} office explain their reasoning here: what the models show, where they disagree and how sure they are. Issued ${esc(fmtTime(prod.issuanceTime))}.</p>
       <details><summary>Read the discussion</summary><pre class="afd">${esc(txt.replace(/^[\s\S]*?(\.(SYNOPSIS|KEY MESSAGES|UPDATE|DISCUSSION))/, '$1'))}</pre></details>`);
   }).catch(() => set('s-afd', fail('the forecaster discussion')));
+  await Promise.allSettled([a1, a2, a3]);
 }
 
-// ---------- Open-Meteo: model comparison + freezing level + current ----------
-async function loadModels(p, t) {
-  const base = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
-  const multi = getJSON(`${base}&forecast_days=7&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min&models=${MODELS.map((m) => m.k).join(',')}`);
-  const best = getJSON(`${base}&forecast_days=7&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height`);
+// ---------- hourly data for the next 48 hours (NWS grid in the US, Open-Meteo elsewhere) ----------
+const durH = (s) => { const m = /P(?:(\d+)D)?(?:T(?:(\d+)H)?)?/.exec(s || ''); return m ? (+(m[1] || 0)) * 24 + (+(m[2] || 0)) || 1 : 1; };
+function hourly(series, amount) {
+  const out = new Map();
+  for (const { validTime, value } of series?.values || []) {
+    if (value == null) continue;
+    const [st, d] = validTime.split('/');
+    const t0 = new Date(st).getTime(), n = durH(d);
+    for (let i = 0; i < n; i++) out.set(t0 + i * 3600e3, amount ? value / n : value);
+  }
+  return out;
+}
+async function buildHours(p) {
+  const [grid, om] = await Promise.all([P.grid, P.meteo.catch(() => null)]);
+  const tz = (await P.point)?.properties?.timeZone || om?.timezone;
+  const elev = p.elevFt || (om?.elevation != null ? ft(om.elevation) : null);
+  const now = Math.floor(Date.now() / 3600e3) * 3600e3;
+  const hrs = [];
+  if (grid) {
+    const g = grid.properties;
+    const sn = hourly(g.snowfallAmount, true), q = hourly(g.quantitativePrecipitation, true), lv = hourly(g.snowLevel), tp = hourly(g.temperature),
+      gu = hourly(g.windGust), pp = hourly(g.probabilityOfPrecipitation);
+    for (let i = 0; i < 48; i++) {
+      const t = now + i * 3600e3;
+      hrs.push({ t, snow: (sn.get(t) || 0) / 25.4, qpf: (q.get(t) || 0) / 25.4, level: lv.has(t) ? ft(lv.get(t)) : null,
+        temp: tp.has(t) ? tp.get(t) * 9 / 5 + 32 : null, gust: gu.has(t) ? gu.get(t) / 1.609 : null, pop: pp.get(t) ?? null });
+    }
+    F.hoursSrc = 'NWS forecasters (gridded forecast)';
+    srcNote('NWS gridded forecast (snow, snow level, wind)', new Date(g.updateTime).getTime());
+  } else if (om?.hourly?.time) {
+    const h = om.hourly;
+    h.time.forEach((s, i) => {
+      const t = s * 1000;
+      if (t < now || t >= now + 48 * 3600e3) return;
+      hrs.push({ t, snow: h.snowfall[i] || 0, qpf: (h.rain[i] || 0) + (h.snowfall[i] || 0) / 10, level: h.freezing_level_height[i] != null ? ft(h.freezing_level_height[i]) - 1000 : null,
+        temp: h.temperature_2m[i], gust: h.wind_gusts_10m[i], pop: h.precipitation_probability?.[i] ?? null });
+    });
+    F.hoursSrc = 'Open-Meteo model blend';
+  }
+  for (const h of hrs) {
+    const wet = h.snow > 0.02 || h.qpf > 0.01;
+    const lvlOk = h.level != null && elev != null;
+    h.type = !wet ? 'dry'
+      : h.snow > 0.05 || (h.temp != null && h.temp <= 32.5) || (lvlOk && h.level <= elev) ? 'snow'
+      : (lvlOk && h.level <= elev + 1000) || (h.temp != null && h.temp <= 35) ? 'mix' : 'rain';
+  }
+  return { hrs, tz, elev };
+}
 
-  best.then((d) => {
+async function loadHours(p, t) {
+  try {
+    const { hrs, tz, elev } = await buildHours(p);
+    if (t !== token) return;
+    if (!hrs.length) throw new Error('no hours');
+    F.hours = hrs; F.tz = tz; F.elev = elev;
+    const blocks = [];
+    for (let i = 0; i < 48; i += 6) {
+      const b = hrs.slice(i, i + 6);
+      if (!b.length) break;
+      const snow = b.reduce((s, h) => s + h.snow, 0), rain = b.filter((h) => h.type === 'rain' || h.type === 'mix').reduce((s, h) => s + h.qpf, 0);
+      const types = new Set(b.map((h) => h.type));
+      const type = snow >= 0.1 ? (types.has('rain') || types.has('mix') ? 'mix' : 'snow') : rain >= 0.02 ? 'rain' : types.has('mix') ? 'mix' : 'dry';
+      const temps = b.map((h) => h.temp).filter((x) => x != null), gusts = b.map((h) => h.gust).filter((x) => x != null), lv = b.map((h) => h.level).filter((x) => x != null);
+      blocks.push({ t: b[0].t, end: b[b.length - 1].t + 3600e3, snow, rain, type, lo: Math.min(...temps), hi: Math.max(...temps), gust: gusts.length ? Math.max(...gusts) : null, level: lv.length ? Math.min(...lv) : null });
+    }
+    F.blocks = blocks;
+    const maxS = Math.max(2, ...blocks.map((b) => b.snow));
+    const word = { snow: 'Snow', rain: 'Rain', mix: 'Rain/snow', dry: 'Dry' };
+    const label = (b) => `${hourLbl(b.t, tz)}–${hourOnly(b.end, tz)}`;
+    const amt = (b) => b.type === 'dry' ? '—' : b.snow >= 0.1 ? `${inch(b.snow)} in snow` : b.rain >= 0.01 ? `${Math.round(b.rain * 100) / 100} in rain` : 'Light';
+    set('s-48', `<div class="tl">${blocks.map((b) => `<div class="tlr" data-type="${b.type}">
+        <span class="tlt">${esc(label(b))}</span>
+        <span class="tlw">${esc(word[b.type])}</span>
+        <span class="tlb"><i style="width:${(b.snow / maxS) * 100}%"></i></span>
+        <span class="tla">${esc(amt(b))}</span>
+        <span class="tlx">${esc(isFinite(b.lo) ? (Math.round(b.lo) === Math.round(b.hi) ? `${Math.round(b.lo)}°F` : `${Math.round(b.lo)}–${Math.round(b.hi)}°F`) : '')}${b.gust >= 30 ? ` · gusts ${Math.round(b.gust)}` : ''}</span>
+      </div>`).join('')}</div>
+      <p class="small muted">Six-hour blocks from ${esc(F.hoursSrc)}${elev ? `, judged at ${elev.toLocaleString()} ft` : ''}. "Rain/snow" means the snow level is within about 1,000 ft of this spot.</p>`);
+  } catch {
+    if (t === token) set('s-48', fail('the hourly forecast'));
+  }
+}
+
+// ---------- Open-Meteo: model comparison + snow level + current ----------
+async function loadModels(p, t) {
+  const multiP = getJSON(`${P.omBase}&forecast_days=7&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min&models=${MODELS.map((m) => m.k).join(',')}`);
+
+  P.meteo.then(async (d) => {
     if (t !== token) return;
     if (!p.elevFt && d.elevation != null) hero.elevFt = ft(d.elevation);
     const wx = [WMO[d.current.weather_code], d.current.wind_gusts_10m ? `gusts ${Math.round(d.current.wind_gusts_10m)} mph` : ''].filter(Boolean).join(', ');
-    if (hero.temp == null) { hero.temp = d.current.temperature_2m; hero.tempSrc = 'model estimate'; hero.wx = wx; }
-    else hero.model = wx;
+    if (hero.temp == null) { hero.wx = wx; setTemp(d.current.temperature_2m, 'model estimate', 9); } else hero.model = wx;
     drawHero();
-    // freezing level by day
+    // snow level by day: NWS forecasters' snow level where we have it, else model freezing level minus 1,000 ft
+    const grid = await P.grid;
+    const tz = (await P.point)?.properties?.timeZone || d.timezone;
     const elevFt = p.elevFt || ft(d.elevation || 0);
     const days = {};
-    d.hourly.time.forEach((tm, i) => {
-      const v = d.hourly.freezing_level_height[i];
-      if (v == null) return;
-      const k = tm.slice(0, 10);
-      (days[k] ||= []).push(ft(v));
-    });
-    const rows = Object.entries(days).slice(0, 7);
+    let src = 'model freezing level minus 1,000 ft (Open-Meteo)';
+    if (grid?.properties?.snowLevel) {
+      for (const [tm, v] of hourly(grid.properties.snowLevel)) if (tm > Date.now() - 3600e3) (days[dayKey(tm, tz)] ||= []).push(ft(v));
+      src = 'NWS forecasters\' snow level';
+    } else {
+      d.hourly.time.forEach((s, i) => { const v = d.hourly.freezing_level_height[i]; if (v != null) (days[dayKey(s * 1000, tz)] ||= []).push(ft(v) - 1000); });
+    }
+    const rows = Object.entries(days).sort().slice(0, 7);
     const maxScale = Math.max(elevFt + 3000, ...rows.map(([, v]) => Math.max(...v))) * 1.05;
-    set('s-level', `<p class="small">The bar shows each day's lowest to highest freezing level; the black line is this spot (${elevFt.toLocaleString()} ft). Snow usually reaches about 1,000 ft below the freezing level, so when the bar dips near or under the line, expect snow on the road.</p>
+    set('s-level', `<p class="small">Each bar is the day's lowest to highest snow level. The black line is this spot (${elevFt.toLocaleString()} ft). Bar left of the line: snow on the road. Bar right of the line: rain.</p>
       <div class="fl">${rows.map(([k, v]) => {
-        const lo = Math.min(...v), hi = Math.max(...v);
+        const lo = Math.max(0, Math.min(...v)), hi = Math.max(...v);
         return `<div class="row"><b>${esc(fmtDay(k))}</b><div class="track" aria-label="${esc(`${lo} to ${hi} ft`)}"><i style="left:${(lo / maxScale) * 100}%;width:${Math.max(1, ((hi - lo) / maxScale) * 100)}%"></i><b style="left:${(elevFt / maxScale) * 100}%"></b></div><span class="r">${esc(lo.toLocaleString())}–${esc(hi.toLocaleString())} ft</span></div>`;
-      }).join('')}</div>`);
-  }).catch((e) => set('s-level', fail('Open-Meteo', 'https://open-meteo.com/')));
+      }).join('')}</div><p class="small muted">Source: ${esc(src)}.</p>`);
+  }).catch(() => set('s-level', fail('Open-Meteo', 'https://open-meteo.com/')));
 
   try {
-    const d = await multi;
+    const [d, grid] = await Promise.all([multiP, P.grid]);
     if (t !== token) return;
+    srcNote('Open-Meteo models (GFS, ECMWF, GEM, ICON, NBM)', Date.now());
     const days = d.daily.time;
-    const val = (m, i) => d.daily[`snowfall_sum_${m.k}`]?.[i];
-    const have = MODELS.filter((m) => d.daily[`snowfall_sum_${m.k}`]?.some((v) => v != null));
-    const maxDay = Math.max(1, ...days.flatMap((_, i) => have.map((m) => val(m, i) || 0)));
-    const totals = have.map((m) => days.reduce((s, _, i) => s + (val(m, i) || 0), 0));
+    const cols = MODELS.filter((m) => d.daily[`snowfall_sum_${m.k}`]?.some((v) => v != null))
+      .map((m) => ({ ...m, vals: days.map((_, i) => d.daily[`snowfall_sum_${m.k}`]?.[i]) }));
+    if (grid?.properties?.snowfallAmount) {
+      const tz = (await P.point)?.properties?.timeZone || d.timezone, sums = {};
+      for (const [tm, v] of hourly(grid.properties.snowfallAmount, true)) { const k = dayKey(tm, tz); sums[k] = (sums[k] || 0) + v / 25.4; }
+      const vals = days.map((k) => (k in sums ? Math.round(sums[k] * 10) / 10 : null));
+      if (vals.some((v) => v != null)) cols.unshift({ k: 'nws', n: 'NWS forecasters', c: 'nws', vals });
+    }
+    const maxDay = Math.max(1, ...cols.flatMap((c) => c.vals.map((v) => v || 0)));
+    const tot = (c) => c.vals.reduce((s, v) => s + (v || 0), 0);
+    const models = cols.filter((c) => c.k !== 'nws'), totals = models.map(tot);
     const lo = Math.min(...totals), hi = Math.max(...totals);
-    const three = have.map((m) => [0, 1, 2].reduce((s, i) => s + (val(m, i) || 0), 0));
+    const nws = cols.find((c) => c.k === 'nws');
+    const nwsDays = nws ? nws.vals.filter((v) => v != null).length : 0;
+    const agree = hi < 1 || hi - lo <= Math.max(2, hi * 0.35);
+    F.models = { lo, hi, agree, nws7: nws ? tot(nws) : null, nwsDays };
     let verdict;
-    if (hi < 1) verdict = 'Little or no snow in the next 7 days, all models agree.';
-    else if (hi - lo <= Math.max(2, hi * 0.35)) verdict = `Models agree: about ${Math.round(lo)}–${Math.round(hi)} in over 7 days.`;
-    else verdict = `Models disagree: ${Math.round(lo)} to ${Math.round(hi)} in over 7 days. Treat the forecast as uncertain.`;
-    const cell = (v, m) => `<td><div class="cell"><div class="barbox"><i style="width:${((v || 0) / maxDay) * 100}%;background:var(--${m.c})"></i></div><span class="n">${num(v, v >= 10 ? 0 : 1)}</span></div></td>`;
+    if (hi < 1 && !(nws && tot(nws) >= 1)) verdict = 'Little or no snow in the next 7 days. The forecasts agree.';
+    else if (agree) verdict = `The models agree: about ${Math.round(lo)}–${Math.round(hi)} in over 7 days${nws ? `; NWS forecasters say ${Math.round(tot(nws))} in over the ${nwsDays} days they cover` : ''}.`;
+    else verdict = `The models disagree: ${Math.round(lo)} to ${Math.round(hi)} in over 7 days${nws ? `; NWS forecasters say ${Math.round(tot(nws))} in over ${nwsDays} days` : ''}. Treat any one number as uncertain.`;
+    const cell = (v, c) => `<td><div class="cell"><div class="barbox"><i style="width:${((v || 0) / maxDay) * 100}%;background:var(--${c.c})"></i></div><span class="n">${v == null ? '–' : num(v, v >= 10 ? 0 : 1)}</span></div></td>`;
     set('s-snow', `<p class="verdict">${esc(verdict)}</p>
-      <p class="small muted">Next 3 days: ${have.map((m, i) => `${esc(m.n)} ${num(three[i], 1)} in`).join(' · ')}</p>
-      <div class="scroll"><table class="mt"><thead><tr><th>Day</th>${have.map((m) => `<th class="th-${m.c}">${esc(m.n)}</th>`).join('')}<th class="hl" style="text-align:right">High / low</th></tr></thead><tbody>
+      <div class="scroll"><table class="mt"><thead><tr><th>Day</th>${cols.map((c) => `<th class="th-${c.c}">${esc(c.n)}</th>`).join('')}<th class="hl" style="text-align:right">High / low</th></tr></thead><tbody>
       ${days.map((dy, i) => {
-        const hiT = have.map((m) => d.daily[`temperature_2m_max_${m.k}`]?.[i]).filter((x) => x != null);
-        const loT = have.map((m) => d.daily[`temperature_2m_min_${m.k}`]?.[i]).filter((x) => x != null);
+        const hiT = models.map((m) => d.daily[`temperature_2m_max_${m.k}`]?.[i]).filter((x) => x != null);
+        const loT = models.map((m) => d.daily[`temperature_2m_min_${m.k}`]?.[i]).filter((x) => x != null);
         const avg = (a) => (a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : '–');
-        return `<tr><td>${esc(fmtDay(dy))}</td>${have.map((m) => cell(val(m, i), m)).join('')}<td class="rng hl">${avg(hiT)}° / ${avg(loT)}°</td></tr>`;
+        return `<tr><td>${esc(fmtDay(dy))}</td>${cols.map((c) => cell(c.vals[i], c)).join('')}<td class="rng hl">${avg(hiT)}° / ${avg(loT)}°</td></tr>`;
       }).join('')}
-      <tr class="tot"><td>7 days</td>${have.map((m, i) => `<td><span class="n">${num(totals[i], 0)} in</span></td>`).join('')}<td class="hl"></td></tr>
+      <tr class="tot"><td>Total</td>${cols.map((c) => `<td><span class="n">${num(tot(c), 0)} in</span></td>`).join('')}<td class="hl"></td></tr>
       </tbody></table></div>
-      <p class="small muted">Snowfall in inches from four independent global forecast models (via Open-Meteo)${p.elevFt ? `, adjusted to ${p.elevFt.toLocaleString()} ft` : ''}. Temperatures are the models' average. Snow totals in the mountains often differ by 2× between models; where they agree, trust the forecast more.</p>`);
+      <p class="small muted">Snowfall in inches. <b>NWS forecasters</b> is the National Weather Service's own forecast, made by people who weigh all the models (it covers about the next ${nwsDays || 7} days). <b>NBM</b> is the National Blend of Models, a bias-corrected US blend. The others are raw global models via Open-Meteo${p.elevFt ? `, adjusted to ${p.elevFt.toLocaleString()} ft` : ''}. Where they agree, trust the number more.</p>`);
   } catch (e) {
     set('s-snow', fail('the forecast models (Open-Meteo)', 'https://open-meteo.com/'));
+  }
+}
+
+// ---------- snow on the ground: nearest SNOTEL sensor ----------
+async function loadSnotel(p, t) {
+  try {
+    const list = await cached('snotel', 24 * 3600e3, () => getJSON('data/snotel-stations.json'));
+    const st = list.stations.map((s) => ({ ...s, d: km(p.lat, p.lon, s.la, s.lo) })).filter((s) => s.d < 16).sort((a, b) => a.d - b.d)[0];
+    if (!st) { if (t === token) set('s-obs', '<p class="muted">No SNOTEL snow sensor within 10 miles of this spot. Roadside snow from ODOT crews, when there is a report, is under Road conditions.</p>'); return; }
+    const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+    const r = await getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(st.t)}&elements=SNWD,WTEQ,TOBS&duration=HOURLY&beginDate=${day(Date.now() - 4 * 864e5)}&endDate=${day(Date.now() + 864e5)}&periodRef=END`);
+    if (t !== token) return;
+    const el = (code) => (r[0]?.data || []).find((e) => e.stationElement.elementCode === code)?.values?.filter((v) => v.value != null) || [];
+    const sd = el('SNWD'), tb = el('TOBS'), we = el('WTEQ');
+    if (!sd.length) throw new Error('no data');
+    const last = sd[sd.length - 1];
+    const back = (arr, h) => { const tl = new Date(arr[arr.length - 1].date.replace(' ', 'T')).getTime(); return arr.slice().reverse().find((v) => new Date(v.date.replace(' ', 'T')).getTime() <= tl - h * 3600e3); };
+    const d24 = back(sd, 24), d72 = back(sd, 72);
+    const ch = (a) => (a ? last.value - a.value : null);
+    const sign = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${v} in`);
+    F.snotel = { name: st.n, elev: st.e, depth: last.value, d24: ch(d24), d72: ch(d72), temp: tb.length ? tb[tb.length - 1].value : null, at: last.date };
+    srcNote(`SNOTEL ${st.n} snow sensor`, null, `Last reading ${last.date} (station local time)`);
+    if (tb.length && st.d < 8) setTemp(tb[tb.length - 1].value, `SNOTEL sensor, ${st.n}, ${last.date.slice(11)}`, 3);
+    drawHero();
+    set('s-obs', `<div class="obs">
+        <div><span class="k">On the ground</span><b>${esc(last.value)} in</b></div>
+        <div><span class="k">Last 24 h</span><b>${esc(sign(ch(d24)))}</b></div>
+        <div><span class="k">Last 3 days</span><b>${esc(sign(ch(d72)))}</b></div>
+        ${we.length ? `<div><span class="k">Water in snow</span><b>${esc(we[we.length - 1].value)} in</b></div>` : ''}
+      </div>
+      <p class="small">Measured by the <b>${esc(st.n)}</b> SNOTEL sensor (${esc(st.e.toLocaleString())} ft, ${esc(Math.round(st.d * 0.621))} mi away), last reading ${esc(last.date)}. Changes show settling as well as new snow, so a drop doesn't always mean melting.</p>`);
+  } catch {
+    if (t === token) set('s-obs', fail('the SNOTEL snow sensor', 'https://www.nrcs.usda.gov/snow-survey'));
   }
 }
 
@@ -399,9 +588,9 @@ async function loadAvy(p, t) {
   try {
     const d = await avyLayer();
     const polysOf = (g) => (!g ? [] : g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []);
-    let f = d.features.find((f) => polysOf(f.geometry).some((rings) => inPoly(p.lon, p.lat, rings)));
+    let f = d.features.find((z) => polysOf(z.geometry).some((rings) => inPoly(p.lon, p.lat, rings)));
     let away = 0;
-    if (!f) { // just outside every zone (e.g. Willamette Pass): use the nearest zone within 20 km, and say so
+    if (!f) {
       let min = 20;
       for (const z of d.features) for (const rings of polysOf(z.geometry)) for (const r of rings) for (let i = 0; i < r.length; i += 3) {
         const k = km(p.lat, p.lon, r[i][1], r[i][0]);
@@ -413,6 +602,7 @@ async function loadAvy(p, t) {
       const a = f.properties;
       const lv = Math.max(0, Math.min(5, a.danger_level || 0));
       if (t !== token) return;
+      F.avy = { level: lv, name: a.name, away };
       avyLink = [a.center || 'Avalanche center', a.link || a.center_link];
       drawLinks();
       set('s-avy', `<div class="avy"><div class="lvl" style="background:${DCOL[lv]};color:${DINK[lv]}"><b>${lv || '–'}</b></div><div>
@@ -421,7 +611,7 @@ async function loadAvy(p, t) {
         ${away ? `<p class="small"><b>This spot is just outside the zone</b>, about ${esc(away)} mi from its edge. Use it as a rough guide only.</p>` : ''}
         ${a.travel_advice ? `<p class="small">${esc(a.travel_advice)}</p>` : ''}
         <a href="${esc(a.link || a.center_link)}" target="_blank" rel="noopener">Full forecast</a></div></div>
-        <p class="small muted">This is the highest danger for the zone. It matters if you leave the road (backcountry, snowshoeing, sno-parks), not for driving the pass itself.</p>`);
+        <p class="small muted">Matters if you leave the road (backcountry, snowshoeing, sno-parks), not for driving the pass itself.</p>`);
       return;
     }
   } catch {}
@@ -433,6 +623,7 @@ async function loadAvy(p, t) {
       const band = (k) => today?.ratings?.[k];
       const lvl = (b) => ({ low: 1, moderate: 2, considerable: 3, high: 4, extreme: 5 }[b?.rating?.value] || 0);
       const top = Math.max(...['alp', 'tln', 'btl'].map((k) => lvl(band(k))));
+      F.avy = { level: top, name: r.title };
       avyLink = ['Avalanche Canada', d.url]; drawLinks();
       set('s-avy', `<div class="avy"><div class="lvl" style="background:${DCOL[top]};color:${DINK[top]}"><b>${top || '–'}</b></div><div>
         <p style="margin:0;font-size:20px;font-weight:800">${esc(DANGER[top])} <span class="small muted">${esc(today?.date?.display || '')}</span></p>
@@ -443,6 +634,72 @@ async function loadAvy(p, t) {
     } catch {}
   }
   if (t === token) set('s-avy', '<p class="muted">No avalanche forecast covers this spot.</p>');
+}
+
+// ---------- the bottom line ----------
+function summarize(p) {
+  const road = F.road, hrs = F.hours || [], tz = F.tz, elev = F.elev || p.elevFt;
+  const alerts = F.alerts || [];
+  const sum = (a) => a.reduce((s, h) => s + h.snow, 0);
+  const snow24 = sum(hrs.slice(0, 24)), snow48 = sum(hrs.slice(0, 48));
+  const nowH = hrs[0];
+  const wintry = alerts.filter((a) => /Winter|Blizzard|Ice|Snow|Wind|Freez/i.test(a.event));
+  const gust24 = Math.max(0, ...hrs.slice(0, 24).map((h) => h.gust || 0));
+  const firstSnow = hrs.find((h) => h.type === 'snow' && h.snow >= 0.05);
+  const heavy = (F.blocks || []).slice().sort((a, b) => b.snow - a.snow)[0];
+  const when = (ms) => hourLbl(ms, tz).replace(/ (\d)/, ' $1');
+
+  let lvl, head;
+  if (road?.g === 4 || F.closureNearby) { lvl = 4; head = 'Closed. Don\'t plan to cross right now.'; }
+  else if (road?.g === 3 || snow24 >= 6 || alerts.some((a) => /Blizzard|Ice Storm/i.test(a.event))) { lvl = 3; head = 'Hard driving. Expect to need chains.'; }
+  else if (road?.g === 2 || snow24 >= 1 || wintry.length || nowH?.type === 'snow') { lvl = 2; head = 'Go prepared. Carry chains or have traction tires.'; }
+  else if (road || hrs.length) { lvl = 1; head = 'Good. Normal driving for now.'; }
+  else { lvl = 0; head = 'Not enough data for a summary here.'; }
+  if (lvl && lvl < 3 && snow48 >= 6) { lvl = 3; head = `Getting worse: about ${Math.round(snow48)} in of snow in the next 48 hours. Expect chains.`; }
+  const later = F.models ? Math.max(F.models.nws7 || 0, F.models.agree ? F.models.lo : 0) - snow48 : 0;
+  if (lvl && lvl < 4 && later >= 8) head += ` Much more snow later this week (roughly ${Math.round(later)} in after the next 2 days).`;
+
+  const pts = [];
+  if (road) {
+    const age = road.at ? Date.now() - road.at : null;
+    const clean = (x) => String(x || '').trim().replace(/[.\s]+$/, '');
+    pts.push(['Road', `${clean(road.text)}${road.pave ? `; ${clean(road.pave).toLowerCase()}` : ''}. From ${road.src}${road.at ? `, ${ago(road.at)}` : ''}.${age > 6 * 3600e3 ? ' That report is old, so check the live DOT site before you go.' : ''}`]);
+  } else if (F.roadSite) pts.push(['Road', `No pass report wired up here. Check ${F.roadSite[0]}.`]);
+  if (F.closureNearby) pts.push(['Closure', F.closureNearby]);
+  if (F.obsTemp || nowH) {
+    const typ = nowH ? { snow: 'snow', rain: 'rain', mix: 'rain mixed with snow', dry: 'no precipitation' }[nowH.type] : '';
+    const t = F.obsTemp ? `${Math.round(F.obsTemp.v)}°F${F.obsTemp.model ? ' (model)' : ''}` : nowH?.temp != null ? `${Math.round(nowH.temp)}°F (forecast)` : '';
+    pts.push(['Right now', `${[t, typ && `${typ} this hour`].filter(Boolean).join(', ')}${nowH?.level != null ? `. Snow level about ${(Math.round(nowH.level / 100) * 100).toLocaleString()} ft` : ''}${F.surface != null ? `. Road surface ${Math.round(F.surface)}°F${F.surface <= 32 ? ', at or below freezing, so watch for ice' : ''}` : ''}.`]);
+  }
+  if (hrs.length) {
+    let txt = snow24 >= 0.5 ? `${inch(snow24)} in of snow in the next 24 hours, ${inch(snow48)} in through 48 hours.` : snow48 >= 0.5 ? `Little snow in the next 24 hours, then ${inch(snow48 - snow24)} in more by ${when(hrs[47].t)}.` : 'No meaningful snow in the next 48 hours.';
+    if (nowH && nowH.type !== 'snow' && firstSnow) txt += ` Snow starts around ${when(firstSnow.t)}.`;
+    if (heavy && heavy.snow >= 1) txt += ` Heaviest: ${when(heavy.t)} to ${hourOnly(heavy.end, tz)} (${inch(heavy.snow)} in).`;
+    pts.push(['Next 48 h', txt]);
+    if (snow48 >= 1 && road?.g !== 4) {
+      const day = hrs.slice(0, 36).filter((h) => { const lh = localHour(h.t, tz); return lh >= 8 && lh <= 15; });
+      const ok = day.filter((h) => h.snow < 0.05);
+      if (ok.length) {
+        const first = ok[0]; let end = first;
+        for (const h of ok) { if (h.t - end.t === 3600e3) end = h; else if (h !== first) break; }
+        if (end.t > first.t) pts.push(['Snow-free daylight window', `${when(first.t)} to ${hourOnly(end.t + 3600e3, tz)}. Little or no snow forecast then (it may still rain).`]);
+      }
+    }
+  }
+  if (gust24 >= 35) pts.push(['Wind', `Gusts to ${Math.round(gust24)} mph in the next 24 hours.${gust24 >= 45 ? ' Expect blowing snow and poor visibility.' : ''}`]);
+  if (wintry.length) pts.push(['Alerts', wintry.map((a) => `${a.event}${a.ends ? ` until ${fmtTime(a.ends)}` : ''}`).join('; ') + '.']);
+  if (F.models && (F.models.hi >= 1 || (F.models.nws7 || 0) >= 1)) pts.push(['Next 7 days', `${F.models.nws7 != null ? `NWS forecasters: ${Math.round(F.models.nws7)} in. ` : ''}Models: ${Math.round(F.models.lo)}–${Math.round(F.models.hi)} in. ${F.models.agree ? 'They mostly agree.' : 'They disagree, so this is uncertain.'}`]);
+  if (F.snotel) pts.push(['Snow on the ground', `${F.snotel.depth} in at ${F.snotel.name} (${F.snotel.elev.toLocaleString()} ft)${F.snotel.d24 != null ? `, ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h` : ''}.`]);
+  if (F.avy && F.avy.level >= 3) pts.push(['Backcountry', `${DANGER[F.avy.level]} avalanche danger (${F.avy.name}). Matters only off the road.`]);
+
+  $('#s-sum').dataset.lvl = lvl;
+  set('s-sum', `<p class="bl">${esc(head)}</p>
+    <dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <p class="small muted">Worked out from all the sources on this page. It is a guide, not a guarantee: conditions on a pass change fast, so check the official road report before you leave.</p>`);
+  // freshness
+  const src = (F.src || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  set('s-fresh', `<ul class="list small">${src.map((s) => `<li><b>${esc(s.name)}</b>${s.at ? `Updated ${esc(ago(s.at))} (${esc(fmtTime(s.at))})` : ''}${s.note ? ` ${esc(s.note)}` : ''}</li>`).join('')}</ul>
+    <p class="small muted">This page reloads everything every 10 minutes while it is open, and whenever you come back to it after 10 minutes away. The Oregon pass copy is refreshed by GitHub about every 15 minutes.</p>`);
 }
 
 // ---------- links ----------
@@ -462,18 +719,43 @@ function drawLinks() {
 }
 
 // ---------- show a place ----------
+let lastShown = 0;
+function tick() {
+  if (!lastShown) return;
+  const s = `Updated ${ago(lastShown)} (${new Date(lastShown).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}) · refreshes itself every 10 min`;
+  $('#updated').textContent = s;
+  $('#stamp').textContent = s;
+}
+setInterval(tick, 30e3);
+// jump buttons (not links, so the #place in the address stays put)
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-jump]');
+  if (!b) return;
+  const el = document.getElementById(b.dataset.jump);
+  if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+});
 function show(p) {
   current = p;
   const t = ++token;
-  hero = {}; roadLinks = []; nwsLink = null; avyLink = null;
+  hero = {}; roadLinks = []; nwsLink = null; avyLink = null; F = {};
+  P = {};
+  P.point = nwsPoint(p);
+  P.grid = P.point.then((pt) => (pt?.properties?.forecastGridData ? getJSON(pt.properties.forecastGridData, { timeout: 20000 }) : null)).catch(() => null);
+  P.omBase = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
+  P.meteo = getJSON(`${P.omBase}&forecast_days=7&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,snowfall,rain,temperature_2m,wind_gusts_10m,precipitation_probability`);
+  P.meteo.catch(() => {});
   document.title = `${p.name} · Pass Report`;
   drawChips(); drawHero(); drawLinks();
-  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd']) set(id, '<p class="loading">Loading</p>');
+  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-48', 's-obs', 's-fresh']) set(id, '<p class="loading">Loading</p>');
+  set('s-sum', '<p class="loading">Reading every source</p>');
+  $('#s-sum').dataset.lvl = '';
   $('#refresh').classList.add('spin');
-  Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t)]).then(() => {
+  Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t)]).then(() => {
     if (t !== token) return;
+    summarize(p);
     $('#refresh').classList.remove('spin');
-    $('#updated').textContent = `Last refreshed ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Refreshes every 10 minutes while open.`;
+    lastShown = Date.now();
+    tick();
   });
   store.set('rw.current', p.id);
 }
