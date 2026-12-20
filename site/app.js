@@ -533,6 +533,15 @@ async function buildHours(p) {
       hrs.push({ t, snow: (sn.get(t) || 0) / 25.4, qpf: (q.get(t) || 0) / 25.4, level: lv.has(t) ? ft(lv.get(t)) : null,
         temp: tp.get(t) * 9 / 5 + 32, gust: gu.has(t) ? gu.get(t) / 1.609 : null, pop: pp.get(t) ?? null, code: code.get(t) });
     }
+    // The NWS grid cell (about 1.5 miles across) has its own average elevation, often a few hundred feet off the pass.
+    // Shift its temperature to the pass with a typical stormy lapse rate (3.3°F per 1,000 ft).
+    const gFt = g.elevation?.value != null ? ft(g.elevation.value) : null;
+    if (gFt && elev && Math.abs(gFt - elev) >= 100 && Math.abs(gFt - elev) < 2500) {
+      const dT = (gFt - elev) * 0.0033;
+      hrs.forEach((h) => { if (h.temp != null) h.temp += dT; });
+      F.gridElev = gFt;
+    }
+    hrs.forEach((h) => { h.grid = true; });
     F.hoursSrc = 'NWS forecasters (gridded forecast)';
     srcNote('NWS gridded forecast (snow, snow level, wind)', new Date(g.updateTime).getTime());
   } else if (om?.hourly?.time) {
@@ -548,9 +557,17 @@ async function buildHours(p) {
   for (const h of hrs) {
     const wet = h.snow > 0.02 || h.qpf > 0.01;
     const lvlOk = h.level != null && elev != null;
+    const cold = h.temp != null && h.temp <= 32.5;
+    h.snowAll = h.snow;
+    // NWS snow is for the grid cell, which can sit above the pass. When the snow level is above the pass,
+    // that snow falls as rain or wet snow at road level: count half within 300 ft of the snow level, none above that.
+    if (h.grid && lvlOk && h.snow > 0 && h.level > elev && !cold) {
+      const keep = h.level - elev <= 300 ? 0.5 : 0;
+      h.snowHigh = h.snow * (1 - keep); h.snow *= keep;
+    }
     h.type = !wet ? 'dry'
-      : h.snow > 0.05 || (h.temp != null && h.temp <= 32.5) || (lvlOk && h.level <= elev) ? 'snow'
-      : (lvlOk && h.level <= elev + 1000) || (h.temp != null && h.temp <= 35) ? 'mix' : 'rain';
+      : cold || (lvlOk && h.level <= elev) || (!lvlOk && h.snow > 0.05) ? 'snow'
+      : (lvlOk && h.level <= elev + 1000) || (h.temp != null && h.temp <= 35) || h.snow > 0.05 ? 'mix' : 'rain';
     h.day = dayKey(h.t, tz);
   }
   return { all: hrs, hrs: hrs.filter((h) => h.t >= now), tz, elev };
@@ -803,10 +820,12 @@ async function loadSnotel(p, t) {
     const d24 = back(sd, 24), d72 = back(sd, 72);
     const ch = (a) => (a ? last.value - a.value : null);
     const sign = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${v} in`);
-    F.snotel = { name: st.n, elev: st.e, depth: last.value, d24: ch(d24), d72: ch(d72), temp: tb.length ? tb[tb.length - 1].value : null, at: last.date };
+    const dE = st.e - (current.elevFt || hero.elevFt || st.e);
+    const far = st.d > 8 || Math.abs(dE) > 600 ? `${Math.round(st.d * 0.621)} mi away and ${Math.abs(dE).toLocaleString()} ft ${dE > 0 ? 'higher' : 'lower'} than this spot, so it is only a rough guide` : '';
+    F.snotel = { far, name: st.n, elev: st.e, depth: last.value, d24: ch(d24), d72: ch(d72), temp: tb.length ? tb[tb.length - 1].value : null, at: last.date };
     // What is falling, measured: the gauge's water over the last 6 hours plus the change in snow depth
     const pr = el('PREC');
-    if (pr.length > 6 && st.d < 12 && Math.abs(st.e - (current.elevFt || hero.elevFt || st.e)) <= 1200) {
+    if (pr.length > 6 && st.d < 10 && Math.abs(st.e - (current.elevFt || hero.elevFt || st.e)) <= 600) {
       const p6 = back(pr, 6), s6 = back(sd, 6);
       const wat = p6 ? Math.round((pr[pr.length - 1].value - p6.value) * 100) / 100 : null;
       const dep = s6 ? last.value - s6.value : null;
@@ -831,7 +850,9 @@ async function loadSnotel(p, t) {
         <div><span class="k">Last 3 days</span><b>${esc(sign(ch(d72)))}</b></div>
         ${we.length ? `<div><span class="k">Water in snow</span><b>${esc(we[we.length - 1].value)} in</b></div>` : ''}
       </div>
-      <p class="small">Measured by the <b>${esc(st.n)}</b> SNOTEL sensor (${esc(st.e.toLocaleString())} ft, ${esc(Math.round(st.d * 0.621))} mi away), last reading ${esc(last.date)}. Changes show settling as well as new snow, so a drop doesn't always mean melting.</p>`);
+      <p class="small">Measured by the <b>${esc(st.n)}</b> SNOTEL sensor (${esc(st.e.toLocaleString())} ft, ${esc(Math.round(st.d * 0.621))} mi away), last reading ${esc(last.date)}. Changes show settling as well as new snow, so a drop doesn't always mean melting.</p>
+      ${far ? `<p class="small"><b>Note:</b> this sensor is ${esc(far)}.</p>` : ''}
+      <p class="small muted">Hourly sensor data is provisional (not yet checked by NRCS), and gauges catch 20–50% less snow than falls in strong wind.</p>`);
   } catch {
     if (t === token) set('s-obs', fail('the SNOTEL snow sensor', 'https://www.nrcs.usda.gov/snow-survey'));
   }
@@ -1269,11 +1290,34 @@ async function loadVerify(p, t) {
 }
 
 // ---------- the bottom line ----------
+// "New snow accumulation of 10 to 16 inches possible" -> [10, 16]; sums the periods that start in the next 48 hours
+function nwsRange48() {
+  const a = Date.now(), b = a + 48 * 3600e3;
+  const per = (F.periods || []).map((x) => { const s0 = new Date(x.startTime).getTime(), e0 = new Date(x.endTime).getTime(); return { ...x, f: Math.max(0, Math.min(e0, b) - Math.max(s0, a)) / (e0 - s0) }; }).filter((x) => x.f > 0);
+  if (!per.length) return null;
+  let lo = 0, hi = 0, any = false;
+  const n = (w) => ({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[w] ?? parseFloat(w));
+  for (const x of per) {
+    const t = x.detailedForecast || '';
+    let m;
+    if ((m = /accumulation of (\w+(?:\.\d+)?) to (\w+(?:\.\d+)?) inch/i.exec(t))) { lo += n(m[1]) * x.f; hi += n(m[2]) * x.f; any = true; }
+    else if ((m = /accumulation of around (\w+(?:\.\d+)?) inch/i.exec(t))) { const v = n(m[1]); lo += Math.max(0, v - 1) * x.f; hi += (v + 1) * x.f; any = true; }
+    else if (/accumulation of less than (half an|one) inch/i.test(t)) { hi += (/half/.test(t) ? 0.5 : 1) * x.f; any = true; }
+  }
+  return any && !isNaN(lo + hi) ? [lo, hi] : null;
+}
 function summarize(p) {
   const road = F.road, hrs = F.hours || [], tz = F.tz, elev = F.elev || p.elevFt;
   const alerts = F.alerts || [];
   const sum = (a) => a.reduce((s, h) => s + h.snow, 0);
   const snow24 = sum(hrs.slice(0, 24)), snow48 = sum(hrs.slice(0, 48));
+  const all48 = hrs.slice(0, 48).reduce((s, h) => s + (h.snowAll ?? h.snow), 0), high48 = all48 - snow48;
+  // forecasters' range, scaled down by the share that falls above the snow level at this spot
+  const rng = nwsRange48(), share = all48 > 0.5 ? snow48 / all48 : 1;
+  // the NWS text forecast and its hourly grid often differ; show the spread between them as the range
+  const txtR = rng ? [rng[0] * share, rng[1] * share] : null;
+  const range = txtR ? [Math.min(snow48, txtR[0]), Math.max(snow48, txtR[1])] : null;
+  const rtxt = range && range[1] >= 1 && Math.round(range[1]) > Math.round(range[0]) ? `${Math.round(range[0])}–${Math.round(range[1])} in` : '';
   const nowH = hrs[0];
   const wintry = alerts.filter((a) => /Winter|Blizzard|Ice|Snow|Wind|Freez/i.test(a.event));
   const gust24 = Math.max(0, ...hrs.slice(0, 24).map((h) => h.gust || 0));
@@ -1290,9 +1334,9 @@ function summarize(p) {
   if (lvl && lvl < 3 && snow48 >= 6) {
     lvl = 3;
     const soon = !firstSnow || firstSnow.t - Date.now() < 3 * 3600e3;
-    head = `Getting worse: about ${Math.round(snow48)} in of snow in the next 48 hours${soon ? '' : `, starting around ${when(firstSnow.t)}`}. Expect chains${soon ? '' : ' after that'}.`;
+    head = `Getting worse: ${rtxt ? `${rtxt} of snow` : `about ${Math.round(snow48)} in of snow`} in the next 48 hours${soon ? '' : `, starting around ${when(firstSnow.t)}`}. Expect chains${soon ? '' : ' after that'}.`;
   }
-  const later = F.models ? Math.max(F.models.nws7 || 0, F.models.agree ? F.models.lo : 0) - snow48 : 0;
+  const later = F.models ? Math.max(F.models.nws7 || 0, F.models.agree ? F.models.lo : 0) - all48 : 0;
   if (lvl && lvl < 4 && later >= 8) head += ` Much more snow later this week (roughly ${Math.round(later)} in after the next 2 days).`;
 
   const pts = [];
@@ -1313,6 +1357,8 @@ function summarize(p) {
     let txt = snow24 >= 0.5 ? `${inch(snow24)} in of snow in the next 24 hours, ${inch(snow48)} in through 48 hours.` : snow48 >= 0.5 ? `Little snow in the next 24 hours, then ${inch(snow48 - snow24)} in more by ${when(hrs[47].t)}.` : 'No meaningful snow in the next 48 hours.';
     if (nowH && nowH.type !== 'snow' && firstSnow) txt += ` Snow starts around ${when(firstSnow.t)}.`;
     if (heavy && heavy.snow >= 1) txt += ` Heaviest: ${when(heavy.t)} to ${hourOnly(heavy.end, tz)} (${inch(heavy.snow)} in).`;
+    if (txtR && txtR[1] >= 1) txt += ` The NWS text forecast says ${Math.round(txtR[0])}–${Math.round(txtR[1])} in for the same 48 hours${share < 0.97 ? ' at this elevation' : ''}; its hourly numbers above are ${Math.abs(txtR[0] - snow48) < 2 ? 'in line with that' : snow48 < txtR[0] ? 'lower' : 'higher'}${Math.abs(txtR[0] - snow48) < 2 ? '' : ', so expect anywhere in ' + rtxt}.`;
+    if (high48 >= 0.5) txt += ` Another ${inch(high48)} in is forecast to fall while the snow level is above this spot (${(elev || 0).toLocaleString()} ft), so it lands as rain or wet snow here and builds up only higher.`;
     pts.push(['Next 48 h', txt]);
     if (snow48 >= 1 && road?.g !== 4) {
       const day = hrs.slice(0, 36).filter((h) => { const lh = localHour(h.t, tz); return lh >= 8 && lh <= 15; });
@@ -1327,7 +1373,7 @@ function summarize(p) {
   if (gust24 >= 35) pts.push(['Wind', `Gusts to ${Math.round(gust24)} mph in the next 24 hours.${gust24 >= 45 ? ' Expect blowing snow and poor visibility.' : ''}`]);
   if (wintry.length) pts.push(['Alerts', wintry.map((a) => `${a.event}${a.ends ? ` until ${fmtTime(a.ends)}` : ''}`).join('; ') + '.']);
   if (F.models && (F.models.hi >= 1 || (F.models.nws7 || 0) >= 1)) pts.push(['Next 7 days', `${F.models.nws7 != null ? `NWS forecasters: ${Math.round(F.models.nws7)} in. ` : ''}Models: ${Math.round(F.models.lo)}–${Math.round(F.models.hi)} in. ${F.models.agree ? 'They mostly agree.' : 'They disagree, so this is uncertain.'}`]);
-  if (F.snotel) pts.push(['Snow on the ground', `${F.snotel.depth} in at ${F.snotel.name} (${F.snotel.elev.toLocaleString()} ft)${F.snotel.d24 != null ? `, ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h` : ''}.`]);
+  if (F.snotel) pts.push(['Snow on the ground', `${F.snotel.depth} in at ${F.snotel.name} (${F.snotel.elev.toLocaleString()} ft)${F.snotel.d24 != null ? `, ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h` : ''}.${F.snotel.far ? ` That sensor is ${F.snotel.far}.` : ''}`]);
   if (F.avy && F.avy.level >= 3) pts.push(['Backcountry', `${DANGER[F.avy.level]} avalanche danger (${F.avy.name}). Matters only off the road.`]);
 
   // road rating
