@@ -514,6 +514,27 @@ function hourly(series, amount) {
   }
   return out;
 }
+// Which NWS period (start, hours) each hour falls in: snow and rain come as 2- to 6-hour totals, not hourly amounts
+function blocks(series) {
+  const out = new Map();
+  for (const { validTime } of series?.values || []) {
+    const [st, d] = validTime.split('/'), t0 = new Date(st).getTime(), n = durH(d);
+    for (let i = 0; i < n; i++) out.set(t0 + i * 3600e3, [t0, n]);
+  }
+  return out;
+}
+// What the air feels like on skin, with the National Weather Service's own formulas:
+// wind chill (2001 NWS/Environment Canada) at 50°F or below with wind of 3 mph or more,
+// heat index (Rothfusz) at 80°F or above; otherwise the plain temperature.
+function feelsLike(T, wind, rh) {
+  if (T == null) return null;
+  if (T <= 50 && wind != null && wind >= 3) { const v = wind ** 0.16; return { v: 35.74 + 0.6215 * T - 35.75 * v + 0.4275 * T * v, k: 'Wind chill' }; }
+  if (T >= 80 && rh != null) { const R = rh;
+    return { v: -42.379 + 2.04901523 * T + 10.14333127 * R - 0.22475541 * T * R - 0.00683783 * T * T - 0.05481717 * R * R + 0.00122874 * T * T * R + 0.00085282 * T * R * R - 0.00000199 * T * T * R * R, k: 'Heat index' }; }
+  return { v: T, k: null };
+}
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const compass = (d) => (d == null ? '' : COMPASS[Math.round(((d % 360) + 360) % 360 / 22.5) % 16]);
 // Hours from local midnight today through 7 days out. NWS gridded forecast in the US, Open-Meteo elsewhere.
 async function buildHours(p) {
   const [grid, om] = await Promise.all([P.grid, P.meteo.catch(() => null)]);
@@ -527,18 +548,22 @@ async function buildHours(p) {
   if (grid) {
     const g = grid.properties;
     const sn = hourly(g.snowfallAmount, true), q = hourly(g.quantitativePrecipitation, true), lv = hourly(g.snowLevel), tp = hourly(g.temperature),
-      gu = hourly(g.windGust), pp = hourly(g.probabilityOfPrecipitation);
+      gu = hourly(g.windGust), pp = hourly(g.probabilityOfPrecipitation),
+      ws = hourly(g.windSpeed), wd = hourly(g.windDirection), rh = hourly(g.relativeHumidity), dp = hourly(g.dewpoint), sk = hourly(g.skyCover),
+      bs = blocks(g.snowfallAmount), bq = blocks(g.quantitativePrecipitation);
     for (let t = start; t < start + 7 * 864e5; t += 3600e3) {
       if (!tp.has(t)) { if (t > now) break; continue; }
       hrs.push({ t, snow: (sn.get(t) || 0) / 25.4, qpf: (q.get(t) || 0) / 25.4, level: lv.has(t) ? ft(lv.get(t)) : null,
-        temp: tp.get(t) * 9 / 5 + 32, gust: gu.has(t) ? gu.get(t) / 1.609 : null, pop: pp.get(t) ?? null, code: code.get(t) });
+        temp: tp.get(t) * 9 / 5 + 32, gust: gu.has(t) ? gu.get(t) / 1.609 : null, pop: pp.get(t) ?? null, code: code.get(t),
+        wind: ws.has(t) ? ws.get(t) / 1.609 : null, dir: wd.get(t) ?? null, rh: rh.get(t) ?? null, dew: dp.has(t) ? dp.get(t) * 9 / 5 + 32 : null,
+        sky: sk.get(t) ?? null, bSnow: bs.get(t), bQpf: bq.get(t) });
     }
     // The NWS grid cell (about 1.5 miles across) has its own average elevation, often a few hundred feet off the pass.
     // Shift its temperature to the pass with a typical stormy lapse rate (3.3°F per 1,000 ft).
     const gFt = g.elevation?.value != null ? ft(g.elevation.value) : null;
     if (gFt && elev && Math.abs(gFt - elev) >= 100 && Math.abs(gFt - elev) < 2500) {
       const dT = (gFt - elev) * 0.0033;
-      hrs.forEach((h) => { if (h.temp != null) h.temp += dT; });
+      hrs.forEach((h) => { if (h.temp != null) h.temp += dT; if (h.dew != null) h.dew = Math.min(h.dew + dT * 0.3, h.temp); });
       F.gridElev = gFt;
     }
     hrs.forEach((h) => { h.grid = true; });
@@ -550,11 +575,13 @@ async function buildHours(p) {
       const t = s * 1000;
       if (t < start) return;
       hrs.push({ t, snow: h.snowfall[i] || 0, qpf: (h.rain[i] || 0) + (h.snowfall[i] || 0) / 10, level: h.freezing_level_height[i] != null ? ft(h.freezing_level_height[i]) - 1000 : null,
-        temp: h.temperature_2m[i], gust: h.wind_gusts_10m[i], pop: h.precipitation_probability?.[i] ?? null, code: h.weather_code?.[i] });
+        temp: h.temperature_2m[i], gust: h.wind_gusts_10m[i], pop: h.precipitation_probability?.[i] ?? null, code: h.weather_code?.[i],
+        wind: h.wind_speed_10m?.[i] ?? null, dir: h.wind_direction_10m?.[i] ?? null, rh: h.relative_humidity_2m?.[i] ?? null, dew: h.dew_point_2m?.[i] ?? null, sky: h.cloud_cover?.[i] ?? null });
     });
     F.hoursSrc = 'Open-Meteo model blend';
   }
   for (const h of hrs) {
+    h.feels = feelsLike(h.temp, h.wind, h.rh);
     const wet = h.snow > 0.02 || h.qpf > 0.01;
     const lvlOk = h.level != null && elev != null;
     const cold = h.temp != null && h.temp <= 32.5;
@@ -669,17 +696,11 @@ function drawDay(k) {
   // road: report for today, estimate for every day
   const est = driveOutlook(d);
   const road = F.road;
-  // 3-hour steps (NWS forecasts snow in 6-hour amounts, so single hours would look more precise than they are)
+  // every hour, tap one for its details
   const now = Math.floor(Date.now() / 3600e3) * 3600e3;
-  const steps = [];
-  const hs = d.hs.filter((h) => !today || h.t >= now - 2 * 3600e3);
-  for (let n = 0; n < hs.length; n += 3) {
-    const b = hs.slice(n, n + 3);
-    const lh = localHour(b[0].t, tz);
-    const snow = b.reduce((s, h) => s + h.snow, 0), rain = b.filter((h) => h.type !== 'snow').reduce((s, h) => s + h.qpf, 0);
-    const type = snow >= 0.1 ? 'snow' : b.some((h) => h.type === 'mix') && (snow > 0.02 || rain > 0.01) ? 'mix' : rain >= 0.01 ? 'rain' : 'dry';
-    steps.push({ t: b[0].t, ic: icon(type, b[0].code, lh < 7 || lh >= 17), temp: b[0].temp, snow, rain, gust: Math.max(0, ...b.map((h) => h.gust || 0)), pop: Math.max(0, ...b.map((h) => h.pop || 0)), level: b[0].level });
-  }
+  // today runs on through the next 24 hours, like a phone weather app, so late evening still shows the night
+  const hs = today ? F.allHours.filter((h) => h.t >= now && h.t < now + 24 * 3600e3) : d.hs;
+  if (!hs.some((h) => h.t === selHour)) selHour = hs[0]?.t ?? null;
   el.innerHTML = `<h3 class="dh">${esc(today ? `Today, ${date}` : date)}</h3>
     <div class="dstats">
       <div><span class="k">High / low</span><b>${r(d.hi)}° / ${r(d.lo)}°F</b></div>
@@ -690,14 +711,16 @@ function drawDay(k) {
       <div><span class="k">Chance of precip</span><b>${d.pop ? `${r(d.pop)}%` : '–'}</b></div>
       ${d.sunrise ? `<div><span class="k">Sunrise / sunset</span><b>${esc(fmtIn(d.sunrise, tz, { hour: 'numeric', minute: '2-digit' }))} / ${esc(fmtIn(d.sunset, tz, { hour: 'numeric', minute: '2-digit' }))}</b></div>` : ''}
     </div>
-    <div class="scroll"><div class="hours">${steps.map((s) => `<div class="hr">
-        <span class="ht">${esc(today && s.t <= now ? 'Now' : hourOnly(s.t, tz))}</span>
-        <span class="hi" aria-label="${esc(iconWord[s.ic])}">${s.ic}</span>
-        <b>${s.temp != null ? `${r(s.temp)}°` : '–'}</b>
-        <span class="hp">${s.snow >= 0.05 ? `${inch(s.snow)}″` : s.rain >= 0.01 ? `${Math.round(s.rain * 100) / 100}″` : s.pop >= 20 ? `${r(s.pop)}%` : '&nbsp;'}</span>
-        <span class="hg">${s.gust >= 15 ? `${r(s.gust)} mph` : '&nbsp;'}</span>
-      </div>`).join('')}</div></div>
-    <p class="small muted">Every 3 hours: temperature, snow or rain in inches (or chance of precipitation), and wind gusts. From ${esc(F.hoursSrc || 'the forecast')}${F.elev ? ` at ${F.elev.toLocaleString()} ft` : ''}.</p>
+    <div class="scroll"><div class="hours" role="tablist" aria-label="Pick an hour">${hs.map((h) => { const lh = localHour(h.t, tz), ic = icon(h.type, h.code, lh < 7 || lh >= 17), fl = h.feels;
+      return `<button type="button" role="tab" class="hr" data-hour="${h.t}" aria-selected="${h.t === selHour}">
+        <span class="ht">${esc(today && h.t === now ? 'Now' : today && h.day !== k && lh === 0 ? `${fmtDay(h.day)} 12 AM` : hourOnly(h.t, tz))}</span>
+        <span class="hi" aria-label="${esc(iconWord[ic])}">${ic}</span>
+        <b>${h.temp != null ? `${r(h.temp)}°` : '–'}</b>
+        <span class="hf">${fl?.k && Math.abs(fl.v - h.temp) >= 2 ? `feels ${r(fl.v)}°` : '&nbsp;'}</span>
+        <span class="hp">${h.type !== 'dry' || h.pop >= 20 ? `${r(h.pop || 0)}%` : '&nbsp;'}</span>
+      </button>`; }).join('')}</div></div>
+    <div id="hrdetail"></div>
+    <p class="small muted">Every hour: temperature, feels-like when wind or heat changes it, and chance of precipitation. Tap an hour for wind, humidity and amounts. From ${esc(F.hoursSrc || 'the forecast')}${F.elev ? ` at ${F.elev.toLocaleString()} ft` : ''}.</p>
     <div class="drive" data-g="${today && road ? Math.max(road.g, est.g) : est.g}">
       <h4>Driving${today ? '' : ' (forecast estimate)'} ${scoreBadge(today && F.score ? F.score : dayScore(d))}</h4>
       ${today && road ? `<p><b>Reported now:</b> ${esc(road.text)}${road.pave ? `, ${esc(String(road.pave).toLowerCase())}` : ''} <span class="small muted">(${esc(road.src)}${road.at ? `, ${esc(ago(road.at))}` : ''})</span></p><p><b>Rest of today:</b> ${esc(est.text)}</p>`
@@ -708,8 +731,45 @@ function drawDay(k) {
     ${per.length ? `<div class="dtext">${per.map((x) => `<p><b>${esc(x.name)}:</b> ${esc(x.detailedForecast)}</p>`).join('')}<p class="small muted">National Weather Service forecasters</p></div>` : ''}
     ${src.length ? `<h4 class="dsub">Snow this day, by source</h4><div class="bysrc">${src.map(([n, v, c]) => `<span><i style="background:var(--${c})"></i>${esc(n)} <b>${v >= 10 ? r(v) : Math.round(v * 10) / 10}″</b></span>`).join('')}</div>
       ${mv.length > 1 ? `<p class="small">${Math.max(...mv) - Math.min(...mv) <= Math.max(1, Math.max(...mv) * 0.4) ? 'The models agree on this day.' : `The models range from ${Math.round(Math.min(...mv) * 10) / 10} to ${Math.round(Math.max(...mv) * 10) / 10} in, so the amount is uncertain.`}${i >= 3 ? ' Forecasts this far out often change.' : ''}</p>` : ''}` : ''}`;
+  drawHour();
+}
+let selHour = null;
+function drawHour() {
+  const el = document.getElementById('hrdetail'), all = F.allHours || [], h = all.find((x) => x.t === selHour);
+  if (!el || !h) return;
+  const tz = F.tz, r = Math.round, lh = localHour(h.t, tz), ic = icon(h.type, h.code, lh < 7 || lh >= 17);
+  const tm = (t) => fmtIn(t, tz, { hour: 'numeric' });
+  // NWS amounts are totals for a 2- to 6-hour period: show the period, not a made-up hourly split
+  const span = (b, key) => { if (!b) return null; const [t0, n] = b, hs = all.filter((x) => x.t >= t0 && x.t < t0 + n * 3600e3);
+    return { v: hs.reduce((s, x) => s + (key === 'rain' ? (x.type !== 'snow' ? x.qpf : 0) : x.snow), 0), txt: n > 1 ? `${tm(t0)}–${tm(t0 + n * 3600e3)}` : 'this hour' }; };
+  const sn = h.bSnow ? span(h.bSnow, 'snow') : { v: h.snow, txt: 'this hour' }, rn = h.bQpf ? span(h.bQpf, 'rain') : { v: h.type !== 'snow' ? h.qpf : 0, txt: 'this hour' };
+  const fl = h.feels, word = { snow: 'Snow', mix: 'Rain and snow', rain: 'Rain' }[h.type] || iconWord[ic];
+  const row = (k, v) => (v == null || v === '' ? '' : `<div><span class="k">${k}</span><b>${v}</b></div>`);
+  const ftR = (x) => (Math.round(x / 100) * 100).toLocaleString();
+  const lvl = h.level != null && F.elev ? (h.level <= F.elev ? `${ftR(Math.max(0, h.level))} ft<span class="per">below this spot</span>` : `${ftR(h.level)} ft<span class="per">${ftR(h.level - F.elev)} ft above this spot</span>`) : null;
+  const sc = typeof crossScore === 'function' ? crossScore(h) : null;
+  el.innerHTML = `<div class="hrd">
+    <div class="hrtop"><span class="hrbig">${ic}</span><div><div class="hrt">${esc(fmtIn(h.t, tz, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</div>
+      <b class="hrtemp">${h.temp != null ? `${r(h.temp)}°F` : '–'}</b> <span>${esc(word)}</span>
+      ${fl ? `<div class="hrfeel">Feels like <b>${r(fl.v)}°</b>${fl.k ? ` <span class="small muted">(${esc(fl.k.toLowerCase())})</span>` : ''}</div>` : ''}</div>
+      ${sc ? `<div class="hrsc">${scoreBadge(sc)}<small>road</small></div>` : ''}</div>
+    <div class="dstats">
+      ${row('Wind', h.wind != null ? `${esc(compass(h.dir))} ${r(h.wind)} mph` : null)}
+      ${row('Gusts', h.gust != null ? `${r(h.gust)} mph` : null)}
+      ${row('Chance of precip', h.pop != null ? `${r(h.pop)}%` : null)}
+      ${row('Snow', sn && sn.v >= 0.05 ? `${inch(sn.v)} in <span class="per">${esc(sn.txt)}</span>` : 'None')}
+      ${row('Rain', rn && rn.v >= 0.01 ? `${Math.round(rn.v * 100) / 100} in <span class="per">${esc(rn.txt)}</span>` : 'None')}
+      ${row('Humidity', h.rh != null ? `${r(h.rh)}%` : null)}
+      ${row('Dew point', h.dew != null ? `${r(h.dew)}°F` : null)}
+      ${row('Cloud cover', h.sky != null ? `${r(h.sky)}%` : null)}
+      ${row('Snow level', lvl)}
+    </div>
+    ${fl?.k === 'Wind chill' && fl.v <= 0 ? '<p class="small"><b>Frostbite risk:</b> at this wind chill, exposed skin can freeze in 30 minutes or less.</p>' : ''}
+  </div>`;
 }
 document.addEventListener('click', (e) => {
+  const hb = e.target.closest('button.hr[data-hour]');
+  if (hb) { selHour = +hb.dataset.hour; document.querySelectorAll('button.hr').forEach((x) => x.setAttribute('aria-selected', String(x === hb))); drawHour(); return; }
   const b = e.target.closest('button.day[data-day]');
   if (!b) return;
   selDay = b.dataset.day;
@@ -1131,10 +1191,12 @@ function drawTiles(sc, snow24, snow48) {
   const kinds = new Set(hrs.slice(0, 24).map((h) => h.type));
   const wx = kinds.has('snow') && (kinds.has('rain') || kinds.has('mix')) ? 'Rain and snow' : kinds.has('snow') ? 'Snow' : kinds.has('rain') || kinds.has('mix') ? 'Rain' : 'Dry';
   const a = F.avy;
+  // feels-like from the measured temperature when there is one, with the forecast wind for this hour
+  const tNow = F.obsTemp ? F.obsTemp.v : now?.temp ?? null, fl = now ? feelsLike(tNow, now.wind, now.rh) : null;
   const t = (view, k, big, sub, col) => `<button type="button" class="tile" data-goto="${view}"${col ? ` style="--sc:${col}"` : ''}><span class="k">${k}</span><b>${big}</b><span class="sub">${sub}</span></button>`;
   set('s-tiles', `<div class="tiles">
     ${t('road', 'Road', sc ? `${sc.s}<small>/10</small> ${esc(SCORE_WORD(sc.s))}` : '–', esc(F.road ? F.road.text : 'No crew report'), sc ? SCORE_COL[sc.s] : '')}
-    ${t('weather', 'Weather', F.obsTemp ? `${Math.round(F.obsTemp.v)}°F` : now?.temp != null ? `${Math.round(now.temp)}°F` : '–', esc(`${wx} next 24 h${gust >= 25 ? `, gusts to ${Math.round(gust)} mph` : ''}`))}
+    ${t('weather', 'Weather', tNow != null ? `${Math.round(tNow)}°F` : '–', esc(`${fl?.k && Math.abs(fl.v - tNow) >= 2 ? `Feels like ${Math.round(fl.v)}° · ` : ''}${wx} next 24 h${gust >= 25 ? `, gusts to ${Math.round(gust)} mph` : ''}`))}
     ${t('snow', 'Snow report', hrs.length ? `${inch(snow24)}″ <small>next 24 h</small>` : '–', esc(`${inch(snow48)}″ in 48 h${F.snotel ? ` · ${F.snotel.depth}″ on the ground` : ''}`))}
     ${t('avalanche', 'Avalanche', a ? esc(a.level ? `${a.level} ${DANGER[a.level]}` : 'No rating') : '–', esc(a ? a.name : 'No forecast here'), a?.level ? DCOL[a.level] : '')}
   </div>`);
@@ -1510,7 +1572,7 @@ function show(p) {
   P.point = nwsPoint(p);
   P.grid = P.point.then((pt) => (pt?.properties?.forecastGridData ? getJSON(pt.properties.forecastGridData, { timeout: 20000 }) : null)).catch(() => null);
   P.omBase = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
-  P.meteo = getJSON(`${P.omBase}&forecast_days=7&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,snowfall,rain,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code&daily=weather_code,sunrise,sunset`);
+  P.meteo = getJSON(`${P.omBase}&forecast_days=7&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,snowfall,rain,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`);
   P.meteo.then((d) => { F.om = d; }).catch(() => {});
   P.meteo.catch(() => {});
   document.title = `${p.name} · Pass Report`;

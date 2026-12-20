@@ -358,3 +358,16 @@ body[data-view="today"] #s-days h2 .small::after { content: " for the full day";
 /* rating badges never shrink or wrap (Safari squeezed them beside long text) */
 .score { flex: none; white-space: nowrap; min-width: max-content; }
 .ratehead > div { flex: 1 1 auto; min-width: 0; }
+/* tappable hours + hour detail */
+button.hr{border:2px solid transparent;color:inherit;font:inherit;cursor:pointer}
+button.hr[aria-selected="true"]{border-color:var(--accent,#2f6fdf);background:light-dark(#fff,#1b2622)}
+.hr .hf{font-size:11px;color:var(--muted);white-space:nowrap}
+.hrd{margin:6px 0 10px;padding:12px 14px;border-radius:12px;background:light-dark(#f5f7f6,#111816)}
+.hrtop{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.hrtop>div:nth-child(2){flex:1 1 auto;min-width:0}
+.hrbig{font-size:38px;line-height:1}
+.hrt{font-size:13px;color:var(--muted);font-weight:600}
+.hrtemp{font-size:28px;line-height:1.1}
+.hrfeel{font-size:15px}
+.hrsc{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}.hrsc small{color:var(--muted);font-size:11px}
+.hrd .per{display:block;font-size:12px;font-weight:400;color:var(--muted)}
