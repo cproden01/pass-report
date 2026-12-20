@@ -350,3 +350,4 @@ body.noscroll { overflow: hidden; }
 .oddswrap { overflow-x: auto; margin: 0 -4px; }
 .odds { width: 100%; font-size: 14px; border-collapse: collapse; }
 .odds th, .odds td { padding: 6px 5px; }
+.ratehead .score{flex:none}

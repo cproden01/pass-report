@@ -642,7 +642,7 @@ function drawDays() {
       <span class="di" aria-label="${esc(iconWord[icon(d.type, d.code)])}">${icon(d.type, d.code)}</span>
       <span class="dt"><b>${r(d.hi)}°</b> ${r(d.lo)}°</span>
       <span class="ds">${d.snow >= 0.1 ? `${inch(d.snow)}″ snow` : d.rain >= 0.03 ? `${Math.round(d.rain * 100) / 100}″ rain` : '&nbsp;'}</span>
-      <span class="dr" style="--sc:${SCORE_COL[dayScore(d).s]}">Road ${i === 0 && F.score ? F.score.s : dayScore(d).s}</span>
+      <span class="dr" style="--sc:${SCORE_COL[i === 0 && F.score ? F.score.s : dayScore(d).s]}">Road ${i === 0 && F.score ? F.score.s : dayScore(d).s}</span>
     </button>`).join('')}</div><div id="daydetail"></div>`);
   drawDay(selDay);
 }
@@ -1441,7 +1441,7 @@ function summarize(p) {
   const sc = roadScore();
   hero.score = sc; F.score = sc; drawHero();
   keepScore(p, sc);
-  drawPlan(); drawLog();
+  drawDays(); drawPlan(); drawLog();
   drawRate(sc);
   drawTiles(sc, snow24, snow48);
   if (sc) pts.unshift(['Road rating', `${sc.s}/10, ${SCORE_WORD(sc.s).toLowerCase()}${sc.est ? ' (estimated from the forecast)' : ''}. 0 is a dry road, 10 is closed.`]);
