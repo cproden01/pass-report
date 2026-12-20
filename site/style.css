@@ -340,3 +340,7 @@ body.noscroll { overflow: hidden; }
 .cvprev[hidden], .cvnext[hidden] { visibility: hidden; display: block; }
 .cvlink { margin: 0; text-align: center; color: #c9d3ce; }
 .cvlink a { color: #fff; }
+/* white form controls keep black text, also in dark mode */
+.plan select, .logf select, .logf input, .pick button { color: #111; background: #fff; }
+.logf input::placeholder { color: #6b7470; opacity: 1; }
+.pick button[aria-pressed="true"] { color: #fff; background: #0f3b29; }
