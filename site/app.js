@@ -718,6 +718,63 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- Open-Meteo: model comparison + snow level + current ----------
+// snow-to-liquid ratio by temperature (°F), interpolated: wet 5:1 near 36°F up to fluffy 15:1 in the cold
+function snowRatio(tF) { const T = [[36, 5], [34, 6], [32, 8], [28, 10], [24, 12], [20, 14], [14, 15]];
+  if (tF >= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (tF >= T[i][0]) { const [a, x] = T[i - 1], [b, y] = T[i]; return y + (x - y) * (tF - b) / (a - b); } return 15; }
+// ---------- snow odds: 82 ensemble runs (US GEFS 31 + European ECMWF 51) ----------
+// Each run is the same model started from slightly different conditions; the share of runs that reach
+// an amount is the chance of it. Snow is built from each run's snow-water and temperature with the same
+// snow-to-liquid table as the model comparison. The two ensembles get equal weight.
+const ODDS_AT = [1, 3, 6, 12, 24];
+async function loadEnsemble(p, t) {
+  try {
+    const url = `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&hourly=snowfall_water_equivalent,temperature_2m&models=gfs_seamless,ecmwf_ifs025&forecast_days=7&timezone=auto&timeformat=unixtime&precipitation_unit=inch&temperature_unit=fahrenheit`;
+    const d = await getJSON(url, { timeout: 25000 });
+    if (t !== token) return;
+    const h = d.hourly, now = Date.now() / 1000;
+    if (!h?.time) throw new Error('no data');
+    const runs = [];
+    for (const m of ['ncep_gefs_seamless', 'ecmwf_ifs025_ensemble']) {
+      const keys = Object.keys(h).filter((k) => k.startsWith('snowfall_water_equivalent') && k.endsWith(m) && Array.isArray(h[k]));
+      const mine = [];
+      for (const k of keys) {
+        const tk = k.replace('snowfall_water_equivalent', 'temperature_2m');
+        const w = { 24: 0, 48: 0, 168: 0 };
+        let ok = false;
+        h.time.forEach((tm, i) => {
+          if (tm < now - 1800) return;
+          const v = h[k][i];
+          if (v == null) return;
+          ok = true;
+          const snow = v * snowRatio(h[tk]?.[i] ?? 32);
+          for (const hh of [24, 48, 168]) if (tm < now + hh * 3600) w[hh] += snow;
+        });
+        if (ok) mine.push(w);
+      }
+      mine.forEach((w) => runs.push({ w, wt: 0.5 / mine.length, m }));
+    }
+    if (runs.length < 10) throw new Error('too few runs');
+    const totW = runs.reduce((s, r) => s + r.wt, 0);
+    const stat = (hh) => {
+      const v = runs.map((r) => ({ x: r.w[hh], wt: r.wt / totW })).sort((a, b) => a.x - b.x);
+      const q = (p) => { let c = 0; for (const e of v) { c += e.wt; if (c >= p) return e.x; } return v[v.length - 1].x; };
+      return { p10: q(0.1), p50: q(0.5), p90: q(0.9), prob: Object.fromEntries(ODDS_AT.map((a) => [a, v.filter((e) => e.x >= a).reduce((s, e) => s + e.wt, 0)])) };
+    };
+    const n = { gefs: runs.filter((r) => r.m.includes('gefs')).length, ecmwf: runs.filter((r) => r.m.includes('ecmwf')).length };
+    F.ens = { 24: stat(24), 48: stat(48), 168: stat(168), n };
+    srcNote(`Ensembles: ${n.gefs} US GEFS + ${n.ecmwf} European ECMWF runs (Open-Meteo)`, Date.now());
+    const pct = (x) => (x >= 0.995 ? '>99%' : x < 0.005 ? '<1%' : `${Math.round(x * 100)}%`);
+    const rows = [[24, '24 h'], [48, '48 h'], [168, '7 days']];
+    set('s-odds', `<p class="small">Chance of at least this much new snow at ${esc((p.elevFt || 0).toLocaleString())} ft, from ${n.gefs + n.ecmwf} runs of the US and European ensemble models.</p>
+      <div class="oddswrap"><table class="vt odds"><thead><tr><th>Next</th>${ODDS_AT.map((a) => `<th>${a}″+</th>`).join('')}<th>Range</th></tr></thead><tbody>
+      ${rows.map(([k, l]) => { const s = F.ens[k]; return `<tr><th>${l}</th>${ODDS_AT.map((a) => `<td style="--p:${s.prob[a].toFixed(2)}">${pct(s.prob[a])}</td>`).join('')}<td>${inch(s.p10)}–${inch(s.p90)}″</td></tr>`; }).join('')}
+      </tbody></table></div>
+      <p class="small muted">Range: 8 in 10 runs fall inside it. These models run on 15–30 km grids that smooth out the mountains, so they often come in low on mountain snow: use them for the odds and the spread, and the NWS forecast for the most likely amount. They don't know about plowing or the snow level at the road.</p>`);
+  } catch {
+    if (t === token) set('s-odds', '<p class="muted">The ensemble forecast (snow odds) isn\'t available right now.</p>');
+  }
+}
+
 async function loadModels(p, t) {
   const multiP = getJSON(`${P.omBase}&forecast_days=7&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min&hourly=snowfall_water_equivalent,temperature_2m&models=${MODELS.map((m) => m.k).join(',')}`);
 
@@ -755,8 +812,7 @@ async function loadModels(p, t) {
     const days = d.daily.time;
     // Open-Meteo turns each global model's snow water into depth with a fixed 7:1 ratio. Mountain snow is
     // usually fluffier than that, so we redo it hour by hour with a temperature-based ratio. NBM has its own snowfall.
-    const slrAt = (tF) => { const T = [[36, 5], [34, 6], [32, 8], [28, 10], [24, 12], [20, 14], [14, 15]];
-      if (tF >= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (tF >= T[i][0]) { const [a, x] = T[i - 1], [b, y] = T[i]; return y + (x - y) * (tF - b) / (a - b); } return 15; };
+    const slrAt = snowRatio;
     const ratioSnow = (m) => {
       const swe = d.hourly?.[`snowfall_water_equivalent_${m.k}`], tmp = d.hourly?.[`temperature_2m_${m.k}`];
       if (!swe?.some((v) => v != null)) return null;
@@ -1370,6 +1426,11 @@ function summarize(p) {
       }
     }
   }
+  if (F.ens && F.ens[48].prob[1] >= 0.1) {
+    const e = F.ens[48], pc = (x) => (x >= 0.995 ? '>99%' : x < 0.005 ? '<1%' : `${Math.round(x * 100)}%`);
+    const big = [24, 12, 6, 3, 1].find((a) => e.prob[a] >= 0.1) || 1, mid = [12, 6, 3, 1].find((a) => a < big && e.prob[a] >= 0.5);
+    pts.push(['Snow odds (48 h)', `${mid ? `${mid}+ in: ${pc(e.prob[mid])}. ` : ''}${big}+ in: ${pc(e.prob[big])}. From ${F.ens.n.gefs + F.ens.n.ecmwf} ensemble model runs, which often run low in the mountains.`]);
+  }
   if (gust24 >= 35) pts.push(['Wind', `Gusts to ${Math.round(gust24)} mph in the next 24 hours.${gust24 >= 45 ? ' Expect blowing snow and poor visibility.' : ''}`]);
   if (wintry.length) pts.push(['Alerts', wintry.map((a) => `${a.event}${a.ends ? ` until ${fmtTime(a.ends)}` : ''}`).join('; ') + '.']);
   if (F.models && (F.models.hi >= 1 || (F.models.nws7 || 0) >= 1)) pts.push(['Next 7 days', `${F.models.nws7 != null ? `NWS forecasters: ${Math.round(F.models.nws7)} in. ` : ''}Models: ${Math.round(F.models.lo)}–${Math.round(F.models.hi)} in. ${F.models.agree ? 'They mostly agree.' : 'They disagree, so this is uncertain.'}`]);
@@ -1441,11 +1502,11 @@ function show(p) {
   P.meteo.catch(() => {});
   document.title = `${p.name} · Pass Report`;
   drawChips(); drawHero(); drawLinks();
-  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log']) set(id, '<p class="loading">Loading</p>');
+  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log', 's-odds']) set(id, '<p class="loading">Loading</p>');
   set('s-sum', '<p class="loading">Reading every source</p>');
   $('#s-sum').dataset.lvl = '';
   $('#refresh').classList.add('spin');
-  Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadVerify(p, t)]).then(() => {
+  Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
     if (t !== token) return;
     drawDays();
     summarize(p);

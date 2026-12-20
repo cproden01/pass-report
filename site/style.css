@@ -344,3 +344,9 @@ body.noscroll { overflow: hidden; }
 .plan select, .logf select, .logf input, .pick button { color: #000 !important; -webkit-text-fill-color: #000; background: #fff !important; opacity: 1; }
 .logf input::placeholder { color: #444 !important; -webkit-text-fill-color: #444; opacity: 1; }
 .pick button[aria-pressed="true"] { color: #fff !important; -webkit-text-fill-color: #fff; background: #0f3b29 !important; }
+/* snow odds: cell shading grows with the chance */
+.odds td[style] { background: rgba(31, 111, 184, calc(var(--p) * .55)); font-variant-numeric: tabular-nums; text-align: center; }
+.odds th, .odds td { white-space: nowrap; }
+.oddswrap { overflow-x: auto; margin: 0 -4px; }
+.odds { width: 100%; font-size: 14px; border-collapse: collapse; }
+.odds th, .odds td { padding: 6px 5px; }
