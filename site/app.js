@@ -715,6 +715,7 @@ document.addEventListener('click', (e) => {
   selDay = b.dataset.day;
   document.querySelectorAll('button.day').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
   drawDay(selDay);
+  if (view === 'today') setView('weather', 's-days'); // Today keeps just the strip; the full day opens on the Weather page
 });
 
 // ---------- Open-Meteo: model comparison + snow level + current ----------
@@ -1024,7 +1025,7 @@ async function loadAvy(p, t) {
   const expired = a.expires && Date.now() > a.expires;
   const when = (ms) => fmtTime(ms);
   set('s-avy', `
-    ${a.offSeason ? '<p class="note">This center is in its off season, so there is no daily forecast.</p>' : ''}
+    ${a.offSeason ? '<p class="note">This center is in its off season, so there is no daily forecast.</p>' : !top ? '<p class="note">This zone has no danger rating today. Some centers, like the Southern Oregon exchange, publish only general advice, so there is no rated avalanche forecast for this spot. Read their notes below.</p>' : ''}
     ${expired ? `<p class="note warn">This forecast expired ${esc(ago(a.expires))}. The new one usually comes out in the evening; the ratings below may be out of date.</p>` : ''}
     ${a.away ? `<p class="note">This spot is about ${esc(a.away)} mi outside the ${esc(a.zone)} zone, the nearest one, so use it as a rough guide.</p>` : ''}
     <div class="avyhead">
@@ -1133,7 +1134,7 @@ function drawTiles(sc, snow24, snow48) {
   const t = (view, k, big, sub, col) => `<button type="button" class="tile" data-goto="${view}"${col ? ` style="--sc:${col}"` : ''}><span class="k">${k}</span><b>${big}</b><span class="sub">${sub}</span></button>`;
   set('s-tiles', `<div class="tiles">
     ${t('road', 'Road', sc ? `${sc.s}<small>/10</small> ${esc(SCORE_WORD(sc.s))}` : '–', esc(F.road ? F.road.text : 'No crew report'), sc ? SCORE_COL[sc.s] : '')}
-    ${t('weather', 'Weather', F.obsTemp ? `${Math.round(F.obsTemp.v)}°F` : now?.temp != null ? `${Math.round(now.temp)}°F` : '–', esc(`${wx} next 24 h${gust >= 25 ? `, gusts ${Math.round(gust)} mph` : ''}`))}
+    ${t('weather', 'Weather', F.obsTemp ? `${Math.round(F.obsTemp.v)}°F` : now?.temp != null ? `${Math.round(now.temp)}°F` : '–', esc(`${wx} next 24 h${gust >= 25 ? `, gusts to ${Math.round(gust)} mph` : ''}`))}
     ${t('snow', 'Snow report', hrs.length ? `${inch(snow24)}″ <small>next 24 h</small>` : '–', esc(`${inch(snow48)}″ in 48 h${F.snotel ? ` · ${F.snotel.depth}″ on the ground` : ''}`))}
     ${t('avalanche', 'Avalanche', a ? esc(a.level ? `${a.level} ${DANGER[a.level]}` : 'No rating') : '–', esc(a ? a.name : 'No forecast here'), a?.level ? DCOL[a.level] : '')}
   </div>`);
@@ -1302,7 +1303,7 @@ const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'ask', 'sources'
 let view = store.get('rw.view', 'today');
 function setView(v, scrollTo) {
   if (!VIEWS.includes(v)) v = 'today';
-  view = v; store.set('rw.view', v);
+  view = v; store.set('rw.view', v); document.body.dataset.view = v;
   document.querySelectorAll('main > [data-v]').forEach((el) => el.classList.toggle('off', !el.dataset.v.split(' ').includes(v)));
   document.querySelectorAll('[data-goto-nav]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.gotoNav === v)));
   if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1393,21 +1394,23 @@ function summarize(p) {
     head = `Getting worse: ${rtxt ? `${rtxt} of snow` : `about ${Math.round(snow48)} in of snow`} in the next 48 hours${soon ? '' : `, starting around ${when(firstSnow.t)}`}. Expect chains${soon ? '' : ' after that'}.`;
   }
   const later = F.models ? Math.max(F.models.nws7 || 0, F.models.agree ? F.models.lo : 0) - all48 : 0;
-  if (lvl && lvl < 4 && later >= 8) head += ` Much more snow later this week (roughly ${Math.round(later)} in after the next 2 days).`;
 
-  const pts = [];
+  // pts: the short Today summary. det: the full detail, shown on the Snow page.
+  const pts = [], det = [];
   if (road) {
     const age = road.at ? Date.now() - road.at : null;
     const clean = (x) => String(x || '').trim().replace(/[.\s]+$/, '');
-    pts.push(['Road', `${clean(road.text)}${road.pave ? `; ${clean(road.pave).toLowerCase()}` : ''}. From ${road.src}${road.at ? `, ${ago(road.at)}` : ''}.${age > 6 * 3600e3 ? ' That report is old, so check the live DOT site before you go.' : ''}`]);
+    pts.push(['Road', `${clean(road.text)}${road.pave ? `; ${clean(road.pave).toLowerCase()}` : ''}. ${road.src}${road.at ? `, ${ago(road.at)}` : ''}.${age > 6 * 3600e3 ? ' Old report: check the DOT site before you go.' : ''}`]);
   } else if (F.roadSite) pts.push(['Road', `No pass report wired up here. Check ${F.roadSite[0]}.`]);
   if (F.closureNearby) pts.push(['Closure', F.closureNearby]);
   if (F.obsTemp || nowH) {
-    const typ = nowH ? { snow: 'snow', rain: 'rain', mix: 'rain mixed with snow', dry: 'no precipitation' }[nowH.type] : '';
-    const t = F.obsTemp ? `${Math.round(F.obsTemp.v)}°F${F.obsTemp.model ? ' (model)' : ''}` : nowH?.temp != null ? `${Math.round(nowH.temp)}°F (forecast)` : '';
+    const typ = nowH ? { snow: 'snow', rain: 'rain', mix: 'rain and snow', dry: 'dry' }[nowH.type] : '';
+    const t = F.obsTemp ? `${Math.round(F.obsTemp.v)}°F` : nowH?.temp != null ? `${Math.round(nowH.temp)}°F` : '';
     const ob = F.obsNow;
-    if (ob) pts.push(['Measured (last 6 h)', `${{ snow: 'Snowing', rain: 'Raining', mix: 'Wet snow or rain', dry: 'No measurable precipitation' }[ob.type]} at the ${ob.station} snow sensor (${ob.elev.toLocaleString()} ft): ${ob.wat} in of water, snow depth ${ob.dep > 0 ? '+' : ''}${ob.dep} in. Last reading ${ob.at.slice(11)} local standard time.`]);
-    pts.push([ob ? 'Forecast this hour' : 'Right now', `${[t, typ && `${typ} this hour${ob ? '' : ' (forecast)'}`].filter(Boolean).join(', ')}${nowH?.level != null ? `. Snow level about ${(Math.round(nowH.level / 100) * 100).toLocaleString()} ft` : ''}${F.surface != null ? `. Road surface ${Math.round(F.surface)}°F${F.surface <= 32 ? ', at or below freezing, so watch for ice' : ''}` : ''}.`]);
+    const what = ob ? `${{ snow: 'Snowing', rain: 'Raining', mix: 'Wet snow or rain', dry: 'Dry' }[ob.type]} (measured)` : typ ? `${typ[0].toUpperCase()}${typ.slice(1)} (forecast)` : '';
+    pts.push(['Now', `${[what, t].filter(Boolean).join(', ')}${nowH?.level != null ? `. Snow level about ${(Math.round(nowH.level / 100) * 100).toLocaleString()} ft` : ''}${F.surface != null && F.surface <= 32 ? `. Road surface ${Math.round(F.surface)}°F: watch for ice` : ''}.`]);
+    if (ob) det.push(['Measured (last 6 h)', `${{ snow: 'Snowing', rain: 'Raining', mix: 'Wet snow or rain', dry: 'No measurable precipitation' }[ob.type]} at the ${ob.station} snow sensor (${ob.elev.toLocaleString()} ft): ${ob.wat} in of water, snow depth ${ob.dep > 0 ? '+' : ''}${ob.dep} in. Last reading ${ob.at.slice(11)} local standard time.`]);
+    if (F.surface != null) det.push(['Road surface', `${Math.round(F.surface)}°F at the nearest DOT road sensor${F.surface <= 32 ? ', at or below freezing, so watch for ice' : ''}.`]);
   }
   if (hrs.length) {
     let txt = snow24 >= 0.5 ? `${inch(snow24)} in of snow in the next 24 hours, ${inch(snow48)} in through 48 hours.` : snow48 >= 0.5 ? `Little snow in the next 24 hours, then ${inch(snow48 - snow24)} in more by ${when(hrs[47].t)}.` : 'No meaningful snow in the next 48 hours.';
@@ -1415,27 +1418,37 @@ function summarize(p) {
     if (heavy && heavy.snow >= 1) txt += ` Heaviest: ${when(heavy.t)} to ${hourOnly(heavy.end, tz)} (${inch(heavy.snow)} in).`;
     if (txtR && txtR[1] >= 1) txt += ` The NWS text forecast says ${Math.round(txtR[0])}–${Math.round(txtR[1])} in for the same 48 hours${share < 0.97 ? ' at this elevation' : ''}; its hourly numbers above are ${Math.abs(txtR[0] - snow48) < 2 ? 'in line with that' : snow48 < txtR[0] ? 'lower' : 'higher'}${Math.abs(txtR[0] - snow48) < 2 ? '' : ', so expect anywhere in ' + rtxt}.`;
     if (high48 >= 0.5) txt += ` Another ${inch(high48)} in is forecast to fall while the snow level is above this spot (${(elev || 0).toLocaleString()} ft), so it lands as rain or wet snow here and builds up only higher.`;
-    pts.push(['Next 48 h', txt]);
+    det.push(['Next 48 h', txt]);
+    // short timing line for Today
+    const timing = [];
+    if (nowH && nowH.type !== 'snow' && firstSnow && !head.includes(when(firstSnow.t))) timing.push(`starts around ${when(firstSnow.t)}`);
+    else if (nowH?.type === 'snow') timing.push('falling now');
+    if (heavy && heavy.snow >= 1) timing.push(`heaviest ${when(heavy.t)} to ${hourOnly(heavy.end, tz)}`);
+    let win = '';
     if (snow48 >= 1 && road?.g !== 4) {
       const day = hrs.slice(0, 36).filter((h) => { const lh = localHour(h.t, tz); return lh >= 8 && lh <= 15; });
       const ok = day.filter((h) => h.snow < 0.05);
       if (ok.length) {
         const first = ok[0]; let end = first;
         for (const h of ok) { if (h.t - end.t === 3600e3) end = h; else if (h !== first) break; }
-        if (end.t > first.t) pts.push(['Snow-free daylight window', `${when(first.t)} to ${hourOnly(end.t + 3600e3, tz)}. Little or no snow forecast then (it may still rain).`]);
+        if (end.t > first.t) win = `${when(first.t)} to ${hourOnly(end.t + 3600e3, tz)}`;
       }
     }
+    if (timing.length || win) pts.push(['Snow timing', `${timing.length ? `${timing.join(', ').replace(/^./, (c) => c.toUpperCase())}.` : ''}${win ? ` Best daylight window: ${win} (little or no snow, may still rain).` : ''}`.trim()]);
   }
   if (F.ens && F.ens[48].prob[1] >= 0.1) {
     const e = F.ens[48], pc = (x) => (x >= 0.995 ? '>99%' : x < 0.005 ? '<1%' : `${Math.round(x * 100)}%`);
     const big = [24, 12, 6, 3, 1].find((a) => e.prob[a] >= 0.1) || 1, mid = [12, 6, 3, 1].find((a) => a < big && e.prob[a] >= 0.5);
-    pts.push(['Snow odds (48 h)', `${mid ? `${mid}+ in: ${pc(e.prob[mid])}. ` : ''}${big}+ in: ${pc(e.prob[big])}. From ${F.ens.n.gefs + F.ens.n.ecmwf} ensemble model runs, which often run low in the mountains.`]);
+    pts.push(['Snow odds, 48 h', `${mid ? `${mid}+ in: ${pc(e.prob[mid])} · ` : ''}${big}+ in: ${pc(e.prob[big])}`]);
   }
-  if (gust24 >= 35) pts.push(['Wind', `Gusts to ${Math.round(gust24)} mph in the next 24 hours.${gust24 >= 45 ? ' Expect blowing snow and poor visibility.' : ''}`]);
+  if (gust24 >= 45) pts.push(['Wind', `Gusts to ${Math.round(gust24)} mph in the next 24 hours: expect blowing snow and poor visibility.`]);
+  else if (gust24 >= 35) det.push(['Wind', `Gusts to ${Math.round(gust24)} mph in the next 24 hours.`]);
   if (wintry.length) pts.push(['Alerts', wintry.map((a) => `${a.event}${a.ends ? ` until ${fmtTime(a.ends)}` : ''}`).join('; ') + '.']);
-  if (F.models && (F.models.hi >= 1 || (F.models.nws7 || 0) >= 1)) pts.push(['Next 7 days', `${F.models.nws7 != null ? `NWS forecasters: ${Math.round(F.models.nws7)} in. ` : ''}Models: ${Math.round(F.models.lo)}–${Math.round(F.models.hi)} in. ${F.models.agree ? 'They mostly agree.' : 'They disagree, so this is uncertain.'}`]);
-  if (F.snotel) pts.push(['Snow on the ground', `${F.snotel.depth} in at ${F.snotel.name} (${F.snotel.elev.toLocaleString()} ft)${F.snotel.d24 != null ? `, ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h` : ''}.${F.snotel.far ? ` That sensor is ${F.snotel.far}.` : ''}`]);
-  if (F.avy && F.avy.level >= 3) pts.push(['Backcountry', `${DANGER[F.avy.level]} avalanche danger (${F.avy.name}). Matters only off the road.`]);
+  if (later >= 8) det.push(['Later this week', `Roughly ${Math.round(later)} in more after the next 2 days.`]);
+  if (F.models && (F.models.hi >= 1 || (F.models.nws7 || 0) >= 1)) det.push(['Next 7 days', `${F.models.nws7 != null ? `NWS forecasters: ${Math.round(F.models.nws7)} in. ` : ''}Models: ${Math.round(F.models.lo)}–${Math.round(F.models.hi)} in. ${F.models.agree ? 'They mostly agree.' : 'They disagree, so this is uncertain.'}`]);
+  if (F.snotel) det.push(['Snow on the ground', `${F.snotel.depth} in at ${F.snotel.name} (${F.snotel.elev.toLocaleString()} ft)${F.snotel.d24 != null ? `, ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h` : ''}.${F.snotel.far ? ` That sensor is ${F.snotel.far}.` : ''}`]);
+  if (F.avy && F.avy.level >= 3) pts.push(['Backcountry', `${DANGER[F.avy.level]} avalanche danger. Matters only off the road.`]);
+  set('s-snowsum', det.length ? `<dl class="pts">${det.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p class="muted">No snow detail for this spot.</p>');
 
   // road rating
   const sc = roadScore();
@@ -1444,11 +1457,11 @@ function summarize(p) {
   drawDays(); drawPlan(); drawLog();
   drawRate(sc);
   drawTiles(sc, snow24, snow48);
-  if (sc) pts.unshift(['Road rating', `${sc.s}/10, ${SCORE_WORD(sc.s).toLowerCase()}${sc.est ? ' (estimated from the forecast)' : ''}. 0 is a dry road, 10 is closed.`]);
+  if (sc && sc.est) pts.unshift(['Road rating', `${sc.s}/10, ${SCORE_WORD(sc.s).toLowerCase()}${sc.est ? ' (estimated from the forecast)' : ''} (0 dry, 10 closed).`]);
   $('#s-sum').dataset.lvl = lvl;
   set('s-sum', `${F.offline ? `<p class="offline">No connection. Showing what was saved ${esc(ago(F.offline))} (${esc(fmtTime(F.offline))}). Road reports may have changed since.</p>` : ''}<p class="bl">${esc(head)}</p>
     <dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    <p class="small muted">Worked out from all the sources on this page. It is a guide, not a guarantee: conditions on a pass change fast, so check the official road report before you leave.</p>`);
+    <p class="small muted">A guide, not a guarantee. Check the official road report before you leave. <button type="button" class="linkish" data-goto-nav="snow">Snow in detail</button></p>`);
   // freshness
   const src = (F.src || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
   set('s-fresh', `<ul class="list small">${src.map((s) => `<li><b>${esc(s.name)}</b>${s.at ? `Updated ${esc(ago(s.at))} (${esc(fmtTime(s.at))})` : ''}${s.note ? ` ${esc(s.note)}` : ''}</li>`).join('')}</ul>
@@ -1502,7 +1515,7 @@ function show(p) {
   P.meteo.catch(() => {});
   document.title = `${p.name} · Pass Report`;
   drawChips(); drawHero(); drawLinks();
-  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log', 's-odds']) set(id, '<p class="loading">Loading</p>');
+  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log', 's-odds', 's-snowsum']) set(id, '<p class="loading">Loading</p>');
   set('s-sum', '<p class="loading">Reading every source</p>');
   $('#s-sum').dataset.lvl = '';
   $('#refresh').classList.add('spin');

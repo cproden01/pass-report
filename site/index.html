@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <div class="top">
@@ -63,9 +63,9 @@
   <main class="grid">
   <section id="s-sum" class="card wide sum" data-v="today"><h2>Bottom line</h2><div class="body"></div><p class="stamp small muted" id="stamp"></p></section>
   <section id="s-tiles" class="card wide bare" data-v="today"><h2>At a glance</h2><div class="body"></div></section>
+  <section id="s-days" class="card wide" data-v="today weather"><h2>Day by day <span class="small muted">tap a day</span></h2><div class="body"></div></section>
   <section id="s-cam1" class="card" data-v="today"><h2>Nearest road camera</h2><div class="body"></div></section>
   <section id="s-plan" class="card" data-v="today road"><h2>When are you crossing?</h2><div class="body"></div></section>
-  <section id="s-days" class="card wide" data-v="today weather"><h2>Day by day <span class="small muted">tap a day</span></h2><div class="body"></div></section>
   <section id="s-ask" class="card wide ask" data-v="today ask"><h2>Ask Claude about this place</h2>
     <form id="askform" class="askform"><input id="askq" type="text" placeholder="e.g. Is Saturday morning a good time to drive over?" aria-label="Your question" enterkeyhint="send"><button type="submit">Ask</button></form>
     <div id="asksug" class="asksug"><button type="button">Do I need chains today?</button><button type="button">Best day this week to drive over?</button><button type="button">Best powder day this week?</button><button type="button">How sure are these snow totals?</button></div>
@@ -78,6 +78,7 @@
   <section id="s-alerts" class="card" data-v="weather"><h2>Weather alerts</h2><div class="body"></div></section>
   <section id="s-fcst" class="card" data-v="weather"><h2>National Weather Service forecast</h2><div class="body"></div></section>
   <section id="s-afd" class="card wide" data-v="weather"><h2>Forecaster discussion</h2><div class="body"></div></section>
+  <section id="s-snowsum" class="card wide" data-v="snow"><h2>Snow in detail</h2><div class="body"></div></section>
   <section id="s-snow" class="card wide" data-v="snow"><h2>Snow forecast: every source side by side</h2><div class="body"></div></section>
   <section id="s-odds" class="card wide" data-v="snow"><h2>Snow odds</h2><div class="body"></div></section>
   <section id="s-obs" class="card" data-v="snow"><h2>Snow on the ground (measured)</h2><div class="body"></div></section>
@@ -96,7 +97,7 @@
   <p id="install" hidden>On iPhone: tap Share, then <b>Add to Home Screen</b>, to open this like an app.</p>
 </footer>
 
-<script src="mountains.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="mountains.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

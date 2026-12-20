@@ -351,3 +351,7 @@ body.noscroll { overflow: hidden; }
 .odds { width: 100%; font-size: 14px; border-collapse: collapse; }
 .odds th, .odds td { padding: 6px 5px; }
 .ratehead .score{flex:none}
+/* Today keeps the day strip only; the full day opens on the Weather page */
+body[data-view="today"] #daydetail { display: none; }
+body[data-view="today"] #s-days h2 .small::after { content: " for the full day"; }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent, #0f6b45); font: inherit; text-decoration: underline; cursor: pointer; }
