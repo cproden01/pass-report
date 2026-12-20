@@ -1217,14 +1217,15 @@ function roadScore() {
     else if (/wet/.test(pave)) { s = 1; why.push('Bare and wet road: 1.'); }
     else if (/dry/.test(pave)) { s = 0; why.push('Bare and dry road: 0.'); }
     else if (/bare/.test(pave)) { s = wetNow ? 1 : 0; why.push(`Bare pavement${wetNow ? ', and rain or snow is falling, so likely wet' : ''}: ${s}.`); }
-    else { s = 2; why.push(`Road reported as "${r.pave || r.text}": 2.`); }
+    else if (!pave) { s = wetNow ? 1 : 0; why.push(`Pavement not reported, so going by the chain rule and the weather${wetNow ? ' (rain or snow falling: likely wet)' : ''}: ${s}.`); }
+    else { s = 2; why.push(`Road reported as "${r.pave}": 2.`); }
     if (g === 3 || /required/.test(rule)) {
       const m = /all vehicles/.test(rule) ? 8 : 7;
       if (s < m) { why.push(`Chains are required: at least ${m}.`); s = m; }
     } else if (/traction tires advised|advised/.test(rule)) {
       if (s < 3) { why.push('Traction tires advised: at least 3.'); s = 3; }
     } else if (/carry chains/.test(rule)) {
-      if (s < 2) { why.push('Carry chains or traction tires (often a standing winter rule, not a sign of bad road): at least 2.'); s = 2; }
+      if (s < 1) { why.push('Carry chains or traction tires (a standing winter rule on passes, not a sign of bad road): at least 1.'); s = 1; }
     }
     const age = r.at ? Date.now() - r.at : 0;
     // ice reported in the cold of early morning often melts by midday: if it has warmed well above freezing since, ease off
@@ -1277,7 +1278,7 @@ function drawRate(sc) {
     ${days.length ? `<h3 class="avysub">Next 7 days (forecast estimate)</h3><div class="rdays">${days.map((d, i) => { const e = i === 0 && sc ? sc : dayScore(d); return `<button type="button" class="rday" data-day="${d.k}" data-goto="weather">
       <span>${esc(i === 0 ? 'Today' : fmtDay(d.k))}</span>${scoreBadge(e)}<small>${esc(SCORE_WORD(e.s))}</small></button>`; }).join('')}</div>` : ''}
     <details class="small"><summary>How the rating works</summary>
-      <p>It turns the DOT crews' words into a number: dry 0, wet 1, slush 5, packed snow 6, ice 8, closed 10. A chain rule sets a floor: carry chains 2, traction tires advised 3, chains required 7 (8 for all vehicles). Heavy snow in the next 3 hours, a road surface at or below freezing while it is wet, very strong gusts, or an old report while it snows each add a point.</p>
+      <p>It turns the DOT crews' words into a number: dry 0, wet 1, slush 5, packed snow 6, ice 8, closed 10. A chain rule sets a floor: carry chains 1 (it is a standing winter rule on most passes, so a dry road under it is still a 1), traction tires advised 3, chains required 7 (8 for all vehicles). Heavy snow in the next 3 hours, a road surface at or below freezing while it is wet, very strong gusts, or an old report while it snows each add a point.</p>
       <p>Future days have no DOT report, so their rating comes only from the forecast snow, rain, temperature and wind. No DOT publishes a numeric rating: this is this app's scale, a guide rather than a measurement.</p></details>`);
 }
 
@@ -1322,7 +1323,7 @@ function crossScore(h) {
   else if (T <= 31 && wet12) { s = 2; why.push('Dry but below freezing after wet weather (black ice risk): 2.'); }
   else { s = 0; why.push('Dry: 0.'); }
   if ((h.gust || 0) >= 45) { s += 1; why.push(`Gusts to ${Math.round(h.gust)} mph: +1.`); }
-  if (F.road?.g === 2 && s < 2) { s = 2; why.push('The carry-chains rule is in place now and usually stays all winter: at least 2.'); }
+  if (F.road?.g === 2 && s < 1) { s = 1; why.push('The carry-chains rule is in place now and usually stays all winter: at least 1.'); }
   // a few hours out, today's crew report still counts: assume it eases about a point an hour instead of vanishing at once
   if (F.score && !F.score.est && dH >= 3 && dH < 7) {
     const carry = Math.round(F.score.s - (dH - 2));
