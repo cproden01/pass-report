@@ -1231,7 +1231,7 @@ function roadScore() {
     // ice reported in the cold of early morning often melts by midday: if it has warmed well above freezing since, ease off
     const tNow = F.obsTemp && !F.obsTemp.model ? F.obsTemp.v : hrs[0]?.temp;
     if (/ice|icy/.test(pave) && age >= 2 * 3600e3 && tNow != null && tNow >= 38 && !hrs.some((h) => h.type !== 'dry')) {
-      s -= 2; why.push(`That report is ${ago(r.at)} and it has warmed to ${Math.round(tNow)}°F with nothing falling, so much of the ice has probably melted (shaded spots can stay icy): -2.`); }
+      s -= 2; why.push(`That report is from ${ago(r.at)}, and it has since warmed to ${Math.round(tNow)}°F with nothing falling, so much of the ice has probably melted (shaded spots can stay icy): -2.`); }
     if (age > 6 * 3600e3 && hrs.some((h) => h.type === 'snow')) { s += 1; why.push(`The report is ${ago(r.at)} and it is snowing now, so it is likely worse: +1.`); }
   } else if (F.allHours?.length) {
     const d = dayStats(F.allHours[0].day);
