@@ -341,6 +341,6 @@ body.noscroll { overflow: hidden; }
 .cvlink { margin: 0; text-align: center; color: #c9d3ce; }
 .cvlink a { color: #fff; }
 /* white form controls keep black text, also in dark mode */
-.plan select, .logf select, .logf input, .pick button { color: #111; background: #fff; }
-.logf input::placeholder { color: #6b7470; opacity: 1; }
-.pick button[aria-pressed="true"] { color: #fff; background: #0f3b29; }
+.plan select, .logf select, .logf input, .pick button { color: #000 !important; -webkit-text-fill-color: #000; background: #fff !important; opacity: 1; }
+.logf input::placeholder { color: #444 !important; -webkit-text-fill-color: #444; opacity: 1; }
+.pick button[aria-pressed="true"] { color: #fff !important; -webkit-text-fill-color: #fff; background: #0f3b29 !important; }
