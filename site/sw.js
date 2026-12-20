@@ -1,0 +1,58 @@
+// Pass Report offline copy. Pages and data come from the network first; with no signal
+// (a dead zone on the pass) the last good copy is served, marked with the time it was saved.
+const SHELL = 'shell-v1', DATA = 'data-v1';
+const FILES = ['./', 'index.html', 'app.js', 'style.css', 'mountains.js', 'data/snotel-stations.json', 'data/oregon-roads.json', 'data/oregon-passes.json'];
+const KEEP_DAYS = 4;
+
+self.addEventListener('install', (e) => {
+  e.waitUntil((async () => {
+    const shell = await caches.open(SHELL), data = await caches.open(DATA);
+    await Promise.all(FILES.map(async (f) => { const res = await fetch(f, { cache: 'no-cache' }); if (res.ok) await (f.includes('data/') ? data : shell).put(new URL(f, location).href, f.includes('data/') ? await stamp(res) : res); }));
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (![SHELL, DATA].includes(k)) await caches.delete(k);
+    const c = await caches.open(DATA);
+    for (const req of await c.keys()) { const r = await c.match(req); if (Date.now() - +(r?.headers.get('x-saved-at') || 0) > KEEP_DAYS * 864e5) await c.delete(req); }
+    await self.clients.claim();
+  })());
+});
+
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+async function stamp(res) {
+  const h = new Headers(res.headers); h.set('x-saved-at', String(Date.now()));
+  return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: h });
+}
+async function fromCache(cacheName, req, opts) {
+  const hit = await caches.match(req, { cacheName, ...opts });
+  if (!hit) return null;
+  const h = new Headers(hit.headers); 
+  return new Response(await hit.blob(), { status: hit.status, statusText: hit.statusText, headers: h });
+}
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || req.destination === 'image' || /claude\.ai$/.test(url.hostname)) return;
+  const same = url.origin === location.origin;
+  const isData = same ? url.pathname.includes('/data/') : true;
+  const cacheName = same && !isData ? SHELL : DATA;
+  const key = same ? new Request(url.origin + url.pathname) : req; // our own files: ignore ?t= cache busters
+  e.respondWith((async () => {
+    try {
+      const res = await withTimeout(fetch(req), same && !isData ? 6000 : 9000);
+      if (res.ok && (res.type === 'basic' || res.type === 'cors')) {
+        const ct = res.headers.get('content-type') || '';
+        if (!isData || /json|text|xml/.test(ct)) { const copy = await stamp(res.clone()); (await caches.open(cacheName)).put(key, copy); }
+      }
+      return res;
+    } catch (err) {
+      // the page files themselves aren't "saved data": serve them without the offline mark
+      if (same && !isData) { const hit = await caches.match(key, { cacheName: SHELL }) || await caches.match(new Request(url.origin + url.pathname.replace(/[^/]*$/, 'index.html')), { cacheName: SHELL }); if (hit) return hit; }
+      const old = await fromCache(DATA, key);
+      if (old) return old;
+      throw err;
+    }
+  })());
+});

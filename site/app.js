@@ -52,6 +52,8 @@ const WMO = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 
 async function getJSON(url, opts = {}) {
   const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(opts.timeout || 15000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const saved = +r.headers.get('x-saved-at');
+  if (saved && typeof F === 'object' && F) F.offline = Math.min(F.offline || Infinity, saved);
   return r.json();
 }
 const km = (a, b, c, d) => {
@@ -265,7 +267,7 @@ async function loadRoads(p, t) {
     }
     if (best) {
       const age = Date.now() - new Date(d.fetched);
-      srcNote('ODOT TripCheck copy (GitHub, every 15 min)', new Date(d.fetched).getTime(), age > 45 * 60e3 ? 'Older than usual: GitHub may be running the update late.' : '');
+      srcNote('ODOT TripCheck copy (GitHub, about every 30 min)', new Date(d.fetched).getTime(), age > 75 * 60e3 ? 'Older than usual: GitHub may be running the update late.' : '');
       const reps = best.reports.map((r) => ({ ...r, g: Math.max(grade(r.chains), grade(r.pavement) === 4 ? 4 : 0) || (r.chains ? 1 : 0) }));
       const top = reps[0];
       if (top) {
@@ -435,6 +437,11 @@ async function loadRoads(p, t) {
     const u = `${c.url}${c.url.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 120e3)}`;
     return `<figure><a href="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u)}" alt="${esc(c.title)}"></a><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`;
   }).join('')}</div>` : '<p class="muted">No DOT cameras found near this spot.</p>');
+  const c1 = cams[0];
+  set('s-cam1', c1 ? (() => { const u = `${c1.url}${c1.url.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 120e3)}`;
+    return `<figure class="cam1"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(c1.title)}" onerror="this.closest('figure').classList.add('noimg')"></a>
+      <figcaption>${esc(c1.title)} <span class="muted">· ${esc(c1.src)}</span> <button type="button" data-jump="s-cams">${cams.length > 1 ? `All ${Math.min(cams.length, 9)} cameras` : 'Cameras'}</button></figcaption>
+      <p class="small muted nocam">The camera image didn't load (no connection or the camera is offline).</p></figure>`; })() : '<p class="muted">No DOT camera near this spot.</p>');
   roadLinks = links;
   drawLinks();
   drawHero();
@@ -806,7 +813,13 @@ async function loadSnotel(p, t) {
       const dep = s6 ? last.value - s6.value : null;
       const tNow = F.snotel.temp;
       if (wat != null) {
-        const type = wat < 0.05 ? (dep >= 2 ? 'snow' : 'dry') : (dep >= 1 || (tNow != null && tNow <= 33)) ? 'snow' : tNow != null && tNow >= 36 ? 'rain' : 'mix';
+        // Depth sensors wobble by about an inch, and rain soaks into the pack, so a +1 in reading in rain is noise.
+        // Snow needs a depth gain that fits the water (3:1 or more), or a sensor at or below freezing.
+        const T = tNow == null ? 34 : tNow, fits = dep != null && dep >= Math.max(2, 3 * wat);
+        const type = wat < 0.05 ? (dep >= 2 && T <= 36 ? 'snow' : 'dry')
+          : T >= 37 ? (fits ? 'mix' : 'rain')
+          : T <= 32 || fits ? 'snow'
+          : dep != null && dep > 0 && T <= 34 ? 'mix' : T >= 35 ? 'rain' : 'mix';
         F.obsNow = { type, wat, dep, station: st.n, elev: st.e, at: pr[pr.length - 1].date };
       }
     }
@@ -1050,6 +1063,119 @@ function drawTiles(sc, snow24, snow48) {
   </div>`);
 }
 
+// ---------- crossing planner: the forecast for the hour you'll be on the pass ----------
+let planT = null;
+function crossScore(h) {
+  const all = F.allHours || [], i = all.indexOf(h), why = [];
+  if (F.score && Math.abs(h.t - Date.now()) < 3 * 3600e3) return { ...F.score, now: true };
+  const sum = (a, b) => all.slice(Math.max(0, i - a), i + b).reduce((s, x) => s + x.snow, 0);
+  const snow6 = sum(6, 1), snow24 = sum(24, 1);
+  const wet12 = all.slice(Math.max(0, i - 12), i).some((x) => x.type !== 'dry');
+  const T = h.temp ?? 40;
+  let s;
+  if (snow6 >= 3) { s = 7; why.push(`${inch(snow6)} in of snow in the 6 hours before: 7.`); }
+  else if (snow6 >= 1) { s = 6; why.push(`${inch(snow6)} in of snow in the 6 hours before: 6.`); }
+  else if (snow6 >= 0.3) { s = 5; why.push(`Snow falling (${inch(snow6)} in in 6 hours): 5.`); }
+  else if (snow24 >= 4) { s = T <= 32 ? 5 : 4; why.push(`${inch(snow24)} in of snow earlier that day${T <= 32 ? ' and below freezing, so packed snow likely remains' : ', likely slush'}: ${s}.`); }
+  else if (h.type === 'snow') { s = 4; why.push('Light snow: 4.'); }
+  else if (h.type !== 'dry' && T <= 32) { s = 4; why.push(`Rain or mix at ${Math.round(T)}°F (ice risk): 4.`); }
+  else if (h.type === 'mix') { s = 3; why.push('Rain mixed with snow: 3.'); }
+  else if (h.type === 'rain') { s = 1; why.push('Rain, wet road: 1.'); }
+  else if (T <= 31 && wet12) { s = 2; why.push('Dry but below freezing after wet weather (black ice risk): 2.'); }
+  else { s = 0; why.push('Dry: 0.'); }
+  if ((h.gust || 0) >= 45) { s += 1; why.push(`Gusts to ${Math.round(h.gust)} mph: +1.`); }
+  if (F.road?.g === 2 && s < 2) { s = 2; why.push('The carry-chains rule is in place now and usually stays all winter: at least 2.'); }
+  return { s: Math.min(9, s), why, est: true };
+}
+function drawPlan() {
+  const all = F.allHours || [], tz = F.tz;
+  const future = all.filter((h) => h.t >= Date.now() - 3600e3);
+  if (!future.length) { set('s-plan', '<p class="muted">No hourly forecast here.</p>'); return; }
+  if (!planT || !future.some((h) => h.t === planT)) planT = future[0].t;
+  const days = [...new Set(future.map((h) => h.day))];
+  const h = future.find((x) => x.t === planT);
+  const sc = crossScore(h);
+  const elev = F.elev;
+  const typ = { snow: 'snow', rain: 'rain', mix: 'rain and snow', dry: 'dry' }[h.type];
+  const i = all.indexOf(h), snow6 = all.slice(Math.max(0, i - 6), i + 1).reduce((s, x) => s + x.snow, 0);
+  const sun = F.om?.daily?.sunrise ? F.om.daily.sunrise.map((r, k) => [r * 1000, F.om.daily.sunset[k] * 1000]).find(([r]) => dayKey(r, tz) === h.day) : null;
+  const dark = sun && (h.t < sun[0] || h.t > sun[1]);
+  const lead = (h.t - Date.now()) / 3600e3;
+  const facts = [
+    `${Math.round(h.temp)}°F, ${typ}${h.snow >= 0.05 ? ` (${inch(h.snow)} in that hour)` : ''}`,
+    h.level != null && elev ? `Snow level about ${(Math.round(h.level / 100) * 100).toLocaleString()} ft, ${h.level <= elev ? 'below' : 'above'} the pass (${elev.toLocaleString()} ft)` : '',
+    snow6 >= 0.1 ? `${inch(snow6)} in of snow in the 6 hours before` : '',
+    h.gust ? `Gusts ${Math.round(h.gust)} mph` : '',
+    sun ? (dark ? `Dark (daylight ${fmtIn(sun[0], tz, { hour: 'numeric', minute: '2-digit' })} to ${fmtIn(sun[1], tz, { hour: 'numeric', minute: '2-digit' })})` : `Daylight until ${fmtIn(sun[1], tz, { hour: 'numeric', minute: '2-digit' })}`) : '',
+  ].filter(Boolean);
+  set('s-plan', `<form class="plan" onsubmit="return false">
+      <label>Day <select id="planday">${days.map((d) => `<option value="${d}"${d === h.day ? ' selected' : ''}>${esc(d === dayKey(Date.now(), tz) ? 'Today' : fmtDay(d))}</option>`).join('')}</select></label>
+      <label>Time <select id="planhour">${future.filter((x) => x.day === h.day).map((x) => `<option value="${x.t}"${x.t === h.t ? ' selected' : ''}>${esc(hourOnly(x.t, tz))}</option>`).join('')}</select></label>
+    </form>
+    <div class="ratehead">${scoreBadge(sc, true)}<div><p class="rw">${esc(SCORE_WORD(sc.s))}${sc.now ? ' <span class="small muted">(that is now: the current rating)</span>' : ' <span class="small muted">(forecast estimate)</span>'}</p>
+      <p class="small">${esc(facts.join(' · '))}</p></div></div>
+    ${sc.now ? '' : `<ul class="why small">${sc.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`}
+    <p class="small muted">${lead > 48 ? 'More than 2 days out, the timing and snow level often miss by hours and 1,000 ft or more, so check again the day before. ' : ''}Chain rules are set by the DOT on the day, and plows can make a road better than this. Check the official report before you leave.</p>`);
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'planday') { const h = (F.allHours || []).find((x) => x.day === e.target.value && x.t >= Date.now() - 3600e3 && localHour(x.t, F.tz) >= (e.target.value === dayKey(Date.now(), F.tz) ? 0 : 8)); if (h) planT = h.t; drawPlan(); }
+  if (e.target.id === 'planhour') { planT = +e.target.value; drawPlan(); }
+});
+
+// ---------- your road log: rate the road after a drive, next to what the app said ----------
+const HIST = 'rw.hist', LOG = 'rw.log';
+function keepScore(p, sc) {
+  if (!sc) return;
+  const now = Date.now(), h = store.get(HIST, []).filter((x) => now - x.t < 30 * 864e5);
+  const last = h.filter((x) => x.id === p.id).pop();
+  if (!last || now - last.t > 20 * 60e3 || last.s !== sc.s) h.push({ id: p.id, t: now, s: sc.s });
+  store.set(HIST, h.slice(-600));
+}
+function appScoreAt(id, t) {
+  const h = store.get(HIST, []).filter((x) => x.id === id && Math.abs(x.t - t) <= 2.5 * 3600e3).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t));
+  return h.length ? h[0].s : null;
+}
+let logPick = { you: null, surf: '' };
+function drawLog() {
+  const p = current, log = store.get(LOG, []);
+  const pairs = log.filter((x) => x.app != null);
+  const diff = pairs.length ? pairs.reduce((s, x) => s + (x.app - x.you), 0) / pairs.length : 0;
+  const SURF = ['Dry', 'Wet', 'Slush', 'Packed snow', 'Ice'];
+  set('s-log', `<p class="small">Drove it? Rate the road yourself. It is saved on this device next to what the app said at that time, so we can see if the rating runs high or low.</p>
+    <form class="logf" onsubmit="return false">
+      <label>When <select id="logwhen">${[[0, 'Just now'], [1, '1 hour ago'], [2, '2 hours ago'], [3, '3 hours ago'], [5, '5 hours ago']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+      <div class="pick" role="group" aria-label="Your rating, 0 dry to 10 closed">${[...Array(11).keys()].map((n) => `<button type="button" data-you="${n}" aria-pressed="${logPick.you === n}" style="--sc:${SCORE_COL[n]}">${n}</button>`).join('')}</div>
+      <div class="pick" role="group" aria-label="Road surface">${SURF.map((x) => `<button type="button" data-surf="${x}" aria-pressed="${logPick.surf === x}">${x}</button>`).join('')}</div>
+      <input id="lognote" maxlength="140" placeholder="Note (optional), e.g. heavy rain, standing water">
+      <button type="button" id="logsave" class="go"${logPick.you == null ? ' disabled' : ''}>Save for ${esc(p.name)}</button>
+    </form>
+    ${log.length ? `${pairs.length >= 3 ? `<p class="take">${Math.abs(diff) < 0.75 ? `Across ${pairs.length} drives the app has been close to you (off by ${Math.abs(diff).toFixed(1)} on average).` : `Across ${pairs.length} drives the app rated roads ${Math.abs(diff).toFixed(1)} ${diff > 0 ? 'worse' : 'better'} than you did on average.`}</p>` : `<p class="small muted">${pairs.length} of 3 drives needed before a comparison means anything.</p>`}
+      <table class="vt"><thead><tr><th>When</th><th>Place</th><th>You</th><th>App</th><th>Road</th></tr></thead><tbody>
+      ${log.slice().reverse().slice(0, 15).map((x) => `<tr><td>${esc(fmtTime(x.t))}</td><td>${esc(x.name)}</td><td><b>${x.you}</b></td><td>${x.app ?? '–'}</td><td>${esc([x.surf, x.note].filter(Boolean).join(': '))}</td></tr>`).join('')}</tbody></table>
+      <p><button type="button" id="logcopy">Copy my log</button> <span class="small muted">Paste it to Claude to retune the rating. "App –" means the app wasn't opened within about 2 hours of that drive.</span></p>` : ''}`);
+}
+document.addEventListener('click', (e) => {
+  const y = e.target.closest('[data-you]'), sf = e.target.closest('[data-surf]');
+  if (y) { logPick.you = +y.dataset.you; drawLog(); return; }
+  if (sf) { logPick.surf = logPick.surf === sf.dataset.surf ? '' : sf.dataset.surf; drawLog(); return; }
+  if (e.target.id === 'logsave' && logPick.you != null) {
+    const t = Date.now() - (+$('#logwhen').value) * 3600e3;
+    const app = appScoreAt(current.id, t) ?? (Date.now() - t < 3600e3 && F.score ? F.score.s : null);
+    const log = store.get(LOG, []);
+    log.push({ t, id: current.id, name: current.name, you: logPick.you, app, surf: logPick.surf, note: $('#lognote').value.trim().slice(0, 140) });
+    store.set(LOG, log.slice(-300));
+    logPick = { you: null, surf: '' };
+    drawLog();
+  }
+  if (e.target.id === 'logcopy') {
+    const rows = store.get(LOG, []).map((x) => [new Date(x.t).toISOString(), x.name, x.you, x.app ?? '', x.surf, x.note].join('\t'));
+    navigator.clipboard?.writeText(['when\tplace\tyou\tapp\tsurface\tnote', ...rows].join('\n')).then(() => { e.target.textContent = 'Copied'; }, () => { e.target.textContent = 'Copy failed'; });
+  }
+});
+
+// ---------- offline: last good data, served by the service worker ----------
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
 // ---------- pages ----------
 const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'ask', 'sources'];
 let view = store.get('rw.view', 'today');
@@ -1117,7 +1243,11 @@ function summarize(p) {
   else if (road?.g === 2 || snow24 >= 1 || wintry.length || nowH?.type === 'snow') { lvl = 2; head = 'Go prepared. Carry chains or have traction tires.'; }
   else if (road || hrs.length) { lvl = 1; head = 'Good. Normal driving for now.'; }
   else { lvl = 0; head = 'Not enough data for a summary here.'; }
-  if (lvl && lvl < 3 && snow48 >= 6) { lvl = 3; head = `Getting worse: about ${Math.round(snow48)} in of snow in the next 48 hours. Expect chains.`; }
+  if (lvl && lvl < 3 && snow48 >= 6) {
+    lvl = 3;
+    const soon = !firstSnow || firstSnow.t - Date.now() < 3 * 3600e3;
+    head = `Getting worse: about ${Math.round(snow48)} in of snow in the next 48 hours${soon ? '' : `, starting around ${when(firstSnow.t)}`}. Expect chains${soon ? '' : ' after that'}.`;
+  }
   const later = F.models ? Math.max(F.models.nws7 || 0, F.models.agree ? F.models.lo : 0) - snow48 : 0;
   if (lvl && lvl < 4 && later >= 8) head += ` Much more snow later this week (roughly ${Math.round(later)} in after the next 2 days).`;
 
@@ -1159,17 +1289,19 @@ function summarize(p) {
   // road rating
   const sc = roadScore();
   hero.score = sc; F.score = sc; drawHero();
+  keepScore(p, sc);
+  drawPlan(); drawLog();
   drawRate(sc);
   drawTiles(sc, snow24, snow48);
   if (sc) pts.unshift(['Road rating', `${sc.s}/10, ${SCORE_WORD(sc.s).toLowerCase()}${sc.est ? ' (estimated from the forecast)' : ''}. 0 is a dry road, 10 is closed.`]);
   $('#s-sum').dataset.lvl = lvl;
-  set('s-sum', `<p class="bl">${esc(head)}</p>
+  set('s-sum', `${F.offline ? `<p class="offline">No connection. Showing what was saved ${esc(ago(F.offline))} (${esc(fmtTime(F.offline))}). Road reports may have changed since.</p>` : ''}<p class="bl">${esc(head)}</p>
     <dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     <p class="small muted">Worked out from all the sources on this page. It is a guide, not a guarantee: conditions on a pass change fast, so check the official road report before you leave.</p>`);
   // freshness
   const src = (F.src || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
   set('s-fresh', `<ul class="list small">${src.map((s) => `<li><b>${esc(s.name)}</b>${s.at ? `Updated ${esc(ago(s.at))} (${esc(fmtTime(s.at))})` : ''}${s.note ? ` ${esc(s.note)}` : ''}</li>`).join('')}</ul>
-    <p class="small muted">This page reloads everything every 10 minutes while it is open, and whenever you come back to it after 10 minutes away. The Oregon pass copy is refreshed by GitHub about every 15 minutes.</p>`);
+    <p class="small muted">This page reloads everything every 10 minutes while it is open, and whenever you come back to it after 10 minutes away. The Oregon copy is refreshed by GitHub about every 30 minutes (later when GitHub is busy).</p>`);
 }
 
 // ---------- links ----------
@@ -1219,7 +1351,7 @@ function show(p) {
   P.meteo.catch(() => {});
   document.title = `${p.name} · Pass Report`;
   drawChips(); drawHero(); drawLinks();
-  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify']) set(id, '<p class="loading">Loading</p>');
+  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log']) set(id, '<p class="loading">Loading</p>');
   set('s-sum', '<p class="loading">Reading every source</p>');
   $('#s-sum').dataset.lvl = '';
   $('#refresh').classList.add('spin');

@@ -296,3 +296,26 @@ section.card,details.card{scroll-margin-top:120px}
 .vt td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);white-space:nowrap}
 .vt tr.best td{background:light-dark(#eaf6ef,#14261d)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* offline banner */
+.offline { background: #fff4d6; border-left: 4px solid #e0a100; padding: 8px 12px; border-radius: 8px; font-size: 14px; margin: 0 0 10px; }
+/* nearest camera on Today */
+.cam1 { margin: 0; }
+.cam1 img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #e6ebe8; display: block; }
+.cam1 figcaption { font-size: 13px; margin-top: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cam1 figcaption button { margin-left: auto; }
+.cam1 .nocam { display: none; }
+.cam1.noimg img { display: none; }
+.cam1.noimg .nocam { display: block; }
+/* crossing planner */
+.plan { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.plan label, .logf label { font-size: 13px; color: var(--muted, #5b6660); display: flex; flex-direction: column; gap: 4px; }
+.plan select, .logf select, .logf input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #cdd5d0; border-radius: 8px; background: #fff; color: inherit; }
+/* road log */
+.logf { display: grid; gap: 10px; margin: 10px 0 14px; }
+.pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick button { min-width: 40px; min-height: 40px; padding: 0 10px; border: 1px solid #cdd5d0; border-radius: 8px; background: #fff; font: inherit; font-size: 15px; cursor: pointer; }
+.pick button[data-you] { border-left: 4px solid var(--sc); }
+.pick button[aria-pressed="true"] { background: #0f3b29; color: #fff; border-color: #0f3b29; }
+.logf .go { justify-self: start; min-height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: #0f3b29; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.logf .go:disabled { opacity: .45; cursor: default; }
