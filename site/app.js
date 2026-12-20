@@ -240,7 +240,10 @@ async function pickSensor(list, p, maxKm) {
     const i = d.elevation.findIndex((e) => Math.abs(ft(e) - pe) <= 800);
     if (i >= 0) c[i].elevFt = ft(d.elevation[i]);
     return i >= 0 ? c[i] : null;
-  } catch { return null; }
+  } catch {
+    // the elevation lookup failed (rate limit, offline): a sensor within about 3 miles is still far better than none
+    return km(p.lat, p.lon, c[0].lat, c[0].lon) < 5 ? c[0] : null;
+  }
 }
 function setTemp(v, src, rank) {
   if (v == null || isNaN(v)) return;
