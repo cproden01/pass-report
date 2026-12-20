@@ -293,7 +293,7 @@ async function loadRoads(p, t) {
         srcNote('ODOT road weather sensor', parseLocal(st.Updated));
       }
       if (best.zones.length) F.zoneRule = best.zones[0].rule;
-      best.cams.forEach((c) => cams.push({ title: c.title, url: c.url, src: 'ODOT' }));
+      best.cams.forEach((c) => cams.push({ title: c.title, url: c.url, src: 'ODOT', page: best.url, pageName: 'TripCheck' }));
       links.push([`TripCheck: ${best.name}`, best.url]);
     }
   } catch (e) {
@@ -396,7 +396,7 @@ async function loadRoads(p, t) {
       if (alerts.length) out.push(`<h3 class="small muted">WSDOT alerts within about 20 miles</h3><ul class="list">${alerts.map((a) =>
         `<li>${a.RoadClosedFlag ? '<span class="tag closed">Closed</span>' : ''}<span class="tag">${esc(a.Road || '')} ${esc(a.RoadDirection || '')}</span>${esc(a.HeadlineMessage)}
         ${a.LastModifiedDate ? `<span class="small muted"> · ${esc(fmtTime(a.LastModifiedDate))}</span>` : ''}</li>`).join('')}</ul>`);
-      cm.features.slice(0, 8).forEach((f) => cams.push({ title: f.attributes.CameraTitle, url: f.attributes.ImageURL, src: 'WSDOT' }));
+      cm.features.slice(0, 8).forEach((f) => cams.push({ title: f.attributes.CameraTitle, url: f.attributes.ImageURL, src: 'WSDOT', page: p.wsdotUrl || 'https://wsdot.com/travel/real-time/mountainpasses', pageName: 'WSDOT' }));
       const wst = await pickSensor(ws.features.filter((f) => f.attributes.TemperatureFarhenheit && !isNaN(+f.attributes.TemperatureFarhenheit)).map((f) => ({ ...f, lat: f.geometry.y, lon: f.geometry.x })), p, 10);
       if (wst && t === token) {
         const a = wst.attributes;
@@ -433,13 +433,12 @@ async function loadRoads(p, t) {
   hero.road = verdict; hero.roadDone = true; F.road = verdict;
   if (!out.length) out.push(`<p>No state DOT pass report is wired up for this spot. ${st && ROADS_511[st] ? `Check <a href="${esc(ROADS_511[st][1])}" target="_blank" rel="noopener">${esc(ROADS_511[st][0])}</a>.` : 'Use the official road links below.'}</p>`);
   set('s-road', out.join(''));
-  set('s-cams', cams.length ? `<div class="cams">${cams.slice(0, 9).map((c) => {
-    const u = `${c.url}${c.url.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 120e3)}`;
-    return `<figure><a href="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u)}" alt="${esc(c.title)}"></a><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`;
-  }).join('')}</div>` : '<p class="muted">No DOT cameras found near this spot.</p>');
+  camList = cams.slice(0, 9);
+  set('s-cams', cams.length ? `<div class="cams">${camList.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
+    <p class="small muted">Tap a camera to watch it: the newest photo loads every 30 seconds. These are still cameras that the DOT updates about once a minute, not video.</p>` : '<p class="muted">No DOT cameras found near this spot.</p>');
   const c1 = cams[0];
   set('s-cam1', c1 ? (() => { const u = `${c1.url}${c1.url.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 120e3)}`;
-    return `<figure class="cam1"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(c1.title)}" onerror="this.closest('figure').classList.add('noimg')"></a>
+    return `<figure class="cam1"><button type="button" class="camopen" data-cam="0" aria-label="Open the live camera: ${esc(c1.title)}"><img src="${esc(u)}" alt="${esc(c1.title)}" onerror="this.closest('figure').classList.add('noimg')"></button>
       <figcaption>${esc(c1.title)} <span class="muted">· ${esc(c1.src)}</span> <button type="button" data-jump="s-cams">${cams.length > 1 ? `All ${Math.min(cams.length, 9)} cameras` : 'Cameras'}</button></figcaption>
       <p class="small muted nocam">The camera image didn't load (no connection or the camera is offline).</p></figure>`; })() : '<p class="muted">No DOT camera near this spot.</p>');
   roadLinks = links;
@@ -1175,6 +1174,51 @@ document.addEventListener('click', (e) => {
 
 // ---------- offline: last good data, served by the service worker ----------
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ---------- live camera viewer: the newest photo, reloaded every 30 seconds ----------
+let camList = [], camAt = 0, camTimer = null;
+const camSrc = (c, fresh) => `${c.url}${c.url.includes('?') ? '&' : '?'}t=${fresh ? Date.now() : Math.floor(Date.now() / 60e3)}`;
+const camBox = document.createElement('div');
+camBox.id = 'camview'; camBox.hidden = true;
+camBox.setAttribute('role', 'dialog'); camBox.setAttribute('aria-modal', 'true');
+camBox.innerHTML = `<div class="cvpanel"><div class="cvtop"><p class="cvtitle"></p><button type="button" class="cvx" aria-label="Close">×</button></div>
+  <div class="cvimg"><img alt=""><p class="cverr" hidden>Couldn't load the newest photo. Showing the last one.</p></div>
+  <div class="cvbar"><button type="button" class="cvprev" aria-label="Previous camera">‹</button><p class="cvinfo small"></p><button type="button" class="cvnext" aria-label="Next camera">›</button></div>
+  <p class="small cvlink"></p></div>`;
+document.body.appendChild(camBox);
+function camLoad() {
+  const c = camList[camAt]; if (!c) return;
+  const img = camBox.querySelector('.cvimg img'), pre = new Image(), want = camAt;
+  pre.onload = () => { if (want !== camAt) return; img.src = pre.src; camBox.querySelector('.cverr').hidden = true;
+    camBox.querySelector('.cvinfo').textContent = `Live · checked ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })} · next check in 30 s`; };
+  pre.onerror = () => { if (want === camAt) camBox.querySelector('.cverr').hidden = false; };
+  pre.src = camSrc(c, true);
+}
+function camOpen(i) {
+  camAt = (i + camList.length) % camList.length;
+  const c = camList[camAt];
+  camBox.querySelector('.cvtitle').textContent = `${c.title} · ${c.src}${camList.length > 1 ? ` (${camAt + 1} of ${camList.length})` : ''}`;
+  const img = camBox.querySelector('.cvimg img'); img.alt = c.title; img.src = camSrc(c);
+  camBox.querySelector('.cvinfo').textContent = 'Loading the newest photo';
+  camBox.querySelector('.cvlink').innerHTML = c.page ? `<a href="${esc(c.page)}" target="_blank" rel="noopener">Open on ${esc(c.pageName)}</a> · a still camera, updated by the DOT about once a minute` : '';
+  camBox.querySelectorAll('.cvprev, .cvnext').forEach((b) => { b.hidden = camList.length < 2; });
+  camBox.hidden = false; document.body.classList.add('noscroll');
+  camLoad(); clearInterval(camTimer); camTimer = setInterval(() => { if (!document.hidden) camLoad(); }, 30e3);
+}
+function camClose() { camBox.hidden = true; document.body.classList.remove('noscroll'); clearInterval(camTimer); camTimer = null; }
+document.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-cam]');
+  if (o) { camOpen(+o.dataset.cam); return; }
+  if (camBox.hidden) return;
+  if (e.target.closest('.cvx') || e.target === camBox) camClose();
+  else if (e.target.closest('.cvprev')) camOpen(camAt - 1);
+  else if (e.target.closest('.cvnext')) camOpen(camAt + 1);
+});
+document.addEventListener('keydown', (e) => {
+  if (camBox.hidden) return;
+  if (e.key === 'Escape') camClose(); else if (e.key === 'ArrowLeft') camOpen(camAt - 1); else if (e.key === 'ArrowRight') camOpen(camAt + 1);
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !camBox.hidden) camLoad(); });
 
 // ---------- pages ----------
 const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'ask', 'sources'];
