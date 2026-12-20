@@ -449,6 +449,48 @@ async function loadRoads(p, t) {
   drawHero();
 }
 
+// ---------- Environment Canada (Meteorological Service of Canada): the official forecast and alerts in Canada ----------
+// City forecasts are for the nearest town Environment Canada forecasts for, which often sits in a valley below a pass.
+async function loadECCC(p, t, usMsg) {
+  const EC = 'https://api.weather.gc.ca/collections';
+  const box = (d) => `${(p.lon - d).toFixed(3)},${(p.lat - d).toFixed(3)},${(p.lon + d).toFixed(3)},${(p.lat + d).toFixed(3)}`;
+  const en = (x) => (x && typeof x === 'object' && 'en' in x ? x.en : x);
+  const cF = (c) => Math.round(c * 9 / 5 + 32);
+  // alerts: the polygons that cover this point (one alert can come as several polygons: show each once)
+  const aP = getJSON(`${EC}/weather-alerts/items?f=json&lang=en&limit=50&bbox=${box(0.01)}`).then((d) => {
+    if (t !== token) return;
+    const seen = new Set(), now = Date.now();
+    const a = d.features.map((f) => f.properties)
+      .filter((x) => !/ended|cancel/i.test(x.status_en || '') && (!x.event_end_datetime || new Date(x.event_end_datetime).getTime() > now || new Date(x.expiration_datetime).getTime() > now))
+      .filter((x) => { const k = `${x.alert_name_en}|${x.alert_text_en}`; if (seen.has(k)) return false; seen.add(k); return true; });
+    const name = (x) => (x.alert_name_en || 'alert').replace(/\b\w/g, (c) => c.toUpperCase());
+    hero.alerts = a.map(name); drawHero();
+    F.alerts = a.map((x) => ({ event: name(x), ends: x.event_end_datetime || x.expiration_datetime, severity: x.alert_type === 'warning' ? 'Severe' : 'Moderate' }));
+    srcNote('Environment Canada alerts', Date.now());
+    set('s-alerts', a.length ? a.map((x) => `<div class="alert ${x.alert_type === 'warning' ? 'sev' : ''}">
+      <h3>${esc(name(x))}</h3><p class="small muted">${x.event_end_datetime ? `Until about ${esc(fmtTime(x.event_end_datetime))}` : `Issued ${esc(fmtTime(x.publication_datetime))}`} · Environment Canada${x.feature_name_en ? ` · ${esc(x.feature_name_en)}` : ''}</p>
+      <details><summary>${esc((x.alert_text_en || '').split('\n')[0].slice(0, 160))}</summary><pre>${esc(x.alert_text_en || '')}</pre></details></div>`).join('')
+      : '<p>No Environment Canada weather alerts for this spot.</p>');
+  }).catch(() => { F.alerts = null; set('s-alerts', fail('Environment Canada alerts', 'https://weather.gc.ca/warnings/')); });
+  // forecast: the nearest Environment Canada forecast town within about 60 miles
+  const fP = (async () => {
+    let feats = [];
+    for (const d of [0.4, 0.9]) { feats = (await getJSON(`${EC}/citypageweather-realtime/items?f=json&lang=en&limit=50&bbox=${box(d)}`)).features; if (feats.length) break; }
+    if (t !== token) return;
+    const c = feats.map((f) => ({ f, d: km(p.lat, p.lon, f.geometry.coordinates[1], f.geometry.coordinates[0]) })).filter((x) => x.d < 100).sort((a, b) => a.d - b.d)[0];
+    if (!c) { set('s-fcst', usMsg); return; }
+    const pr = c.f.properties, fg = pr.forecastGroup || {}, fc = fg.forecasts || [];
+    const temp = (x) => { const tt = x.temperatures?.temperature; const v = Array.isArray(tt) ? tt[0] : tt; const n = en(v?.value); return n == null ? null : Number(n); };
+    // kept apart from F.periods (NWS periods carry start/end times that the summary math needs; these don't)
+    F.ecPeriods = { town: en(pr.name), list: fc.map((x) => `${en(x.period?.textForecastName)}: ${en(x.textSummary)}`) };
+    srcNote(`Environment Canada forecast for ${en(pr.name)}`, new Date(en(fg.timestamp) || pr.lastUpdated).getTime());
+    set('s-fcst', `<p class="small muted">Environment Canada forecast for <b>${esc(en(pr.name))}</b> (${Math.round(c.d * 0.621)} mi away${c.d > 8 ? '; that forecast point is usually lower than a pass, so expect colder, snowier weather up high' : ''}), issued ${esc(fmtTime(en(fg.timestamp) || pr.lastUpdated))}. Environment Canada writes in °C and cm.</p>
+      <ul class="periods">${fc.slice(0, 8).map((x) => { const v = temp(x); return `<li>${v != null ? `<span class="t">${cF(v)}° <span class="small muted">${v}°C</span></span>` : ''}<b>${esc(en(x.period?.textForecastName) || '')}</b>${x.abbreviatedForecast ? ` · ${esc(en(x.abbreviatedForecast.textSummary) || '')}` : ''}<br><span class="small">${esc(en(x.textSummary) || '')}</span></li>`; }).join('')}</ul>
+      <p class="small"><a href="${esc(en(pr.url) || 'https://weather.gc.ca/')}" target="_blank" rel="noopener">Full forecast on weather.gc.ca</a></p>`);
+  })().catch(() => set('s-fcst', fail('the Environment Canada forecast', 'https://weather.gc.ca/')));
+  await Promise.allSettled([aP, fP]);
+}
+
 // ---------- NWS: alerts, forecast, discussion ----------
 async function loadNWS(p, t) {
   const pt = await P.point;
@@ -459,6 +501,7 @@ async function loadNWS(p, t) {
     set('s-fcst', msg); set('s-afd', '<p class="muted">Not available outside the US.</p>');
     set('s-radar', '<p class="muted">NWS radar only covers the US. <a href="https://weather.gc.ca/radar/" target="_blank" rel="noopener">Environment Canada radar</a></p>');
     hero.alerts = []; F.alerts = []; drawHero();
+    if (p.lat > 41.6) await loadECCC(p, t, msg);
     return;
   }
   const pr = pt.properties;
@@ -926,11 +969,50 @@ async function loadModels(p, t) {
 }
 
 // ---------- snow on the ground: nearest SNOTEL sensor ----------
+// Outside SNOTEL country (SNOTEL is western US only): daily snow depth from NWS co-op observers and CoCoRaHS volunteers,
+// through ACIS (NOAA's Regional Climate Centers). Read once a day, usually around 7 AM, mostly in towns rather than on passes.
+async function loadAcis(p, t) {
+  const none = '<p class="muted">No measured snow depth near this spot. In the western US that comes from SNOTEL sensors; elsewhere in the US from daily volunteer and co-op reports; neither covers this spot.</p>';
+  if (inBC(p) || p.lat > 49.05) { if (t === token) set('s-obs', '<p class="muted">No measured snow depth source wired up in Canada yet. The model snow forecasts still work here.</p>'); return; }
+  try {
+    const day = (ms) => new Date(ms).toISOString().slice(0, 10), d = 0.35;
+    const r = await getJSON(`https://data.rcc-acis.org/MultiStnData?bbox=${(p.lon - d).toFixed(3)},${(p.lat - d).toFixed(3)},${(p.lon + d).toFixed(3)},${(p.lat + d).toFixed(3)}&sdate=${day(Date.now() - 5 * 864e5)}&edate=${day(Date.now())}&elems=snwd,snow&meta=name,ll,elev`);
+    if (t !== token) return;
+    const sdate = Date.now() - 5 * 864e5;
+    const num = (v) => (v == null || v === 'M' || v === 'S' ? null : v === 'T' ? 0 : parseFloat(v));
+    const pe = current.elevFt || hero.elevFt || null;
+    const st = (r.data || []).map((x) => {
+      const rows = x.data || [];
+      let i = rows.length - 1; while (i >= 0 && num(rows[i][0]) == null) i--;
+      if (i < rows.length - 3) return null; // nothing in the last 2 days: stale
+      const sn = (k) => rows.slice(Math.max(0, i - k + 1), i + 1).reduce((a, v) => a + (num(v[1]) || 0), 0);
+      const [lo, la] = x.meta.ll, dist = km(p.lat, p.lon, la, lo), dE = pe && x.meta.elev != null ? x.meta.elev - pe : 0;
+      return { n: x.meta.name.replace(/\b([A-Z])([A-Z]+)\b/g, (m, a, b) => a + b.toLowerCase()).replace(/\b([NSEW][nsew]{0,2})$/, (m) => m.toUpperCase()), e: Math.round(x.meta.elev || 0), d: dist, dE, depth: num(rows[i][0]), new24: num(rows[i][1]), new72: sn(3), at: day(sdate + i * 864e5), score: dist + Math.abs(dE) / 100 };
+    }).filter(Boolean).sort((a, b) => a.score - b.score);
+    if (!st.length) { set('s-obs', none); return; }
+    const b = st[0];
+    const far = b.d > 8 || Math.abs(b.dE) > 600 ? `${Math.round(b.d * 0.621)} mi away and ${Math.abs(b.dE).toLocaleString()} ft ${b.dE > 0 ? 'higher' : 'lower'} than this spot, so it is only a rough guide` : '';
+    F.snotel = { far, name: `${b.n} (daily report)`, elev: b.e, depth: b.depth, d24: b.new24, d72: b.new72, temp: null, at: b.at, daily: true };
+    srcNote(`Daily snow report, ${b.n} (NWS co-op / CoCoRaHS via ACIS)`, null, `Morning of ${b.at}`);
+    const sign = (v) => (v == null ? '–' : `${v} in`);
+    set('s-obs', `<div class="obs">
+        <div><span class="k">On the ground</span><b>${esc(b.depth)} in</b></div>
+        <div><span class="k">New snow, 24 h</span><b>${esc(sign(b.new24))}</b></div>
+        <div><span class="k">New snow, 3 days</span><b>${esc(sign(Math.round(b.new72 * 10) / 10))}</b></div>
+      </div>
+      <p class="small">Reported by the <b>${esc(b.n)}</b> observer (${esc(b.e.toLocaleString())} ft, ${esc(Math.round(b.d * 0.621))} mi away) on the morning of ${esc(new Date(b.at + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}. Observers read a snow board and stake once a day, usually around 7 AM, so this can be up to a day old.</p>
+      ${far ? `<p class="small"><b>Note:</b> this report is ${esc(far)}.</p>` : ''}
+      ${st.length > 1 ? `<p class="small muted">Other reports nearby: ${st.slice(1, 4).map((x) => `${esc(x.n)} ${esc(x.depth)} in (${esc(x.e.toLocaleString())} ft, ${Math.round(x.d * 0.621)} mi)`).join(' · ')}</p>` : ''}
+      <p class="small muted">NWS cooperative observers and CoCoRaHS volunteers, via ACIS (NOAA Regional Climate Centers). Volunteer data is checked later, so treat a single odd number with care.</p>`);
+  } catch {
+    if (t === token) set('s-obs', fail('daily snow reports', 'https://www.cocorahs.org/'));
+  }
+}
 async function loadSnotel(p, t) {
   try {
     const list = await cached('snotel', 24 * 3600e3, () => getJSON('data/snotel-stations.json'));
     const st = list.stations.map((s) => ({ ...s, d: km(p.lat, p.lon, s.la, s.lo) })).filter((s) => s.d < 16).sort((a, b) => a.d - b.d)[0];
-    if (!st) { if (t === token) set('s-obs', '<p class="muted">No SNOTEL snow sensor within 10 miles of this spot. Roadside snow from ODOT crews, when there is a report, is under Road conditions.</p>'); return; }
+    if (!st) return loadAcis(p, t);
     const day = (ms) => new Date(ms).toISOString().slice(0, 10);
     const r = await getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(st.t)}&elements=SNWD,WTEQ,TOBS,PREC&duration=HOURLY&beginDate=${day(Date.now() - 4 * 864e5)}&endDate=${day(Date.now() + 864e5)}&periodRef=END`);
     if (t !== token) return;
@@ -1249,7 +1331,7 @@ function drawPlan() {
   const lead = (h.t - Date.now()) / 3600e3;
   const facts = [
     `${Math.round(h.temp)}°F, ${typ}${h.snow >= 0.05 ? ` (${inch(h.snow)} in that hour)` : ''}`,
-    h.level != null && elev ? `Snow level about ${(Math.round(h.level / 100) * 100).toLocaleString()} ft, ${h.level <= elev ? 'below' : 'above'} the pass (${elev.toLocaleString()} ft)` : '',
+    h.level != null && elev ? `Snow level about ${(Math.round(Math.max(0, h.level) / 100) * 100).toLocaleString()} ft, ${h.level <= elev ? 'below' : 'above'} the pass (${elev.toLocaleString()} ft)` : '',
     snow6 >= 0.1 ? `${inch(snow6)} in of snow in the 6 hours before` : '',
     h.gust ? `Gusts ${Math.round(h.gust)} mph` : '',
     sun ? (dark ? `Dark (daylight ${fmtIn(sun[0], tz, { hour: 'numeric', minute: '2-digit' })} to ${fmtIn(sun[1], tz, { hour: 'numeric', minute: '2-digit' })})` : `Daylight until ${fmtIn(sun[1], tz, { hour: 'numeric', minute: '2-digit' })}`) : '',
@@ -1482,7 +1564,7 @@ function summarize(p) {
     const t = F.obsTemp ? `${Math.round(F.obsTemp.v)}°F` : nowH?.temp != null ? `${Math.round(nowH.temp)}°F` : '';
     const ob = F.obsNow;
     const what = ob ? `${{ snow: 'Snowing', rain: 'Raining', mix: 'Wet snow or rain', dry: 'Dry' }[ob.type]} (measured)` : typ ? `${typ[0].toUpperCase()}${typ.slice(1)} (forecast)` : '';
-    pts.push(['Now', `${[what, t].filter(Boolean).join(', ')}${nowH?.level != null ? `. Snow level about ${(Math.round(nowH.level / 100) * 100).toLocaleString()} ft` : ''}${F.surface != null && F.surface <= 32 ? `. Road surface ${Math.round(F.surface)}°F: watch for ice` : ''}.`]);
+    pts.push(['Now', `${[what, t].filter(Boolean).join(', ')}${nowH?.level != null ? (elev && nowH.level <= elev - 500 ? '. Snow level well below this spot (any precipitation falls as snow)' : `. Snow level about ${(Math.round(Math.max(0, nowH.level) / 100) * 100).toLocaleString()} ft`) : ''}${F.surface != null && F.surface <= 32 ? `. Road surface ${Math.round(F.surface)}°F: watch for ice` : ''}.`]);
     if (ob) det.push(['Measured (last 6 h)', `${{ snow: 'Snowing', rain: 'Raining', mix: 'Wet snow or rain', dry: 'No measurable precipitation' }[ob.type]} at the ${ob.station} snow sensor (${ob.elev.toLocaleString()} ft): ${ob.wat} in of water, snow depth ${ob.dep > 0 ? '+' : ''}${ob.dep} in. Last reading ${ob.at.slice(11)} local standard time.`]);
     if (F.surface != null) det.push(['Road surface', `${Math.round(F.surface)}°F at the nearest DOT road sensor${F.surface <= 32 ? ', at or below freezing, so watch for ice' : ''}.`]);
   }
@@ -1620,6 +1702,7 @@ function contextText() {
   if (sum) L.push(`\nSUMMARY\n${sum.innerText.replace(/\n{2,}/g, '\n').trim()}`);
   const road = document.querySelector('#s-road .body');
   if (road) L.push(`\nROAD REPORTS\n${road.innerText.replace(/\n{2,}/g, '\n').trim().slice(0, 1500)}`);
+  if (F.ecPeriods) L.push(`\nENVIRONMENT CANADA FORECAST for ${F.ecPeriods.town} (metric)\n${F.ecPeriods.list.join('\n')}`);
   if (F.allHours?.length) {
     const keys = [...new Set(F.allHours.map((h) => h.day))].slice(0, 7);
     L.push('\nDAY BY DAY (forecast at this elevation)');
