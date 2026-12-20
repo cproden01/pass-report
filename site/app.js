@@ -1205,7 +1205,9 @@ function roadScore() {
     const pave = String(r.pave || '').toLowerCase(), rule = String(r.text || '').toLowerCase(), g = r.g;
     if (g === 4 || /\bclosed\b/.test(pave)) return { s: 10, why: ['The road is reported closed.'], est: false };
     const wetNow = hrs.some((h) => h.type !== 'dry');
-    if (/ice|icy/.test(pave)) { s = 8; why.push(`Crews report ice (${pave}): 8.`); }
+    // "black ice" / "spots of ice" means patches, not an iced-over road: serious, but not the same as solid ice
+    if (/black ice|spots? of ice|patch(y|es)( of)? ice|icy spots|isolated ice|scattered ice/.test(pave)) { s = 6; why.push(`Crews report patches of ice (${pave}): 6.`); }
+    else if (/ice|icy/.test(pave)) { s = 8; why.push(`Crews report ice (${pave}): 8.`); }
     else if (/packed|compact/.test(pave)) { s = 6; why.push(`Crews report packed or compact snow: 6.`); }
     else if (/slush|breaking up/.test(pave)) { s = 5; why.push(`Crews report slush: 5.`); }
     else if (/snow/.test(pave)) { s = 6; why.push(`Crews report snow on the road: 6.`); }
@@ -1222,6 +1224,10 @@ function roadScore() {
       if (s < 2) { why.push('Carry chains or traction tires (often a standing winter rule, not a sign of bad road): at least 2.'); s = 2; }
     }
     const age = r.at ? Date.now() - r.at : 0;
+    // ice reported in the cold of early morning often melts by midday: if it has warmed well above freezing since, ease off
+    const tNow = F.obsTemp && !F.obsTemp.model ? F.obsTemp.v : hrs[0]?.temp;
+    if (/ice|icy/.test(pave) && age >= 2 * 3600e3 && tNow != null && tNow >= 38 && !hrs.some((h) => h.type !== 'dry')) {
+      s -= 2; why.push(`That report is ${ago(r.at)} and it has warmed to ${Math.round(tNow)}°F with nothing falling, so much of the ice has probably melted (shaded spots can stay icy): -2.`); }
     if (age > 6 * 3600e3 && hrs.some((h) => h.type === 'snow')) { s += 1; why.push(`The report is ${ago(r.at)} and it is snowing now, so it is likely worse: +1.`); }
   } else if (F.allHours?.length) {
     const d = dayStats(F.allHours[0].day);
@@ -1295,7 +1301,8 @@ function drawTiles(sc, snow24, snow48) {
 let planT = null;
 function crossScore(h) {
   const all = F.allHours || [], i = all.indexOf(h), why = [];
-  if (F.score && Math.abs(h.t - Date.now()) < 3 * 3600e3) return { ...F.score, now: true };
+  const dH = (h.t - Date.now()) / 3600e3;
+  if (F.score && Math.abs(dH) < 3) return { ...F.score, now: true };
   const sum = (a, b) => all.slice(Math.max(0, i - a), i + b).reduce((s, x) => s + x.snow, 0);
   const snow6 = sum(6, 1), snow24 = sum(24, 1);
   const wet12 = all.slice(Math.max(0, i - 12), i).some((x) => x.type !== 'dry');
@@ -1313,6 +1320,11 @@ function crossScore(h) {
   else { s = 0; why.push('Dry: 0.'); }
   if ((h.gust || 0) >= 45) { s += 1; why.push(`Gusts to ${Math.round(h.gust)} mph: +1.`); }
   if (F.road?.g === 2 && s < 2) { s = 2; why.push('The carry-chains rule is in place now and usually stays all winter: at least 2.'); }
+  // a few hours out, today's crew report still counts: assume it eases about a point an hour instead of vanishing at once
+  if (F.score && !F.score.est && dH >= 3 && dH < 7) {
+    const carry = Math.round(F.score.s - (dH - 2));
+    if (carry > s) { why.push(`The current report rates ${F.score.s}; assumed to ease about 1 point an hour after the next 3 hours: ${carry}.`); s = carry; }
+  }
   return { s: Math.min(9, s), why, est: true };
 }
 function drawPlan() {
