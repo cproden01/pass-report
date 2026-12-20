@@ -251,6 +251,8 @@ function setTemp(v, src, rank) {
 }
 
 // ---------- road conditions ----------
+// ODOT fills an empty pavement field with "No Report": treat that as no pavement information
+const noRep = (x) => (!x || /^\s*(no report|n\/a|none|unknown)\s*$/i.test(x) ? '' : x);
 async function loadRoads(p, t) {
   const out = [];
   let verdict = null;
@@ -272,7 +274,8 @@ async function loadRoads(p, t) {
       const top = reps[0];
       if (top) {
         const at = parseLocal(top.updated);
-        verdict = { g: top.g || 1, text: top.chains || top.pavement || 'See report', sub: `${top.pavement} · ODOT crew report, ${ago(at) || top.updated}`, at, src: 'ODOT crews', pave: top.pavement, snowDepth: top.snowDepth };
+        const pv = noRep(top.pavement);
+        verdict = { g: top.g || 1, text: top.chains || pv || 'See report', sub: `${pv ? `${pv} · ` : ''}ODOT crew report, ${ago(at) || top.updated}`, at, src: 'ODOT crews', pave: pv, snowDepth: top.snowDepth };
         srcNote('ODOT crew report', at);
       }
       out.push(`<p class="take">${esc(top ? `${top.chains || 'No chain rule given'}, ${top.pavement.toLowerCase()}, per ODOT crews ${ago(parseLocal(top.updated)) || ''}.` : '')}</p>
@@ -315,7 +318,7 @@ async function loadRoads(p, t) {
         // the nearest crew report wins over the pass page when it is closer to this spot (e.g. Timberline vs Government Camp)
         if (!verdict || !verdict.pave || dist(top) < 3 || !out.join('').includes(top.name)) {
           const rule = (top.chains || top.pavement).split(/\.\s+/);
-          verdict = { g, text: rule[0].replace(/\.$/, ''), sub: `${rule.length > 1 ? `${rule.slice(1).join('. ')} · ` : ''}${top.pavement} · ODOT crews at ${nm(top)} (${hwy(top)}), ${ago(at)}`, at, src: `ODOT crews at ${nm(top)}`, pave: top.pavement };
+          verdict = { g, text: rule[0].replace(/\.$/, ''), sub: `${rule.length > 1 ? `${rule.slice(1).join('. ')} · ` : ''}${noRep(top.pavement) ? `${top.pavement} · ` : 'Pavement not reported · '}ODOT crews at ${nm(top)} (${hwy(top)}), ${ago(at)}`, at, src: `ODOT crews at ${nm(top)}`, pave: noRep(top.pavement) };
         }
         srcNote(`ODOT crew report, ${nm(top)}`, at, Date.now() - at > 8 * 3600e3 ? 'Older than 8 hours: crews may not have updated it since this morning.' : '');
         F.zoneRule ||= top.zones?.length ? `Snow zone: ${top.zones[0]}.` : '';
@@ -630,6 +633,8 @@ function dayStats(k) {
   if (!hs.length) return null;
   const om = F.om?.daily, i = om ? om.time.findIndex((x) => dayKeyOM(x) === k) : -1;
   const temps = hs.map((h) => h.temp).filter((x) => x != null);
+  // today: a measured reading outside the forecast range widens it (the forecast high can't be below what the sensor saw)
+  if (F.obsTemp && !F.obsTemp.model && F.hours?.[0]?.day === k) temps.push(F.obsTemp.v);
   const snow = hs.reduce((s, h) => s + h.snow, 0);
   const rain = hs.filter((h) => h.type !== 'snow').reduce((s, h) => s + h.qpf, 0);
   const lv = hs.map((h) => h.level).filter((x) => x != null);
@@ -862,7 +867,7 @@ async function loadModels(p, t) {
     set('s-level', `<p class="small">Each bar is the day's lowest to highest snow level. The black line is this spot (${elevFt.toLocaleString()} ft). Bar left of the line: snow on the road. Bar right of the line: rain.</p>
       <div class="fl">${rows.map(([k, v]) => {
         const lo = Math.max(0, Math.min(...v)), hi = Math.max(...v);
-        return `<div class="row"><b>${esc(fmtDay(k))}</b><div class="track" aria-label="${esc(`${lo} to ${hi} ft`)}"><i style="left:${(lo / maxScale) * 100}%;width:${Math.max(1, ((hi - lo) / maxScale) * 100)}%"></i><b style="left:${(elevFt / maxScale) * 100}%"></b></div><span class="r">${esc(lo.toLocaleString())}–${esc(hi.toLocaleString())} ft</span></div>`;
+        return `<div class="row"><b>${esc(fmtDay(k))}</b><div class="track" aria-label="${esc(`${lo} to ${hi} ft`)}"><i style="left:${(lo / maxScale) * 100}%;width:${Math.max(1, ((hi - lo) / maxScale) * 100)}%"></i><b style="left:${(elevFt / maxScale) * 100}%"></b></div><span class="r">${esc((Math.round(lo / 100) * 100).toLocaleString())}–${esc((Math.round(hi / 100) * 100).toLocaleString())} ft</span></div>`;
       }).join('')}</div><p class="small muted">Source: ${esc(src)}.</p>`);
   }).catch(() => set('s-level', fail('Open-Meteo', 'https://open-meteo.com/')));
 
@@ -1146,6 +1151,8 @@ function roadScore() {
   else if (snow3 >= 0.3) { s += 1; why.push(`Snow falling in the next 3 hours (${inch(snow3)} in): +1.`); }
   if (F.obsNow?.type === 'snow' && snow3 < 0.3 && F.obsNow.dep >= 1) { s += 1; why.push(`The ${F.obsNow.station} sensor measured ${F.obsNow.dep} in of new snow in 6 hours: +1.`); }
   if (F.surface != null && F.surface <= 32 && hrs.some((h) => h.type !== 'dry')) { s += 1; why.push(`Road surface ${Math.round(F.surface)}°F with precipitation: ice risk, +1.`); }
+  else if (F.surface == null && F.obsTemp && !F.obsTemp.model && F.obsTemp.v <= 32 && (/wet/i.test(r?.pave || '') || hrs.some((h) => h.type !== 'dry'))) {
+    s += 1; why.push(`Air ${Math.round(F.obsTemp.v)}°F at the road sensor with a wet road or precipitation: ice risk, +1.`); }
   const gust = Math.max(0, ...hrs.map((h) => h.gust || 0));
   if (gust >= 45) { s += 1; why.push(`Gusts to ${Math.round(gust)} mph (blowing snow, poor visibility): +1.`); }
   return { s: Math.max(0, Math.min(9, Math.round(s))), why, est };
@@ -1435,22 +1442,27 @@ function summarize(p) {
   const rng = nwsRange48(), share = all48 > 0.5 ? snow48 / all48 : 1;
   // the NWS text forecast and its hourly grid often differ; show the spread between them as the range
   const txtR = rng ? [rng[0] * share, rng[1] * share] : null;
-  const range = txtR ? [Math.min(snow48, txtR[0]), Math.max(snow48, txtR[1])] : null;
+  // the ensemble median (82 runs) joins too, so the range never contradicts the snow odds
+  const e50 = F.ens?.[48]?.p50;
+  const lows = [snow48, txtR?.[0], e50].filter((x) => x != null), highs = [snow48, txtR?.[1], e50].filter((x) => x != null);
+  const range = txtR || e50 != null ? [Math.min(...lows), Math.max(...highs)] : null;
   const rtxt = range && range[1] >= 1 && Math.round(range[1]) > Math.round(range[0]) ? `${Math.round(range[0])}–${Math.round(range[1])} in` : '';
   const nowH = hrs[0];
   const wintry = alerts.filter((a) => /Winter|Blizzard|Ice|Snow|Wind|Freez/i.test(a.event));
   const gust24 = Math.max(0, ...hrs.slice(0, 24).map((h) => h.gust || 0));
   const firstSnow = hrs.slice(0, 48).find((h) => h.type === 'snow' && h.snow >= 0.05);
-  const heavy = (F.blocks || []).slice().sort((a, b) => b.snow - a.snow)[0];
+  const heavy0 = (F.blocks || []).slice().sort((a, b) => b.snow - a.snow)[0];
+  // the heaviest 6-hour block, trimmed to start at its first snowy hour (so it never starts before the snow does)
+  const heavy = heavy0 && { ...heavy0, t: (hrs.find((h) => h.t >= heavy0.t && h.t < heavy0.end && h.snow >= 0.05) || heavy0).t };
   const when = (ms) => hourLbl(ms, tz).replace(/ (\d)/, ' $1');
 
   let lvl, head;
   if (road?.g === 4 || F.closureNearby) { lvl = 4; head = 'Closed. Don\'t plan to cross right now.'; }
-  else if (road?.g === 3 || snow24 >= 6 || alerts.some((a) => /Blizzard|Ice Storm/i.test(a.event))) { lvl = 3; head = 'Hard driving. Expect to need chains.'; }
+  else if (road?.g === 3 || alerts.some((a) => /Blizzard|Ice Storm/i.test(a.event))) { lvl = 3; head = 'Hard driving. Expect to need chains.'; }
   else if (road?.g === 2 || snow24 >= 1 || wintry.length || nowH?.type === 'snow') { lvl = 2; head = 'Go prepared. Carry chains or have traction tires.'; }
   else if (road || hrs.length) { lvl = 1; head = 'Good. Normal driving for now.'; }
   else { lvl = 0; head = 'Not enough data for a summary here.'; }
-  if (lvl && lvl < 3 && snow48 >= 6) {
+  if (lvl && lvl < 3 && (snow48 >= 6 || snow24 >= 6)) {
     lvl = 3;
     const soon = !firstSnow || firstSnow.t - Date.now() < 3 * 3600e3;
     head = `Getting worse: ${rtxt ? `${rtxt} of snow` : `about ${Math.round(snow48)} in of snow`} in the next 48 hours${soon ? '' : `, starting around ${when(firstSnow.t)}`}. Expect chains${soon ? '' : ' after that'}.`;
@@ -1484,7 +1496,8 @@ function summarize(p) {
     // short timing line for Today
     const timing = [];
     if (nowH && nowH.type !== 'snow' && firstSnow && !head.includes(when(firstSnow.t))) timing.push(`starts around ${when(firstSnow.t)}`);
-    else if (nowH?.type === 'snow') timing.push('falling now');
+    else if (nowH?.type === 'snow' && (nowH.snow >= 0.05 || !firstSnow || firstSnow.t <= nowH.t)) timing.push('falling now');
+    else if (nowH?.type === 'snow' && firstSnow) timing.push(`light now, picking up around ${when(firstSnow.t)}`);
     if (heavy && heavy.snow >= 1) timing.push(`heaviest ${when(heavy.t)} to ${hourOnly(heavy.end, tz)}`);
     let win = '';
     if (snow48 >= 1 && road?.g !== 4) {
