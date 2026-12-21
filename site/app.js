@@ -1413,6 +1413,21 @@ const ROUTE_TOWNS = [['Bend', 44.0582, -121.3153], ['Sunriver', 43.884, -121.438
   ['Easton', 47.2376, -121.1795], ['Cle Elum', 47.1954, -120.9392], ['Ellensburg', 46.9965, -120.5478], ['Everett', 47.9790, -122.2021],
   ['Monroe', 47.8554, -121.9709], ['Skykomish', 47.7090, -121.3590], ['Stevens Pass', 47.7448, -121.0890], ['Leavenworth', 47.5962, -120.6615]];
 const routePick = () => store.get('rw.route', null);
+// Routes that pass within 10 km of the place: the drives that lead there (or through it). Others are for a different place
+const geoP = () => routeGeo ? Promise.resolve(routeGeo) : fetch('data/routes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((g) => (routeGeo = g));
+function routeKm(id, p) {
+  const k = Math.cos(p.lat * Math.PI / 180); let best = Infinity;
+  for (const run of routeGeo?.[id] || []) {
+    const q = run.pts;
+    for (let i = 0; i < q.length; i++) {
+      const ax = (q[i][1] - p.lon) * k, ay = q[i][0] - p.lat, b = q[i + 1] || q[i], bx = (b[1] - p.lon) * k, by = b[0] - p.lat;
+      const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy) * 111.2);
+    }
+  }
+  return best;
+}
+const nearRoutes = (p) => (p && routeGeo ? ROUTES.filter((r) => r.places.includes(p.id) || routeKm(r.id, p) <= 10) : ROUTES);
 // The road rating for one crew report, on the same scale as the main rating (without the forecast parts)
 function segScore(x, temp) {
   const pave = String(noRep(x.pavement) || '').toLowerCase(), rule = String(x.chains || '').toLowerCase(), why = [];
@@ -1538,6 +1553,10 @@ let cmpRev = false;
 async function drawCompare() {
   const el = document.getElementById('s-compare');
   if (!el) return;
+  await geoP();
+  const near = nearRoutes(current).filter((r) => COMPARE.includes(r.id));
+  el.classList.toggle('noroute', near.length < 3);
+  if (near.length < 3) return;
   try {
     const leave = routeLeave && routeLeave > Date.now() ? routeLeave : Date.now();
     const res = await Promise.all(COMPARE.map((id) => { const R = ROUTES.find((r) => r.id === id); return computeRoute(R, cmpRev, leave).then((c) => ({ R, ...c })); }));
@@ -1577,9 +1596,13 @@ async function drawRoute() {
   const el = document.getElementById('s-route');
   if (!el) return;
   try {
+    await geoP();
+    const near = nearRoutes(current);
+    el.classList.toggle('noroute', !near.length);
+    if (!near.length) { if (rmap) { rmap.remove(); rmap = null; } return; }
     const saved = routePick();
-    const def = ROUTES.find((r) => r.places.includes(current?.id)) || ROUTES[0];
-    const pick = saved && ROUTES.some((r) => r.id === saved.id) ? saved : { id: def.id, rev: false };
+    const def = near.find((r) => r.places.includes(current?.id)) || near[0];
+    const pick = saved && near.some((r) => r.id === saved.id) ? saved : { id: def.id, rev: false };
     const R = ROUTES.find((r) => r.id === pick.id);
     const leave = routeLeave && routeLeave > Date.now() ? routeLeave : Date.now();
     const { wa, d, pd, segs, ok, lm, fcErr } = await computeRoute(R, pick.rev, leave);
@@ -1601,7 +1624,7 @@ async function drawRoute() {
     const leaveOpts = [0, ...Array.from({ length: 48 }, (_, k) => t0 + k * 3600e3)];
     const arrive = lm ? leave + (lm.total / SET.mph) * 3600e3 : null;
     if (rmap) { rmap.remove(); rmap = null; }
-    el.querySelector('.body').innerHTML = `<div class="rpick"><select id="routesel" aria-label="Pick a route">${ROUTES.map((r) => `<option value="${r.id}"${r.id === R.id ? ' selected' : ''}>${esc(r.a)} – ${esc(r.b)} via ${esc(r.via)}</option>`).join('')}</select>
+    el.querySelector('.body').innerHTML = `<div class="rpick"><select id="routesel" aria-label="Pick a route">${near.map((r) => `<option value="${r.id}"${r.id === R.id ? ' selected' : ''}>${esc(r.a)} – ${esc(r.b)} via ${esc(r.via)}</option>`).join('')}</select>
         <button type="button" id="routerev" class="linkish">Reverse: ${esc(b)} → ${esc(a)}</button>
         <label class="rleave">Leave <select id="routeleave" aria-label="When you leave">${leaveOpts.map((t) => `<option value="${t}"${(t === 0 ? !routeLeave || routeLeave <= Date.now() : t === routeLeave) ? ' selected' : ''}>${t === 0 ? 'now' : esc(hourOpt(t))}</option>`).join('')}</select></label></div>
       <div class="rgrid"><div class="rlist"><p class="rhead"><b>${esc(a)} → ${esc(b)}</b>${lm ? ` <span class="muted small">· ${Math.round(lm.total)} mi, about ${fmtDur(lm.total / SET.mph)}, arrive ~${esc(clock(arrive))}</span>` : ''}${worst ? `<br>worst stretch when you get there: <b>${esc(nm(worst.n))}</b> ${scoreBadge({ s: rate(worst) })}` : ''}</p>

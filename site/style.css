@@ -251,7 +251,7 @@ section.card,details.card{scroll-margin-top:120px}
 .side button:hover{background:light-dark(#e7ebe9,#1b2320)}
 .side button[aria-current=true]{background:var(--brand);color:#fff}
 .side button[aria-current=true] svg{stroke:#fff}
-.card.off,.off{display:none!important}
+.card.off,.off,.card.noroute{display:none!important}
 .card.bare{background:none;border:0;box-shadow:none;padding:0}
 .card.bare>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .mobsrc{display:none}
