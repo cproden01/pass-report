@@ -454,3 +454,18 @@ dialog.settings::backdrop{background:#0008}
 .sbtn{min-height:38px;padding:6px 14px;border:1px solid var(--line);border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer}
 .sbtn:disabled{opacity:.5;cursor:default}
 #setopen{color:inherit}
+
+/* which pass */
+.cmp{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px}
+@media(min-width:900px){.cmp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cmprow{width:100%;display:flex;gap:12px;align-items:flex-start;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:none;color:inherit;font:inherit;cursor:pointer}
+.cmprow:hover{border-color:var(--brandlt)}
+.cmprow.best{border:2px solid var(--brandlt);background:var(--clear)}
+.cmpmain{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cmpbest{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--brand);color:#fff;font-size:12px;font-weight:700}
+.sign.stale #signsub{color:#ffd27a}
+
+.rvt{border-collapse:collapse;font-size:14px;margin:4px 0 8px}
+.rvt th,.rvt td{padding:4px 12px 4px 0;text-align:left;border-bottom:1px solid var(--line)}
+.rvt th{font-weight:600;color:var(--muted)}
+.cmpmain>.cmpbest,.cmpmain .cmpbest{align-self:flex-start;width:auto}

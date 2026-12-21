@@ -1,0 +1,117 @@
+// Checks the app's "when you get there" road ratings against what ODOT crews later report.
+// Every hour it saves a prediction for a few watched stretches 3, 6, 12 and 24 hours ahead, made the same way the
+// app makes them (today's crew report easing toward the Open-Meteo forecast). When a crew report comes in near a
+// prediction's target time, the prediction is scored against it. It also scores "no change" (assume the
+// current report stays the same) so there is a baseline to beat.
+// History lives on the history branch (HISTORY_DIR); the summary goes to site/data/road-verify.json.
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+
+const DIR = `${process.env.HISTORY_DIR || 'history'}/road-verify`;
+const OUT = new URL('../site/data/road-verify.json', import.meta.url);
+const LEADS = [3, 6, 12, 24];
+const WATCH = [['ORE58', 'WILLAMETTE PASS'], ['ORE58', 'WILLAMETTE PASS EAST'], ['US20', 'SANTIAM PASS SMT'], ['US26', 'GOVERNMENT CAMP'],
+  ['HWY372', 'MT BACHELOR'], ['US26', 'BLUE BOX PASS'], ['ORE22', 'SANTIAM JCT']];
+const H = 3600e3, now = Date.now();
+mkdirSync(DIR, { recursive: true });
+const load = (f, d) => (existsSync(`${DIR}/${f}`) ? JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8')) : d);
+const save = (f, v) => writeFileSync(`${DIR}/${f}`, JSON.stringify(v));
+
+// the same crew-report scale as the app (standard vehicle)
+const noRep = (x) => (!x || /^\s*(no report|n\/a|none|unknown)\s*$/i.test(x) ? '' : x);
+function crew(pave, rule) {
+  pave = String(noRep(pave) || '').toLowerCase(); rule = String(rule || '').toLowerCase();
+  if (/closed/.test(rule + pave)) return 10;
+  let s;
+  if (/black ice|spots? of ice|patch(y|es)( of)? ice|icy spots|isolated ice|scattered ice/.test(pave)) s = 6;
+  else if (/ice|icy/.test(pave)) s = 8;
+  else if (/packed|compact/.test(pave)) s = 6;
+  else if (/slush|breaking up/.test(pave)) s = 5;
+  else if (/snow/.test(pave)) s = 6;
+  else if (/wet/.test(pave)) s = 1;
+  else if (/dry|bare/.test(pave) || !pave) s = 0;
+  else s = 2;
+  if (/chains? (are )?required/.test(rule) && /required on (vehicles )?(towing|over 10,?000)/.test(rule) && !/chains required\.|all vehicles/.test(rule)) s = Math.max(s, 3);
+  else if (/chains? (are )?required/.test(rule)) s = Math.max(s, /all vehicles(?! except)/.test(rule) ? 8 : 7);
+  else if (/traction tires required/.test(rule)) s = Math.max(s, 5);
+  else if (/advised/.test(rule)) s = Math.max(s, 3);
+  else if (/carry chains/.test(rule)) s = Math.max(s, 1);
+  return s;
+}
+// the forecast-only rating for hour i (same rules as the app's fcRate)
+function fcRate(all, i) {
+  const h = all[i], sum = (a, b) => all.slice(Math.max(0, i - a), i + b).reduce((s, x) => s + x.snow, 0);
+  const snow6 = sum(6, 1), snow24 = sum(24, 1), wet12 = all.slice(Math.max(0, i - 12), i).some((x) => x.type !== 'dry'), T = h.temp ?? 40;
+  let s;
+  if (snow6 >= 3) s = 7; else if (snow6 >= 1) s = 6; else if (snow6 >= 0.3) s = 5;
+  else if (snow24 >= 4) s = T <= 32 ? 5 : 4; else if (h.type === 'snow') s = 4;
+  else if (h.type !== 'dry' && T <= 32) s = 4; else if (h.type === 'mix') s = 3; else if (h.type === 'rain') s = 1;
+  else if (T <= 31 && wet12) s = 2; else s = 0;
+  if ((h.gust || 0) >= 45) s += 1;
+  return s;
+}
+// the app's etaScore
+function predict(s0, rule, hrs, target) {
+  const dH = (target - now) / H, i = hrs.findIndex((h) => h.t <= target && target < h.t + H);
+  if (i < 0) return null;
+  const fc = fcRate(hrs, i);
+  if (dH < 3) return fc >= 4 && fc > s0 ? fc : s0;
+  let s = fc;
+  if (dH < 7) s = Math.max(s, Math.round(s0 - (dH - 2)));
+  if (s0 >= 7 && s0 < 10 && fc >= 5 && s < s0 - 1) s = s0 - 1;
+  if (/carry chains|traction/i.test(rule) && s < 1) s = 1;
+  return Math.min(9, s);
+}
+
+const roads = JSON.parse(readFileSync(new URL('../site/data/oregon-roads.json', import.meta.url), 'utf8'));
+const reps = WATCH.map(([h, n]) => roads.reports?.find((r) => r.hwy === h && r.name === n)).filter(Boolean);
+
+// 1. the crew reports as they come in: [time of the report, rating]
+const actual = load('actual.json', {});
+for (const r of reps) {
+  const k = `${r.hwy}|${r.name}`, t = new Date(r.updated).getTime();
+  if (!t) continue;
+  const a = (actual[k] ||= []);
+  if (!a.length || a.at(-1)[0] !== t) a.push([t, crew(r.pavement, r.chains)]);
+  actual[k] = a.filter(([x]) => now - x < 45 * 24 * H);
+}
+save('actual.json', actual);
+
+// 2. new predictions, once an hour
+let preds = load('preds.json', []);
+const lastMade = Math.max(0, ...preds.map((p) => p.m));
+if (now - lastMade > 55 * 60e3 && reps.length) {
+  try {
+    const q = (k) => reps.map((r) => (+r[k]).toFixed(3)).join(',');
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q('lat')}&longitude=${q('lon')}&hourly=temperature_2m,snowfall,rain,showers,wind_gusts_10m&past_days=1&forecast_days=3&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`);
+    if (!res.ok) throw new Error(`open-meteo ${res.status}`);
+    let js = await res.json(); if (!Array.isArray(js)) js = [js];
+    reps.forEach((r, k) => {
+      const d = js[k].hourly;
+      const hrs = d.time.map((s, i) => { const snow = d.snowfall[i] || 0, rain = (d.rain[i] || 0) + (d.showers?.[i] || 0), temp = d.temperature_2m[i];
+        return { t: s * 1000, snow, temp, gust: d.wind_gusts_10m[i], type: snow >= 0.02 ? (rain >= 0.01 ? 'mix' : 'snow') : rain >= 0.01 ? (temp <= 34 ? 'mix' : 'rain') : 'dry' }; });
+      const s0 = crew(r.pavement, r.chains);
+      for (const L of LEADS) { const s = predict(s0, r.chains, hrs, now + L * H); if (s != null) preds.push({ k: `${r.hwy}|${r.name}`, m: now, L, s, s0 }); }
+    });
+  } catch (e) { console.log('no predictions this hour:', e.message); }
+}
+
+// 3. score predictions whose target time now has a crew report within 90 minutes of it
+const scored = load('scored.json', []);
+preds = preds.filter((p) => {
+  const target = p.m + p.L * H;
+  if (now < target + 90 * 60e3) return true;
+  const a = (actual[p.k] || []).filter(([t]) => Math.abs(t - target) <= 90 * 60e3 && t > p.m)
+    .sort((x, y) => Math.abs(x[0] - target) - Math.abs(y[0] - target))[0];
+  if (a) scored.push({ k: p.k, t: target, L: p.L, s: p.s, s0: p.s0, a: a[1] });
+  return false;  // scored, or no report came near the target: either way it is done
+});
+save('preds.json', preds);
+const keep = scored.filter((x) => now - x.t < 60 * 24 * H);
+save('scored.json', keep);
+
+// 4. the summary the app shows
+const stat = (xs, f) => { const e = xs.map(f); const n = e.length; return n ? { within1: Math.round(100 * e.filter((x) => Math.abs(x) <= 1).length / n), bias: Math.round(10 * e.reduce((a, b) => a + b, 0) / n) / 10 } : null; };
+const out = { updated: now, days: 60, leads: LEADS.map((L) => { const xs = keep.filter((x) => x.L === L);
+  return { L, n: xs.length, app: stat(xs, (x) => x.s - x.a), same: stat(xs, (x) => x.s0 - x.a) }; }) };
+writeFileSync(OUT, JSON.stringify(out));
+console.log(`road verify: ${preds.length} waiting, ${keep.length} scored`, out.leads.map((l) => `${l.L}h n=${l.n}`).join(' '));

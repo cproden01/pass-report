@@ -25,7 +25,8 @@ BEND = (44.0582, -121.3153)
 # Each route, Bend first: pieces of ODOT highways as (highway number, from, to). A from/to is a
 # milepoint, or a place, which is put on the highway at its nearest point.
 ROUTES = {
-  'eug58': [('004', BEND, ('end', '018', 'max')), ('018', 'max', 'min')],
+  # the usual way: US 97 to Crescent, the Crescent Cutoff Road (Klamath County) to OR 58 at milepost 72.9
+  'eug58': [('004', BEND, 185.39), ('cutoff', None, None), ('018', 72.9, 'min')],
   'sal22': [('017', BEND, 'min'), ('016', 'max', ('end', '162', 'max')), ('162', 'max', 'min')],
   'alb20': [('017', BEND, 'min'), ('016', 'max', 'min')],
   'pdx26': [('004', BEND, ('end', '053', 'max')), ('053', 'max', 'min'), ('026', ('end', '053', 'min'), 'min')],
@@ -97,6 +98,27 @@ def simplify(pts, tol):
   return simplify(pts[:i + 1], tol)[:-1] + simplify(pts[i:], tol)
 
 
+NONSTATE = 'https://gis.odot.state.or.us/arcgis1006/rest/services/agol/federal_aid_eligible_roads/MapServer/1/query'
+def cutoff():
+  # Crescent Cutoff Rd from ODOT's federal-aid roads layer (non-state), chained from US 97 west to OR 58
+  f = os.path.join(CACHE, 'cutoff.json')
+  if not os.path.exists(f):
+    q = urllib.parse.urlencode({'where': "ROAD_NAME='CRESCENT CUTOFF RD' AND JRSDCT LIKE '%KLAMATH%'", 'outFields': 'ROAD_NAME',
+      'returnGeometry': 'true', 'outSR': 4326, 'geometryPrecision': 5, 'f': 'json'})
+    urllib.request.urlretrieve(f'{NONSTATE}?{q}', f)
+  segs = [[(a[1], a[0]) for p in ft['geometry']['paths'] for a in p] for ft in json.load(open(f))['features'] if ft['attributes'].get('ROAD_NAME') == 'CRESCENT CUTOFF RD']
+  line, used = [max([p for s in segs for p in (s[0], s[-1])], key=lambda p: p[1])], set()  # start at the east end, on US 97
+  while True:
+    nxt = None
+    for i, s in enumerate(segs):
+      if i in used: continue
+      if km(s[0], line[-1]) < 0.01: nxt = (i, s); break
+      if km(s[-1], line[-1]) < 0.01: nxt = (i, s[::-1]); break
+    if not nxt: break
+    used.add(nxt[0]); line += nxt[1][1:]
+  return [(None, ll) for ll in line]
+
+
 def main():
   # TripCheck drops a report now and then, so take every report from each file given (default: the
   # current one), keyed by highway and name
@@ -107,6 +129,11 @@ def main():
     runs = []
     for n, a, b in pieces:
       joint = runs[-1]['pts'][-1] if runs else None
+      if n == 'cutoff':  # a county road with no crew report
+        L = cutoff()
+        runs.append({'leg': None, 'pts': ([joint] if joint else []) + L})
+        print(rid, 'Crescent Cutoff Rd', len(L), 'points', file=sys.stderr)
+        continue
       ma, mb = resolve(n, a), resolve(n, b)
       lo, hi = min(ma, mb), max(ma, mb)
       L = [v for v in line(n) if lo - 1e-6 <= v[0] <= hi + 1e-6]
@@ -116,10 +143,10 @@ def main():
       for r in ([] if n.startswith('wa') else reports):
         if r.get('lat') is None or not r.get('mp'): continue
         m, ll = nearest(n, (r['lat'], r['lon']))
-        if km(ll, (r['lat'], r['lon'])) > 1.5 or not (lo - 1 <= m <= hi + 1): continue
+        if km(ll, (r['lat'], r['lon'])) > 1.5 or max(r['mp'] + [m]) < lo or min(r['mp'] + [m]) > hi: continue  # on this highway, and overlapping this piece
         reps.append((min(r['mp'] + [m]), max(r['mp'] + [m]), f"{r['hwy']}|{r['name']}"))
       def leg(m):
-        hit = [k for s, e, k in reps if s <= m <= e]
+        hit = [k for s, e, k in reps if m is not None and s <= m <= e]
         return hit[0] if hit else None
       if joint: L.insert(0, joint)  # join this highway to the last one (e.g. through Sisters)
       cur = None

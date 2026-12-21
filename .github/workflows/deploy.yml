@@ -41,6 +41,11 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           ALERT_STATE: history/alerts-state.json
         continue-on-error: true
+      - name: Check the app's road ratings against later crew reports
+        run: node scripts/verify-roads.mjs
+        env:
+          HISTORY_DIR: history
+        continue-on-error: true
       - name: Save today's forecasts and score old ones against SNOTEL
         run: |
           node scripts/verify-forecasts.mjs
