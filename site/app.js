@@ -439,7 +439,7 @@ async function loadRoads(p, t) {
   hero.road = verdict; hero.roadDone = true; F.road = verdict;
   if (!out.length) out.push(`<p>No state DOT pass report is wired up for this spot. ${st && ROADS_511[st] ? `Check <a href="${esc(ROADS_511[st][1])}" target="_blank" rel="noopener">${esc(ROADS_511[st][0])}</a>.` : 'Use the official road links below.'}</p>`);
   set('s-road', out.join(''));
-  camList = cams.slice(0, 9);
+  camList = cams.slice(0, 9); placeCams = camList;
   set('s-cams', cams.length ? `<div class="cams">${camList.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
     <p class="small muted">Tap a camera to watch it: the newest photo loads every 30 seconds. These are still cameras that the DOT updates about once a minute, not video.</p>` : '<p class="muted">No DOT cameras found near this spot.</p>');
   const c1 = cams[0];
@@ -594,6 +594,9 @@ async function buildHours(p) {
   const code = new Map();
   if (om?.hourly?.time) om.hourly.time.forEach((s, i) => code.set(s * 1000, om.hourly.weather_code?.[i]));
   const hrs = [];
+  // the last 24 hours (rain and snow that fell), for the black-ice estimate
+  if (om?.hourly?.time) F.past = om.hourly.time.map((s, i) => ({ t: s * 1000, qpf: (om.hourly.rain?.[i] || 0) + (om.hourly.snowfall?.[i] || 0) / 10, temp: om.hourly.temperature_2m?.[i] }))
+    .filter((h) => h.t >= now - 24 * 3600e3 && h.t < now);
   if (grid) {
     const g = grid.properties;
     const sn = hourly(g.snowfallAmount, true), q = hourly(g.quantitativePrecipitation, true), lv = hourly(g.snowLevel), tp = hourly(g.temperature),
@@ -1301,6 +1304,146 @@ function drawTiles(sc, snow24, snow48) {
   </div>`);
 }
 
+// ---------- your drive: every ODOT crew report along a route, in driving order ----------
+// Each leg is an ODOT report segment [highway, segment name]. ODOT reports the mountain stretches only;
+// valleys in between (Bend to Sisters, Madras) have no crew report.
+const ROUTES = [
+  { id: 'eug58', a: 'Bend', b: 'Eugene', via: 'Willamette Pass (US 97, OR 58)', places: ['willamette'], passes: ['willamette-pass'],
+    legs: [['US97', 'SOUTH OF BEND'], ['ORE58', 'WILLAMETTE PASS EAST'], ['ORE58', 'WILLAMETTE PASS']] },
+  { id: 'sal22', a: 'Bend', b: 'Salem', via: 'Santiam Pass (US 20, OR 22)', places: ['hoodoo'], passes: ['santiam-pass'],
+    legs: [['US20', 'SISTERS'], ['US20', 'SANTIAM PASS SMT'], ['ORE22', 'SANTIAM JCT'], ['ORE22', 'MARION FORKS']] },
+  { id: 'alb20', a: 'Bend', b: 'Albany', via: 'Santiam Pass (US 20)', places: [], passes: ['santiam-pass'],
+    legs: [['US20', 'SISTERS'], ['US20', 'SANTIAM PASS SMT'], ['US20', 'TOMBSTONE']] },
+  { id: 'pdx26', a: 'Bend', b: 'Portland', via: 'Mt Hood (US 97, US 26)', places: ['mthood'], passes: ['mt-hood'],
+    legs: [['US26', 'WARM SPRINGS GRADE'], ['US26', 'WARM SPRINGS JCT'], ['US26', 'BLUE BOX PASS'], ['US26', 'GOVERNMENT CAMP']] },
+  { id: 'kla97', a: 'Bend', b: 'Klamath Falls', via: 'US 97', places: [], passes: [],
+    legs: [['US97', 'SOUTH OF BEND'], ['US97', 'CHEMULT'], ['US97', 'CHILOQUIN'], ['US97', 'KLAMATH FALLS']] },
+];
+let routeCams = [], placeCams = [];
+const routePick = () => store.get('rw.route', null);
+// The road rating for one crew report, on the same scale as the main rating (without the forecast parts)
+function segScore(x, temp) {
+  const pave = String(noRep(x.pavement) || '').toLowerCase(), rule = String(x.chains || '').toLowerCase(), why = [];
+  if (/closed/.test(rule + pave)) return { s: 10, why: ['Closed.'] };
+  let s;
+  if (/black ice|spots? of ice|patch(y|es)( of)? ice|icy spots|isolated ice|scattered ice/.test(pave)) s = 6;
+  else if (/ice|icy/.test(pave)) s = 8;
+  else if (/packed|compact/.test(pave)) s = 6;
+  else if (/slush|breaking up/.test(pave)) s = 5;
+  else if (/snow/.test(pave)) s = 6;
+  else if (/wet/.test(pave)) s = 1;
+  else if (/dry|bare/.test(pave) || !pave) s = 0;
+  else s = 2;
+  if (/required/.test(rule)) s = Math.max(s, /all vehicles/.test(rule) ? 8 : 7);
+  else if (/advised/.test(rule)) s = Math.max(s, 3);
+  else if (/carry chains/.test(rule)) s = Math.max(s, 1);
+  const age = Date.now() - new Date(x.updated).getTime();
+  let melt = false;
+  if (/ice|icy/.test(pave) && age >= 2 * 3600e3 && temp != null && temp >= 38 && s < 7) { s = Math.max(/carry chains/.test(rule) ? 1 : 0, s - 2); melt = true; }
+  return { s, melt, age };
+}
+async function drawRoute() {
+  const el = document.getElementById('s-route');
+  if (!el) return;
+  try {
+    const [d, pd] = await Promise.all([oregonRoads(), oregonData().catch(() => null)]);
+    const saved = routePick();
+    const def = ROUTES.find((r) => r.places.includes(current?.id)) || ROUTES[0];
+    const pick = saved && ROUTES.some((r) => r.id === saved.id) ? saved : { id: def.id, rev: false };
+    const R = ROUTES.find((r) => r.id === pick.id);
+    const legs = pick.rev ? R.legs.slice().reverse() : R.legs;
+    const nm = (s) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bSmt\b/, 'Summit').replace(/\bJct\b/, 'Jct').replace(/\bMt\b/, 'Mt');
+    const hw = (h) => String(h).replace(/^ORE/, 'OR ').replace(/^US(\d)/, 'US $1');
+    const near = (list, x, k) => list.filter((y) => y.lat != null && km(x.lat, x.lon, y.lat, y.lon) < k).sort((a, b) => km(x.lat, x.lon, a.lat, a.lon) - km(x.lat, x.lon, b.lat, b.lon));
+    const segs = legs.map(([h, n]) => {
+      const x = d.reports.find((r) => r.hwy === h && r.name === n);
+      if (!x) return { h, n, missing: true };
+      const st = near(d.stations.filter((s) => s.temp != null), x, 10)[0];
+      const temp = st ? st.temp : x.temp;
+      const inc = near(d.incidents.filter((i) => !/Road Work/.test(i.type) || i.closed), x, 8).slice(0, 2);
+      const sc = inc.some((i) => i.closed && !i.seasonal) ? { s: 10, why: ['Closure reported'] } : segScore(x, temp);
+      return { h, n, x, st, inc, sc };
+    });
+    const ok = segs.filter((s) => !s.missing);
+    const worst = ok.slice().sort((a, b) => b.sc.s - a.sc.s)[0];
+    routeCams = [];
+    for (const slug of pick.rev ? R.passes.slice().reverse() : R.passes) {
+      const ps = pd?.passes?.find((q) => q.slug === slug);
+      (ps?.cams || []).forEach((c) => { const dir = (decodeURIComponent(c.url).match(/\b(EB|WB|NB|SB)\b/) || [])[1];
+        routeCams.push({ title: dir ? `${c.title}, looking ${{ EB: 'east', WB: 'west', NB: 'north', SB: 'south' }[dir]}` : c.title, url: c.url, src: 'ODOT', page: ps.url, pageName: 'TripCheck' }); });
+    }
+    const a = pick.rev ? R.b : R.a, b = pick.rev ? R.a : R.b;
+    el.querySelector('.body').innerHTML = `<div class="rpick"><select id="routesel" aria-label="Pick a route">${ROUTES.map((r) => `<option value="${r.id}"${r.id === R.id ? ' selected' : ''}>${esc(r.a)} – ${esc(r.b)} via ${esc(r.via)}</option>`).join('')}</select>
+        <button type="button" id="routerev" class="linkish">Reverse: ${esc(b)} → ${esc(a)}</button></div>
+      <p class="rhead"><b>${esc(a)} → ${esc(b)}</b>${worst ? ` · worst stretch: <b>${esc(nm(worst.n))}</b> ${scoreBadge({ s: worst.sc.s })}` : ''}</p>
+      <ol class="route">${segs.map((s) => s.missing ? `<li class="rseg"><p class="muted small">${esc(hw(s.h))} ${esc(nm(s.n))}: no report from ODOT right now.</p></li>` : `<li class="rseg${s === worst && worst.sc.s >= 3 ? ' worst' : ''}">
+        <div class="rtop">${scoreBadge({ s: s.sc.s })}<div><b>${esc(nm(s.n))}</b> <span class="muted small">${esc(hw(s.h))}, mileposts ${esc(Math.min(...s.x.mp))}–${esc(Math.max(...s.x.mp))}</span>
+          <p class="rrule">${esc(String(s.x.chains || 'No chain info').split(/\.\s+/)[0])}</p></div></div>
+        <p class="small">${esc(noRep(s.x.pavement) || 'Pavement not reported')} · ${esc(s.x.weather || '')}${s.x.temp != null ? ` · ${esc(s.x.temp)}°F` : ''} <span class="muted">· crews, ${esc(ago(new Date(s.x.updated).getTime()))}${s.sc.age > 6 * 3600e3 ? ' (old)' : ''}</span></p>
+        ${s.st ? `<p class="small muted">Sensor ${esc(s.st.name)}: air ${esc(Math.round(s.st.temp))}°F${s.st.road != null ? `, road surface ${esc(Math.round(s.st.road))}°F` : ''}${s.st.updated ? `, ${esc(s.st.updated.replace(/^\d+\/\d+\/\d+ /, ''))}` : ''}</p>` : ''}
+        ${s.sc.melt ? '<p class="small">Ice was reported a while ago and it has warmed above 38°F since, so most of it has probably melted. Shaded spots can stay icy.</p>' : ''}
+        ${s.inc.map((i) => `<p class="small ${i.closed ? 'bad' : ''}"><b>${esc(i.type)}${i.closed ? ' (closed)' : ''}:</b> ${esc(String(i.where || i.text || '').slice(0, 140))}</p>`).join('')}
+      </li>`).join('')}</ol>
+      ${routeCams.length ? `<div class="rcams">${routeCams.slice(0, 6).map((c, i) => `<button type="button" class="camopen" data-cam="${i}" data-camset="route" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('button').hidden=true"><span>${esc(c.title)}</span></button>`).join('')}</div>` : ''}
+      <p class="small muted">ODOT crews report the mountain stretches; the valleys in between (like Bend to Sisters) have no crew report. Ratings use the same 0–10 scale as the pass rating, from each crew report and the nearest road sensor.</p>`;
+  } catch {
+    set('s-route', fail('the ODOT route reports', 'https://tripcheck.com/'));
+  }
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'routesel') return;
+  store.set('rw.route', { id: e.target.value, rev: false }); drawRoute();
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#routerev')) return;
+  const cur = routePick() || { id: document.getElementById('routesel').value, rev: false };
+  store.set('rw.route', { id: document.getElementById('routesel').value, rev: cur.id === document.getElementById('routesel').value ? !cur.rev : true }); drawRoute();
+});
+
+// ---------- black ice: is there likely ice on the road right now, and when could it refreeze? ----------
+// Black ice is a thin clear layer that cameras can't show. It needs water on the road and a road at or below freezing.
+// Inputs: the crew report (and its age), the measured air and road temperatures, rain or snow in the last 24 hours,
+// and the hourly forecast for tonight.
+function blackIce() {
+  const r = F.road, hrs = F.hours || [], past = F.past || [];
+  if (!hrs.length) return null;
+  const pave = String(r?.pave || '').toLowerCase();
+  const iceRep = /ice|icy/.test(pave), age = r?.at ? Date.now() - r.at : null;
+  const T = F.obsTemp && !F.obsTemp.model ? F.obsTemp.v : hrs[0].temp, Ts = F.surface;
+  const cold = (Ts != null ? Ts : T) <= 32, nearCold = (Ts != null ? Ts : T) <= 36.5;
+  const wet24 = past.reduce((s, h) => s + (h.qpf || 0), 0);
+  const wetRep = /wet|slush|snow|ice|icy/.test(pave);
+  const wet = wet24 >= 0.05 || wetRep || hrs[0].type !== 'dry';
+  const falling = hrs[0].type !== 'dry';
+  const lh = localHour(Date.now(), F.tz), day = lh >= 8 && lh < 16;
+  const why = [];
+  let lvl;
+  const tTxt = `${Math.round(T)}°F${Ts != null ? ` (road surface ${Math.round(Ts)}°F)` : ''}`;
+  if (falling && cold) { lvl = 'High'; why.push(`Rain or snow is falling with the road at or below freezing (${tTxt}).`); }
+  else if (iceRep && age != null && age < 3 * 3600e3 && T <= 36) { lvl = 'High'; why.push(`ODOT crews reported ${pave} ${ago(r.at)}, and it is still ${tTxt}.`); }
+  else if (cold && wet) { lvl = 'High'; why.push(`It is ${tTxt} after ${wet24 >= 0.05 ? `${Math.round(wet24 * 100) / 100} in of rain or snow in the last 24 hours` : 'a wet road report'}: any water left on the road freezes.`); }
+  else if (iceRep && T >= 38 && !falling) { lvl = 'Low'; why.push(`Crews reported ${pave} ${ago(r.at)}, but it has warmed to ${tTxt} with nothing falling, so most of it has probably melted. Shaded spots and bridges can stay icy.`); }
+  else if (nearCold && wet) { lvl = 'Moderate'; why.push(`It is ${tTxt}, close to freezing, after wet weather. Shade, bridges and overpasses freeze first${day ? '' : ', and it is dark'}.`); }
+  else if (iceRep) { lvl = 'Moderate'; why.push(`Crews reported ${pave} ${ago(r.at)} and it is ${tTxt}.`); }
+  else if (!wet) { lvl = 'Low'; why.push(`No rain or snow in the last 24 hours and no ice reported, so there is little water on the road to freeze.`); }
+  else { lvl = 'Low'; why.push(`It is ${tTxt}, above freezing${T >= 40 ? '' : ', but watch shaded spots and bridges'}.`); }
+  // when it could (re)freeze: the first coming hour at or below freezing, while the road may still be wet
+  let later = '';
+  if (!cold) {
+    const fz = hrs.slice(1, 19).find((h) => h.temp != null && h.temp <= 32);
+    const wetBefore = fz && (wet || hrs.slice(0, hrs.indexOf(fz) + 1).some((h) => h.type !== 'dry'));
+    if (fz && wetBefore) later = `Refreeze likely from about ${hourLbl(fz.t, F.tz)}, when the forecast drops to ${Math.round(fz.temp)}°F${fz.type === 'snow' ? ' as snow starts' : ''}.`;
+  }
+  return { lvl, why: why.join(' '), later };
+}
+function drawIce() {
+  const b = blackIce();
+  if (!b) { set('s-ice', '<p class="muted">No hourly forecast here, so no black-ice estimate.</p>'); return; }
+  set('s-ice', `<div class="ice" data-l="${b.lvl}"><b class="icel">${esc(b.lvl)}</b><p>${esc(b.why)}</p></div>
+    ${b.later ? `<p><b>Later:</b> ${esc(b.later)}</p>` : ''}
+    <p class="small muted">Black ice is a thin clear layer that looks like wet or dry pavement, so cameras can't show it. This estimate combines the crew report and its age, the measured air${F.surface != null ? ' and road' : ''} temperature, rain or snow in the last 24 hours, and tonight's forecast.</p>`);
+}
+
 // ---------- crossing planner: the forecast for the hour you'll be on the pass ----------
 let planT = null;
 function crossScore(h) {
@@ -1453,7 +1596,7 @@ function camOpen(i) {
 function camClose() { camBox.hidden = true; document.body.classList.remove('noscroll'); clearInterval(camTimer); camTimer = null; }
 document.addEventListener('click', (e) => {
   const o = e.target.closest('[data-cam]');
-  if (o) { camOpen(+o.dataset.cam); return; }
+  if (o) { camList = o.dataset.camset === 'route' ? routeCams : placeCams; camOpen(+o.dataset.cam); return; }
   if (camBox.hidden) return;
   if (e.target.closest('.cvx') || e.target === camBox) camClose();
   else if (e.target.closest('.cvprev')) camOpen(camAt - 1);
@@ -1584,6 +1727,8 @@ function summarize(p) {
     if (ob) det.push(['Measured (last 6 h)', `${{ snow: 'Snowing', rain: 'Raining', mix: 'Wet snow or rain', dry: 'No measurable precipitation' }[ob.type]} at the ${ob.station} snow sensor (${ob.elev.toLocaleString()} ft): ${ob.wat} in of water, snow depth ${ob.dep > 0 ? '+' : ''}${ob.dep} in. Last reading ${ob.at.slice(11)} local standard time.`]);
     if (F.surface != null) det.push(['Road surface', `${Math.round(F.surface)}°F at the nearest DOT road sensor${F.surface <= 32 ? ', at or below freezing, so watch for ice' : ''}.`]);
   }
+  const bi = blackIce();
+  if (bi && (bi.lvl !== 'Low' || bi.later)) pts.push(['Black ice', `${bi.lvl}${bi.lvl !== 'Low' ? `. ${bi.why}` : ' now.'}${bi.later ? ` ${bi.later}` : ''}`]);
   if (hrs.length) {
     let txt = snow24 >= 0.5 ? `${inch(snow24)} in of snow in the next 24 hours, ${inch(snow48)} in through 48 hours.` : snow48 >= 0.5 ? `Little snow in the next 24 hours, then ${inch(snow48 - snow24)} in more by ${when(hrs[47].t)}.` : 'No meaningful snow in the next 48 hours.';
     if (nowH && nowH.type !== 'snow' && firstSnow) txt += ` Snow starts around ${when(firstSnow.t)}.`;
@@ -1683,19 +1828,21 @@ function show(p) {
   P.point = nwsPoint(p);
   P.grid = P.point.then((pt) => (pt?.properties?.forecastGridData ? getJSON(pt.properties.forecastGridData, { timeout: 20000 }) : null)).catch(() => null);
   P.omBase = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
-  P.meteo = getJSON(`${P.omBase}&forecast_days=7&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,snowfall,rain,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`);
+  P.meteo = getJSON(`${P.omBase}&forecast_days=7&past_days=1&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,snowfall,rain,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`);
   P.meteo.then((d) => { F.om = d; }).catch(() => {});
   P.meteo.catch(() => {});
   document.title = `${p.name} · Pass Report`;
   drawChips(); drawHero(); drawLinks();
-  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log', 's-odds', 's-snowsum']) set(id, '<p class="loading">Loading</p>');
+  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log', 's-odds', 's-snowsum', 's-route', 's-ice']) set(id, '<p class="loading">Loading</p>');
   set('s-sum', '<p class="loading">Reading every source</p>');
   $('#s-sum').dataset.lvl = '';
   $('#refresh').classList.add('spin');
+  drawRoute();
   Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
     if (t !== token) return;
     drawDays();
     summarize(p);
+    drawIce();
     $('#refresh').classList.remove('spin');
     lastShown = Date.now();
     tick();
