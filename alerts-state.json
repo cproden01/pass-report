@@ -1,0 +1,90 @@
+{
+ "at": 1797830971023,
+ "passes": {
+  "Willamette Pass": {
+   "pave": "Packed Snow",
+   "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
+   "weather": "Snow Flurries",
+   "temp": 29,
+   "roadT": 31.9,
+   "ice": true,
+   "s": 7,
+   "band": "bad",
+   "step": 3,
+   "place": "willamette"
+  },
+  "Willamette Pass east side": {
+   "pave": "Spots of Ice",
+   "rule": "Carry Chains or Traction Tires",
+   "weather": "Overcast",
+   "temp": 28,
+   "roadT": null,
+   "ice": false,
+   "s": 6,
+   "band": "bad",
+   "step": 0,
+   "place": "willamette"
+  },
+  "Santiam Pass (Hoodoo)": {
+   "pave": "Spots of Ice",
+   "rule": "Carry Chains or Traction Tires",
+   "weather": "Rain",
+   "temp": 36,
+   "roadT": null,
+   "ice": false,
+   "s": 6,
+   "band": "bad",
+   "step": 0,
+   "place": "hoodoo"
+  },
+  "Mt Bachelor road": {
+   "pave": "Packed Snow",
+   "rule": "Carry Chains or Traction Tires",
+   "weather": "Snow Flurries",
+   "temp": 28,
+   "roadT": null,
+   "ice": false,
+   "s": 6,
+   "band": "bad",
+   "step": 0,
+   "place": ""
+  },
+  "Government Camp (Mt Hood)": {
+   "pave": "Packed Snow",
+   "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
+   "weather": "Snow Flurries",
+   "temp": 30,
+   "roadT": 30.6,
+   "ice": true,
+   "s": 7,
+   "band": "bad",
+   "step": 3,
+   "place": "mthood"
+  },
+  "US 97 south of Bend": {
+   "pave": "Packed Snow",
+   "rule": "Carry Chains or Traction Tires",
+   "weather": "Snow Flurries",
+   "temp": 31,
+   "roadT": null,
+   "ice": false,
+   "s": 6,
+   "band": "bad",
+   "step": 0,
+   "place": ""
+  },
+  "Snoqualmie Pass": {
+   "pave": "Compact snow and ice",
+   "rule": "Chains required on all vehicles except all wheel drive, Oversize Vehicles Prohibited.",
+   "weather": "Snowing",
+   "temp": null,
+   "roadT": null,
+   "ice": false,
+   "s": 8,
+   "band": "bad",
+   "step": 3,
+   "place": "snoqualmie"
+  }
+ },
+ "iceAt": {}
+}
