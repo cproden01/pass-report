@@ -506,7 +506,7 @@ async function loadECCC(p, t, usMsg) {
     set('s-alerts', a.length ? a.map((x) => `<div class="alert ${x.alert_type === 'warning' ? 'sev' : ''}">
       <h3>${esc(name(x))}</h3><p class="small muted">${x.event_end_datetime ? `Until about ${esc(fmtTime(x.event_end_datetime))}` : `Issued ${esc(fmtTime(x.publication_datetime))}`} · Environment Canada${x.feature_name_en ? ` · ${esc(x.feature_name_en)}` : ''}</p>
       <details><summary>${esc((x.alert_text_en || '').split('\n')[0].slice(0, 160))}</summary><pre>${esc(x.alert_text_en || '')}</pre></details></div>`).join('')
-      : '<p>No Environment Canada weather alerts for this spot.</p>');
+      : '<p class="muted">No Environment Canada alerts for this spot right now.</p>');
   }).catch(() => { F.alerts = null; set('s-alerts', fail('Environment Canada alerts', 'https://weather.gc.ca/warnings/')); });
   // forecast: the nearest Environment Canada forecast town within about 60 miles
   const fP = (async () => {
@@ -558,7 +558,7 @@ async function loadNWS(p, t) {
     set('s-alerts', a.length ? a.map((x) => `<div class="alert ${/Severe|Extreme/.test(x.severity) ? 'sev' : ''}">
       <h3>${esc(x.event)}</h3><p class="small muted">Until ${esc(x.ends || x.expires ? fmtTime(x.ends || x.expires) : 'further notice')} · ${esc(x.senderName)}</p>
       <details><summary>${esc((x.headline || '').slice(0, 140))}</summary><pre>${esc(x.description)}${x.instruction ? `\n\n${esc(x.instruction)}` : ''}</pre></details></div>`).join('')
-      : '<p>No active weather alerts for this spot.</p>');
+      : '<p class="muted">None right now for this spot.</p>');
   }).catch(() => { F.alerts = null; set('s-alerts', fail('NWS alerts', 'https://alerts.weather.gov/')); });
 
   const a2 = getJSON(pr.forecast).then((d) => {
@@ -579,7 +579,7 @@ async function loadNWS(p, t) {
     const txt = prod.productText || '';
     srcNote('NWS forecaster discussion', new Date(prod.issuanceTime).getTime());
     set('s-afd', `<p class="small">Human forecasters at the NWS ${esc(pr.gridId)} office explain their reasoning here: what the models show, where they disagree and how sure they are. Issued ${esc(fmtTime(prod.issuanceTime))}.</p>
-      <details><summary>Read the discussion</summary><pre class="afd">${esc(txt.replace(/^[\s\S]*?(\.(SYNOPSIS|KEY MESSAGES|UPDATE|DISCUSSION))/, '$1'))}</pre></details>`);
+      <pre class="afd">${esc(txt.replace(/^[\s\S]*?(\.(SYNOPSIS|KEY MESSAGES|UPDATE|DISCUSSION))/, '$1'))}</pre>`);
   }).catch(() => set('s-afd', fail('the forecaster discussion')));
   await Promise.allSettled([a1, a2, a3]);
 }
@@ -2137,7 +2137,8 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   const el = document.getElementById(b.dataset.jump);
   if (!el) return;
-  if (el.classList.contains('off')) { setView(el.dataset.v.split(' ')[0], el.id); return; }
+  const vEl = el.closest('[data-v]');
+  if (vEl?.classList.contains('off')) { setView(vEl.dataset.v.split(' ')[0], el.id); return; }
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 function show(p) {
