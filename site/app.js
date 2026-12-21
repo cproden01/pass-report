@@ -1221,7 +1221,7 @@ async function loadAvy(p, t) {
   const top = Math.max(today.upper || 0, today.middle || 0, today.lower || 0);
   F.avy = { level: top, name: a.zone, away: a.away };
   srcNote(`${a.center} avalanche forecast`, a.issued || null, a.expires && Date.now() > a.expires ? 'Expired: the next forecast is not out yet.' : '');
-  const chip = (v) => `<span class="dchip" style="background:${DCOL[v || 0]};color:${DINK[v || 0]}">${v ? `${v} · ${DANGER[v]}` : 'No rating'}</span>`;
+  const chip = (v) => `<span class="dchip" style="background:${DCOL[v || 0]};color:${DINK[v || 0]}">${v ? `${v}<i> · </i><span>${DANGER[v]}</span>` : 'No rating'}</span>`;
   const expired = a.expires && Date.now() > a.expires;
   const when = (ms) => fmtTime(ms);
   set('s-avy', `
