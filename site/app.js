@@ -9,6 +9,35 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
+// ---------- settings (kept on this device) ----------
+const SET_DEF = { theme: 'forest', mode: 'auto', vehicle: 'std', mph: 55, start: 'last', page: 'last' };
+const SET = { ...SET_DEF, ...store.get('rw.settings', {}) };
+const THEMES = [['forest', 'Forest', '#0f3b29'], ['lake', 'Lake', '#123a66'], ['glacier', 'Glacier', '#0d4a4f'], ['dusk', 'Dusk', '#3a2163'], ['graphite', 'Graphite', '#2a2f36']];
+function applySettings() {
+  const h = document.documentElement;
+  h.dataset.theme = SET.theme;
+  h.style.colorScheme = SET.mode === 'light' ? 'light' : SET.mode === 'dark' ? 'dark' : '';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', (THEMES.find((t) => t[0] === SET.theme) || THEMES[0])[2]);
+}
+applySettings();
+const isDark = () => SET.mode === 'dark' || (SET.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+// the floor a chain rule puts on the rating. "Chains required on vehicles towing or over 10,000 GVW" is a rule for
+// trucks and trailers only; ODOT and WSDOT accept traction tires / AWD in place of chains on some rules.
+function chainFloor(rule) {
+  rule = String(rule || '').toLowerCase();
+  const tt = SET.vehicle === 'traction';
+  if (/chains? (are )?required/.test(rule)) {
+    if (/required on (vehicles )?(towing|over 10,?000)/.test(rule) && !/chains required\.|all vehicles/.test(rule)) return { f: 3, why: 'Chains are required only on trucks over 10,000 lb and on vehicles towing. For a car that still means poor conditions: at least 3.' };
+    if (tt && /traction tires allowed|except all.wheel drive/.test(rule)) return { f: 5, why: 'Chains are required, but this rule accepts your AWD or 4WD with traction tires in place of chains (your setting): at least 5.' };
+    const all = /all vehicles(?! except)/.test(rule);
+    return { f: all ? 8 : 7, why: `Chains are required${all ? ' on all vehicles' : ''}: at least ${all ? 8 : 7}.` };
+  }
+  if (/traction tires required/.test(rule)) return tt ? { f: 3, why: 'Traction tires are required, and your setting says you have them: at least 3.' } : { f: 5, why: 'Traction tires are required: at least 5.' };
+  if (/advised/.test(rule)) return { f: 3, why: 'Traction tires advised: at least 3.' };
+  if (/carry chains/.test(rule)) return { f: 1, why: 'Carry chains or traction tires (a standing winter rule on passes, not a sign of bad road): at least 1.' };
+  return { f: 0, why: '' };
+}
+
 const PRESETS = [
   { id: 'willamette', name: 'Willamette Pass', sub: 'OR 58 · Oregon', lat: 43.5966, lon: -122.0336, elevFt: 5128,
     tc: 'willamette-pass', os: 'willamettepass', state: 'OR', ski: 'https://www.willamettepass.ski/' },
@@ -1222,14 +1251,9 @@ function roadScore() {
     else if (/bare/.test(pave)) { s = wetNow ? 1 : 0; why.push(`Bare pavement${wetNow ? ', and rain or snow is falling, so likely wet' : ''}: ${s}.`); }
     else if (!pave) { s = wetNow ? 1 : 0; why.push(`Pavement not reported, so going by the chain rule and the weather${wetNow ? ' (rain or snow falling: likely wet)' : ''}: ${s}.`); }
     else { s = 2; why.push(`Road reported as "${r.pave}": 2.`); }
-    if (g === 3 || /required/.test(rule)) {
-      const m = /all vehicles/.test(rule) ? 8 : 7;
-      if (s < m) { why.push(`Chains are required: at least ${m}.`); s = m; }
-    } else if (/traction tires advised|advised/.test(rule)) {
-      if (s < 3) { why.push('Traction tires advised: at least 3.'); s = 3; }
-    } else if (/carry chains/.test(rule)) {
-      if (s < 1) { why.push('Carry chains or traction tires (a standing winter rule on passes, not a sign of bad road): at least 1.'); s = 1; }
-    }
+    let cf = chainFloor(rule);
+    if (g === 3 && cf.f < 3) cf = { f: 7, why: 'Chains are required: at least 7.' };
+    if (cf.f && s < cf.f) { why.push(cf.why); s = cf.f; }
     const age = r.at ? Date.now() - r.at : 0;
     // ice reported in the cold of early morning often melts by midday: if it has warmed well above freezing since, ease off
     const tNow = F.obsTemp && !F.obsTemp.model ? F.obsTemp.v : hrs[0]?.temp;
@@ -1359,7 +1383,6 @@ let routeCams = [], placeCams = [];
 const NOREP_COL = '#8d949c';
 let rmap = null, routeGeo = null, leafletP = null, routeLeave = 0;
 const routeFc = {};
-const DRIVE_MPH = 55;  // average with towns and curves: Bend to Willamette Pass is 69 mi in about 1 h 15 min
 const ROUTE_TOWNS = [['Bend', 44.0582, -121.3153], ['Sunriver', 43.884, -121.438], ['La Pine', 43.6704, -121.5036], ['Crescent', 43.4615, -121.6956],
   ['Chemult', 43.2165, -121.7828], ['Chiloquin', 42.5776, -121.8664], ['Klamath Falls', 42.2249, -121.7817], ['Oakridge', 43.7465, -122.4617],
   ['Eugene', 44.0521, -123.0868], ['Sisters', 44.2910, -121.5492], ['Santiam Jct', 44.4357, -121.9471], ['Detroit', 44.7340, -122.1490],
@@ -1383,11 +1406,7 @@ function segScore(x, temp) {
   else if (/wet/.test(pave)) s = 1;
   else if (/dry|bare/.test(pave) || !pave) s = 0;
   else s = 2;
-  // WSDOT words it "chains required on all vehicles except all wheel drive" and has a "traction tires required" step
-  if (/chains? (are )?required/.test(rule)) s = Math.max(s, /all vehicles(?! except)/.test(rule) ? 8 : 7);
-  else if (/traction tires required/.test(rule)) s = Math.max(s, 5);
-  else if (/advised/.test(rule)) s = Math.max(s, 3);
-  else if (/carry chains/.test(rule)) s = Math.max(s, 1);
+  s = Math.max(s, chainFloor(rule).f);
   const age = x.updated ? Date.now() - new Date(x.updated).getTime() : null;
   let melt = false;
   if (/ice|icy/.test(pave) && age >= 2 * 3600e3 && temp != null && temp >= 38 && s < 7) { s = Math.max(/carry chains/.test(rule) ? 1 : 0, s - 2); melt = true; }
@@ -1483,7 +1502,7 @@ async function drawRoute() {
     if (lm && ok.length) {
       try {
         const hrs = await routeForecast(R.id, ok.map((g) => g.x));
-        ok.forEach((g, k) => { const m = lm[`${g.h}|${g.n}`]?.mid; if (m != null) { g.miles = m; g.eta = etaScore(g, hrs[k], leave + (m / DRIVE_MPH) * 3600e3); } });
+        ok.forEach((g, k) => { const m = lm[`${g.h}|${g.n}`]?.mid; if (m != null) { g.miles = m; g.eta = etaScore(g, hrs[k], leave + (m / SET.mph) * 3600e3); } });
       } catch { fcErr = true; }
     }
     const rate = (g) => (g.eta ? g.eta.s : g.sc.s);
@@ -1499,12 +1518,12 @@ async function drawRoute() {
     const hourOpt = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', timeZone: 'America/Los_Angeles' });
     const t0 = Math.ceil(Date.now() / 3600e3) * 3600e3;
     const leaveOpts = [0, ...Array.from({ length: 48 }, (_, k) => t0 + k * 3600e3)];
-    const arrive = lm ? leave + (lm.total / DRIVE_MPH) * 3600e3 : null;
+    const arrive = lm ? leave + (lm.total / SET.mph) * 3600e3 : null;
     if (rmap) { rmap.remove(); rmap = null; }
     el.querySelector('.body').innerHTML = `<div class="rpick"><select id="routesel" aria-label="Pick a route">${ROUTES.map((r) => `<option value="${r.id}"${r.id === R.id ? ' selected' : ''}>${esc(r.a)} – ${esc(r.b)} via ${esc(r.via)}</option>`).join('')}</select>
         <button type="button" id="routerev" class="linkish">Reverse: ${esc(b)} → ${esc(a)}</button>
         <label class="rleave">Leave <select id="routeleave" aria-label="When you leave">${leaveOpts.map((t) => `<option value="${t}"${(t === 0 ? !routeLeave || routeLeave <= Date.now() : t === routeLeave) ? ' selected' : ''}>${t === 0 ? 'now' : esc(hourOpt(t))}</option>`).join('')}</select></label></div>
-      <div class="rgrid"><div class="rlist"><p class="rhead"><b>${esc(a)} → ${esc(b)}</b>${lm ? ` <span class="muted small">· ${Math.round(lm.total)} mi, about ${fmtDur(lm.total / DRIVE_MPH)}, arrive ~${esc(clock(arrive))}</span>` : ''}${worst ? `<br>worst stretch when you get there: <b>${esc(nm(worst.n))}</b> ${scoreBadge({ s: rate(worst) })}` : ''}</p>
+      <div class="rgrid"><div class="rlist"><p class="rhead"><b>${esc(a)} → ${esc(b)}</b>${lm ? ` <span class="muted small">· ${Math.round(lm.total)} mi, about ${fmtDur(lm.total / SET.mph)}, arrive ~${esc(clock(arrive))}</span>` : ''}${worst ? `<br>worst stretch when you get there: <b>${esc(nm(worst.n))}</b> ${scoreBadge({ s: rate(worst) })}` : ''}</p>
       <ol class="route">${segs.map((s) => s.missing ? `<li class="rseg"><p class="muted small">${esc(hw(s.h))} ${esc(nm(s.n))}: no report ${s.h === 'WSDOT' ? 'from WSDOT' : 'from ODOT'} right now.</p></li>` : `<li class="rseg${s === worst && rate(worst) >= 3 ? ' worst' : ''}">
         <div class="rtop">${scoreBadge({ s: s.sc.s })}<div><b>${esc(nm(s.n))}</b> <span class="muted small">${s.x.wsdot ? `WSDOT pass report, ${esc(s.x.elevFt?.toLocaleString() || '')} ft` : `${esc(hw(s.h))}, mileposts ${esc(Math.min(...s.x.mp))}–${esc(Math.max(...s.x.mp))}`}</span>
           <p class="rrule">${esc(String(s.x.chains || 'No chain info').split(/\.\s+/)[0])}</p></div></div>
@@ -1519,7 +1538,7 @@ async function drawRoute() {
         <div class="rlegend"><span><i style="background:linear-gradient(90deg,${SCORE_COL.slice(0, 3).join(',')})"></i>0–2 good</span><span><i style="background:linear-gradient(90deg,${SCORE_COL.slice(3, 6).join(',')})"></i>3–5 fair</span><span><i style="background:linear-gradient(90deg,${SCORE_COL.slice(6).join(',')})"></i>6–10 bad</span><span><i style="background:${NOREP_COL}"></i>no report</span></div>
         <p class="small muted rmapnote">Colored by the rating when you get there.</p></div></div>
       ${routeCams.length ? `<div class="rcams">${routeCams.slice(0, 6).map((c, i) => `<button type="button" class="camopen" data-cam="${i}" data-camset="route" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('button').hidden=true"><span>${esc(c.title)}</span></button>`).join('')}</div>` : ''}
-      <p class="small muted">${wa ? 'WSDOT reports each pass as one stretch and does not give its limits; the colored part is where its chain rules usually apply (I-90: mileposts 47–70; US 2: 58–72).' : 'ODOT crews report the mountain stretches; the valleys in between (like Bend to Sisters) have no crew report, and show gray on the map.'} Ratings use the same 0–10 scale as the pass rating. "When you get there" assumes about ${DRIVE_MPH} mph with no stops; within 3 hours it is the crew report (unless the forecast has snow by then), after that it eases toward the Open-Meteo forecast for that stretch, which cannot know what plows or the DOT will do. Map lines: ${wa ? 'WSDOT' : 'ODOT'} state highways; background map: USGS.</p>`;
+      <p class="small muted">${wa ? 'WSDOT reports each pass as one stretch and does not give its limits; the colored part is where its chain rules usually apply (I-90: mileposts 47–70; US 2: 58–72).' : 'ODOT crews report the mountain stretches; the valleys in between (like Bend to Sisters) have no crew report, and show gray on the map.'} Ratings use the same 0–10 scale as the pass rating. "When you get there" assumes about ${SET.mph} mph with no stops; within 3 hours it is the crew report (unless the forecast has snow by then), after that it eases toward the Open-Meteo forecast for that stretch, which cannot know what plows or the DOT will do. Map lines: ${wa ? 'WSDOT' : 'ODOT'} state highways; background map: USGS.</p>`;
     drawRouteMap(R, segs, d, pick.rev, rate).catch(() => { const m = document.getElementById('routemap'); if (m) m.closest('.rmapbox').hidden = true; });
   } catch {
     set('s-route', fail('the DOT route reports', 'https://tripcheck.com/'));
@@ -1538,7 +1557,7 @@ async function drawRouteMap(R, segs, d, rev, rate) {
   await loadLeaflet();
   const runs = routeGeo?.[R.id], box = document.getElementById('routemap');
   if (!runs || !box) throw new Error('no map');
-  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const dark = isDark();
   rmap = L.map(box, { scrollWheelZoom: false, dragging: !L.Browser.mobile, zoomSnap: 0.25, maxZoom: 16 });
   rmap.attributionControl.setPrefix('');
   // USGS National Map: public domain, no key. Satellite by default (like Google's), or the USGS topo map with names.
@@ -1805,7 +1824,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !c
 
 // ---------- pages ----------
 const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'ask', 'sources'];
-let view = store.get('rw.view', 'today');
+let view = SET.page !== 'last' ? SET.page : store.get('rw.view', 'today');
 function setView(v, scrollTo) {
   if (!VIEWS.includes(v)) v = 'today';
   view = v; store.set('rw.view', v); document.body.dataset.view = v;
@@ -2046,7 +2065,8 @@ function show(p) {
 }
 
 function route() {
-  const p = placeFromHash() || PRESETS.find((x) => x.id === store.get('rw.current', '')) || extra[store.get('rw.current', '')] || allPlaces()[0] || PRESETS[0];
+  const startId = !location.hash && SET.start !== 'last' ? SET.start : store.get('rw.current', '');
+  const p = placeFromHash() || PRESETS.find((x) => x.id === startId) || extra[startId] || MTNS.find((x) => x.id === startId) || PRESETS.find((x) => x.id === store.get('rw.current', '')) || extra[store.get('rw.current', '')] || allPlaces()[0] || PRESETS[0];
   show(p);
 }
 
@@ -2144,6 +2164,50 @@ $('#star').addEventListener('click', () => {
   drawChips();
 });
 
+// ---------- the settings panel ----------
+function settingsHTML() {
+  const opt = (k, v, label, sub) => `<label class="sopt"><input type="radio" name="${k}" value="${v}"${String(SET[k]) === String(v) ? ' checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
+  const places = allPlaces();
+  const checks = store.get('rw.checks', []).length;
+  return `<div class="shead"><h2>Settings</h2><button type="button" class="icon" id="setclose" aria-label="Close settings">✕</button></div>
+    <section><h3>Color</h3><div class="swatches">${THEMES.map(([k, n, c]) => `<label class="sw"><input type="radio" name="theme" value="${k}"${SET.theme === k ? ' checked' : ''}><i style="background:${c}"></i><span>${n}</span></label>`).join('')}</div></section>
+    <section><h3>Appearance</h3><div class="sseg">${opt('mode', 'auto', 'Match my device')}${opt('mode', 'light', 'Light')}${opt('mode', 'dark', 'Dark')}</div></section>
+    <section><h3>Your vehicle</h3><div class="slist">${opt('vehicle', 'std', 'Standard', 'Ratings assume chains when a rule requires them.')}${opt('vehicle', 'traction', 'AWD or 4WD with traction tires', 'Mountain-snowflake or M+S tires. Where a chain rule accepts traction tires or AWD in place of chains, the rating counts that (it is still a snowy road).')}</div></section>
+    <section><h3>Driving speed for "when you get there"</h3><div class="sseg">${opt('mph', 45, 'Careful, 45 mph')}${opt('mph', 55, 'Normal, 55 mph')}${opt('mph', 65, 'Freeway, 65 mph')}</div></section>
+    <section><h3>Open the app on</h3><div class="srow"><label>Place <select id="setstart"><option value="last"${SET.start === 'last' ? ' selected' : ''}>The last place I looked at</option>${places.map((p) => `<option value="${esc(p.id)}"${SET.start === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['avalanche', 'Avalanche']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
+    <section><h3>Phone alerts</h3><p class="small">Alerts come through the free <b>ntfy</b> app: a message when a chain rule, closure, road rating band or black-ice risk changes on Willamette, Santiam, Mt Bachelor road, Government Camp, US 97 south of Bend or Snoqualmie. Subscribe in ntfy to your alert topic, the same name saved as the NTFY_TOPIC secret on GitHub. The topic is not shown here because this page is public.</p></section>
+    <section><h3>Your data on this device</h3><div class="sbtns"><button type="button" class="sbtn" data-set="clearchecks"${checks ? '' : ' disabled'}>Clear my rating checks (${checks})</button><button type="button" class="sbtn" data-set="clearcache">Clear saved offline data</button><button type="button" class="sbtn" data-set="reset">Reset all settings</button></div>
+      <p class="small muted">Saved places, settings and your rating checks stay in this browser only. Units are US (°F, inches, mph). On a Mac, ⌘ + and ⌘ − change the text size.</p></section>`;
+}
+function openSettings() {
+  let d = $('#settings');
+  if (!d) { d = document.createElement('dialog'); d.id = 'settings'; d.className = 'settings'; document.body.append(d); }
+  d.innerHTML = settingsHTML();
+  if (!d.open) d.showModal();
+}
+function saveSettings(redraw) {
+  store.set('rw.settings', SET); applySettings();
+  if (redraw && current && F.allHours) { summarize(current); drawRoute(); }
+  else if (redraw) drawRoute();
+}
+document.addEventListener('change', (e) => {
+  if (!e.target.closest('#settings')) return;
+  const t = e.target;
+  if (t.name in SET) { SET[t.name] = t.name === 'mph' ? +t.value : t.value; saveSettings(t.name === 'vehicle' || t.name === 'mph' || t.name === 'mode'); }
+  if (t.id === 'setstart') { SET.start = t.value; saveSettings(); }
+  if (t.id === 'setpage') { SET.page = t.value; saveSettings(); }
+});
+document.addEventListener('click', async (e) => {
+  if (e.target.closest('#setopen')) { openSettings(); return; }
+  if (!e.target.closest('#settings')) return;
+  const dr = $('#settings').getBoundingClientRect(), out = e.target.id === 'settings' && (e.clientX < dr.left || e.clientX > dr.right || e.clientY < dr.top || e.clientY > dr.bottom);
+  if (e.target.closest('#setclose') || out) { $('#settings').close(); return; }
+  const a = e.target.closest('[data-set]')?.dataset.set;
+  if (a === 'clearchecks' && confirm('Delete all your rating checks on this device?')) { store.set('rw.checks', []); openSettings(); if (current && F.allHours) summarize(current); }
+  if (a === 'clearcache') { for (const k of await caches.keys()) if (k.startsWith('data')) await caches.delete(k); e.target.textContent = 'Cleared'; }
+  if (a === 'reset' && confirm('Put every setting back to how it started?')) { Object.assign(SET, SET_DEF); saveSettings(true); openSettings(); }
+});
 $('#refresh').addEventListener('click', () => { for (const k in cache) delete cache[k]; if (current) show(current); });
 addEventListener('hashchange', route);
 setInterval(() => { if (document.visibilityState === 'visible' && current) { for (const k of ['or', 'wa']) delete cache[k]; show(current); } }, 10 * 60e3);

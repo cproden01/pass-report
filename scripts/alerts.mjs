@@ -34,7 +34,8 @@ function score(pave, rule) {
   else if (/wet/.test(pave)) s = 1;
   else if (/dry|bare/.test(pave) || !pave) s = 0;
   else s = 2;
-  if (/chains? (are )?required/.test(rule)) s = Math.max(s, /all vehicles(?! except)/.test(rule) ? 8 : 7);
+  if (/chains? (are )?required/.test(rule) && /required on (vehicles )?(towing|over 10,?000)/.test(rule) && !/chains required\.|all vehicles/.test(rule)) s = Math.max(s, 3); // trucks and towing only
+  else if (/chains? (are )?required/.test(rule)) s = Math.max(s, /all vehicles(?! except)/.test(rule) ? 8 : 7);
   else if (/traction tires required/.test(rule)) s = Math.max(s, 5);
   else if (/advised/.test(rule)) s = Math.max(s, 3);
   else if (/carry chains/.test(rule)) s = Math.max(s, 1);
