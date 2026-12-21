@@ -1318,8 +1318,18 @@ const ROUTES = [
     legs: [['US26', 'WARM SPRINGS GRADE'], ['US26', 'WARM SPRINGS JCT'], ['US26', 'BLUE BOX PASS'], ['US26', 'GOVERNMENT CAMP']] },
   { id: 'kla97', a: 'Bend', b: 'Klamath Falls', via: 'US 97', places: [], passes: [],
     legs: [['US97', 'SOUTH OF BEND'], ['US97', 'CHEMULT'], ['US97', 'CHILOQUIN'], ['US97', 'KLAMATH FALLS']] },
+  { id: 'bach372', a: 'Bend', b: 'Mt Bachelor', via: 'Century Drive', places: [], passes: [],
+    legs: [['HWY372', 'MT BACHELOR']] },
 ];
 let routeCams = [], placeCams = [];
+const NOREP_COL = '#8d949c';
+let rmap = null, routeGeo = null, leafletP = null;
+const ROUTE_TOWNS = [['Bend', 44.0582, -121.3153], ['Sunriver', 43.884, -121.438], ['La Pine', 43.6704, -121.5036], ['Crescent', 43.4615, -121.6956],
+  ['Chemult', 43.2165, -121.7828], ['Chiloquin', 42.5776, -121.8664], ['Klamath Falls', 42.2249, -121.7817], ['Oakridge', 43.7465, -122.4617],
+  ['Eugene', 44.0521, -123.0868], ['Sisters', 44.2910, -121.5492], ['Santiam Jct', 44.4357, -121.9471], ['Detroit', 44.7340, -122.1490],
+  ['Salem', 44.9429, -123.0351], ['Sweet Home', 44.3976, -122.7362], ['Albany', 44.6365, -123.1059], ['Redmond', 44.2726, -121.1739],
+  ['Madras', 44.6335, -121.1295], ['Warm Springs', 44.7629, -121.2659], ['Government Camp', 45.3029, -121.7539], ['Sandy', 45.3973, -122.2612],
+  ['Portland', 45.5152, -122.6784], ['Mt Bachelor', 43.9792, -121.6886]];
 const routePick = () => store.get('rw.route', null);
 // The road rating for one crew report, on the same scale as the main rating (without the forecast parts)
 function segScore(x, temp) {
@@ -1373,9 +1383,10 @@ async function drawRoute() {
         routeCams.push({ title: dir ? `${c.title}, looking ${{ EB: 'east', WB: 'west', NB: 'north', SB: 'south' }[dir]}` : c.title, url: c.url, src: 'ODOT', page: ps.url, pageName: 'TripCheck' }); });
     }
     const a = pick.rev ? R.b : R.a, b = pick.rev ? R.a : R.b;
+    if (rmap) { rmap.remove(); rmap = null; }
     el.querySelector('.body').innerHTML = `<div class="rpick"><select id="routesel" aria-label="Pick a route">${ROUTES.map((r) => `<option value="${r.id}"${r.id === R.id ? ' selected' : ''}>${esc(r.a)} – ${esc(r.b)} via ${esc(r.via)}</option>`).join('')}</select>
         <button type="button" id="routerev" class="linkish">Reverse: ${esc(b)} → ${esc(a)}</button></div>
-      <p class="rhead"><b>${esc(a)} → ${esc(b)}</b>${worst ? ` · worst stretch: <b>${esc(nm(worst.n))}</b> ${scoreBadge({ s: worst.sc.s })}` : ''}</p>
+      <div class="rgrid"><div class="rlist"><p class="rhead"><b>${esc(a)} → ${esc(b)}</b>${worst ? ` · worst stretch: <b>${esc(nm(worst.n))}</b> ${scoreBadge({ s: worst.sc.s })}` : ''}</p>
       <ol class="route">${segs.map((s) => s.missing ? `<li class="rseg"><p class="muted small">${esc(hw(s.h))} ${esc(nm(s.n))}: no report from ODOT right now.</p></li>` : `<li class="rseg${s === worst && worst.sc.s >= 3 ? ' worst' : ''}">
         <div class="rtop">${scoreBadge({ s: s.sc.s })}<div><b>${esc(nm(s.n))}</b> <span class="muted small">${esc(hw(s.h))}, mileposts ${esc(Math.min(...s.x.mp))}–${esc(Math.max(...s.x.mp))}</span>
           <p class="rrule">${esc(String(s.x.chains || 'No chain info').split(/\.\s+/)[0])}</p></div></div>
@@ -1383,12 +1394,67 @@ async function drawRoute() {
         ${s.st ? `<p class="small muted">Sensor ${esc(s.st.name)}: air ${esc(Math.round(s.st.temp))}°F${s.st.road != null ? `, road surface ${esc(Math.round(s.st.road))}°F` : ''}${s.st.updated ? `, ${esc(s.st.updated.replace(/^\d+\/\d+\/\d+ /, ''))}` : ''}</p>` : ''}
         ${s.sc.melt ? '<p class="small">Ice was reported a while ago and it has warmed above 38°F since, so most of it has probably melted. Shaded spots can stay icy.</p>' : ''}
         ${s.inc.map((i) => `<p class="small ${i.closed ? 'bad' : ''}"><b>${esc(i.type)}${i.closed ? ' (closed)' : ''}:</b> ${esc(String(i.where || i.text || '').slice(0, 140))}</p>`).join('')}
-      </li>`).join('')}</ol>
+      </li>`).join('')}</ol></div>
+      <div class="rmapbox"><div id="routemap" role="img" aria-label="Map of the drive from ${esc(a)} to ${esc(b)}, each stretch colored by its road rating"></div>
+        <div class="rlegend"><span><i style="background:linear-gradient(90deg,${SCORE_COL.slice(0, 3).join(',')})"></i>0–2 good</span><span><i style="background:linear-gradient(90deg,${SCORE_COL.slice(3, 6).join(',')})"></i>3–5 fair</span><span><i style="background:linear-gradient(90deg,${SCORE_COL.slice(6).join(',')})"></i>6–10 bad</span><span><i style="background:${NOREP_COL}"></i>no crew report</span></div></div></div>
       ${routeCams.length ? `<div class="rcams">${routeCams.slice(0, 6).map((c, i) => `<button type="button" class="camopen" data-cam="${i}" data-camset="route" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('button').hidden=true"><span>${esc(c.title)}</span></button>`).join('')}</div>` : ''}
-      <p class="small muted">ODOT crews report the mountain stretches; the valleys in between (like Bend to Sisters) have no crew report. Ratings use the same 0–10 scale as the pass rating, from each crew report and the nearest road sensor.</p>`;
+      <p class="small muted">ODOT crews report the mountain stretches; the valleys in between (like Bend to Sisters) have no crew report, and show gray on the map. Ratings use the same 0–10 scale as the pass rating, from each crew report and the nearest road sensor. Map lines: ODOT state highways; background map: USGS.</p>`;
+    drawRouteMap(R, segs, d, pick.rev).catch(() => { const m = document.getElementById('routemap'); if (m) m.closest('.rmapbox').hidden = true; });
   } catch {
     set('s-route', fail('the ODOT route reports', 'https://tripcheck.com/'));
   }
+}
+// ---------- the route map: ODOT's highway lines, each crew-report stretch colored by its rating ----------
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  return leafletP ||= new Promise((ok, no) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'vendor/leaflet/leaflet.css'; document.head.append(css);
+    const js = document.createElement('script'); js.src = 'vendor/leaflet/leaflet.js'; js.onload = ok; js.onerror = () => { leafletP = null; no(new Error('leaflet')); }; document.head.append(js);
+  });
+}
+async function drawRouteMap(R, segs, d, rev) {
+  const [, geo] = await Promise.all([loadLeaflet(), routeGeo || fetch('data/routes.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })]);
+  routeGeo = geo;
+  const runs = geo[R.id], box = document.getElementById('routemap');
+  if (!runs || !box) throw new Error('no map');
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  rmap = L.map(box, { scrollWheelZoom: false, dragging: !L.Browser.mobile, zoomSnap: 0.25, maxZoom: 16 });
+  rmap.attributionControl.setPrefix('');
+  // USGS National Map: public domain, no key. Satellite by default (like Google's), or the USGS topo map with names.
+  const usgs = (n) => L.tileLayer(`https://basemap.nationalmap.gov/arcgis/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`,
+    { maxZoom: 16, attribution: 'Map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS</a> · Roads: ODOT' });
+  const sat = usgs('USGSImageryOnly').addTo(rmap), topo = usgs('USGSTopo');
+  L.control.layers({ Satellite: sat, Map: topo }, null, { position: 'topright' }).addTo(rmap);
+  const nm = (s) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bSmt\b/, 'Summit');
+  const byKey = {};
+  segs.forEach((g) => { if (!g.missing) byKey[`${g.h}|${g.n}`] = g; });
+  const all = [];
+  for (const run of runs) {
+    let g = run.leg && byKey[run.leg];
+    if (run.leg && !g) {  // a report on the route that isn't in the list
+      const [h, n] = run.leg.split('|'), x = d.reports.find((r) => r.hwy === h && r.name === n);
+      if (x) g = { n, x, sc: segScore(x, x.temp) };
+    }
+    const col = g ? SCORE_COL[g.sc.s] : NOREP_COL;
+    const tip = g ? `<b>${esc(nm(g.n))}</b>: ${g.sc.s}/10<br>${esc(noRep(g.x.pavement) || 'Pavement not reported')}${g.x.chains ? `<br>${esc(String(g.x.chains).split(/\.\s+/)[0])}` : ''}`
+      : run.leg ? `<b>${esc(nm(run.leg.split('|')[1]))}</b>: no crew report right now` : 'No crew report for this stretch';
+    L.polyline(run.pts, { color: dark ? '#000' : '#fff', weight: g ? 9 : 7, opacity: 0.85, interactive: false }).addTo(rmap);
+    const ln = L.polyline(run.pts, { color: col, weight: g ? 6 : 4, opacity: 1, lineCap: 'round' }).addTo(rmap);
+    ln.bindTooltip(tip, { sticky: true });
+    all.push(...run.pts);
+  }
+  const first = runs[0].pts[0], last = runs.at(-1).pts.at(-1), [pa, pb] = rev ? [last, first] : [first, last];
+  const dot = (ll, t, cls) => L.marker(ll, { icon: L.divIcon({ className: `rpin ${cls}`, html: esc(t), iconSize: [22, 22] }), keyboard: false, title: t }).addTo(rmap);
+  dot(pa, 'A', 'a'); dot(pb, 'B', 'b');
+  // town names, since the satellite layer has none
+  const bounds = L.latLngBounds(all);
+  for (const [t, la, lo] of ROUTE_TOWNS) if (bounds.pad(0.05).contains([la, lo]))
+    L.marker([la, lo], { icon: L.divIcon({ className: 'rtown', html: `<span>${esc(t)}</span>`, iconSize: [0, 0] }), keyboard: false, interactive: false }).addTo(rmap);
+  const fit = () => { rmap.invalidateSize(); rmap.fitBounds(bounds, { padding: [30, 30] }); };
+  fit();
+  // the Road page may be hidden while this draws: fit again once the map has a size
+  let w0 = box.clientWidth;
+  new ResizeObserver(() => { if (rmap && box.clientWidth && box.clientWidth !== w0) { w0 = box.clientWidth; fit(); } }).observe(box);
 }
 document.addEventListener('change', (e) => {
   if (e.target.id !== 'routesel') return;
