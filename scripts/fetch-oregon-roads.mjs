@@ -35,6 +35,12 @@ try {
 } catch (e) { out.errors.push(e.message); }
 
 try {
+  // every ODOT road camera: title, image file (served at tripcheck.com/RoadCams/cams/<file>) and place
+  out.cams = (await layer('cctvinventory')).map((f) => f.attributes).filter((a) => a.latitude && a.filename)
+    .map((a) => ({ t: clean(a.title), f: a.filename, lat: +a.latitude.toFixed(5), lon: +a.longitude.toFixed(5) }));
+} catch (e) { out.errors.push(`cameras: ${e.message}`); }
+
+try {
   out.stations = (await layer('RWIS')).map((f) => f.attributes).filter((a) => a.latitude && a.opStatus !== 'Inactive').map((a) => ({
     name: a.tripcheckName || a.locationName, lat: a.latitude, lon: a.longitude, temp: n(a.currTemp), road: n(a.roadTemp),
     wind: clean(`${a.windDirection || ''} ${a.windSpeed || ''}`), gust: n(a.windSpeedGust), vis: clean(a.visibility), updated: a.updateTime,

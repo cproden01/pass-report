@@ -243,7 +243,7 @@ section.card,details.card{scroll-margin-top:120px}
 .prob{display:flex;gap:12px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px}
 .prob .pn{margin:0;font-weight:700}.prob .small{margin:2px 0}
 .rose{flex:none;width:86px;height:92px;color:var(--muted)}
-@media(max-width:600px){.dchip{min-width:0;font-size:13px;padding:4px 7px}.dtab th{font-size:13px}}
+@media(max-width:600px){.dchip{min-width:0;font-size:13px;padding:4px 7px}.dtab th{font-size:13px;white-space:normal}.dtab td .dchip{white-space:normal;line-height:1.25}.dtab{table-layout:fixed}.dtab th:first-child{width:24%}}
 /* pages: sidebar on wide screens, tab bar on phones */
 .app{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start}
 .side{position:sticky;top:120px;display:flex;flex-direction:column;gap:2px;padding-block:20px}

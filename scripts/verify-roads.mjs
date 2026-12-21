@@ -40,10 +40,10 @@ function crew(pave, rule) {
 // the forecast-only rating for hour i (same rules as the app's fcRate)
 function fcRate(all, i) {
   const h = all[i], sum = (a, b) => all.slice(Math.max(0, i - a), i + b).reduce((s, x) => s + x.snow, 0);
-  const snow6 = sum(6, 1), snow24 = sum(24, 1), wet12 = all.slice(Math.max(0, i - 12), i).some((x) => x.type !== 'dry'), T = h.temp ?? 40;
+  const snow6 = sum(6, 1), snow24 = sum(24, 1), snow48 = sum(48, 1), wet12 = all.slice(Math.max(0, i - 12), i).some((x) => x.type !== 'dry'), T = h.temp ?? 40;
   let s;
   if (snow6 >= 3) s = 7; else if (snow6 >= 1) s = 6; else if (snow6 >= 0.3) s = 5;
-  else if (snow24 >= 4) s = T <= 32 ? 5 : 4; else if (h.type === 'snow') s = 4;
+  else if (snow24 >= 4) s = T <= 32 ? 5 : 4; else if (snow48 >= 6 && T <= 32) s = 4; else if (h.type === 'snow') s = 4;
   else if (h.type !== 'dry' && T <= 32) s = 4; else if (h.type === 'mix') s = 3; else if (h.type === 'rain') s = 1;
   else if (T <= 31 && wet12) s = 2; else s = 0;
   if ((h.gust || 0) >= 45) s += 1;
@@ -54,7 +54,11 @@ function predict(s0, rule, hrs, target) {
   const dH = (target - now) / H, i = hrs.findIndex((h) => h.t <= target && target < h.t + H);
   if (i < 0) return null;
   const fc = fcRate(hrs, i);
-  if (dH < 3) return fc >= 4 && fc > s0 ? fc : s0;
+  if (dH < 3) {
+    // the app's snowAdd: heavy snow in the 3 hours from then adds 2, steady snow 1
+    const s3 = hrs.slice(i, i + 3).reduce((a, h) => a + (h.snow || 0), 0), sA = s0 < 10 ? Math.min(9, s0 + (s3 >= 1 ? 2 : s3 >= 0.3 ? 1 : 0)) : s0;
+    return fc >= 4 && fc > sA ? fc : sA;
+  }
   let s = fc;
   if (dH < 7) s = Math.max(s, Math.round(s0 - (dH - 2)));
   if (s0 >= 7 && s0 < 10 && fc >= 5 && s < s0 - 1) s = s0 - 1;
@@ -82,7 +86,7 @@ const lastMade = Math.max(0, ...preds.map((p) => p.m));
 if (now - lastMade > 55 * 60e3 && reps.length) {
   try {
     const q = (k) => reps.map((r) => (+r[k]).toFixed(3)).join(',');
-    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q('lat')}&longitude=${q('lon')}&hourly=temperature_2m,snowfall,rain,showers,wind_gusts_10m&past_days=1&forecast_days=3&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`);
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q('lat')}&longitude=${q('lon')}&hourly=temperature_2m,snowfall,rain,showers,wind_gusts_10m&past_days=2&forecast_days=3&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`);
     if (!res.ok) throw new Error(`open-meteo ${res.status}`);
     let js = await res.json(); if (!Array.isArray(js)) js = [js];
     reps.forEach((r, k) => {
