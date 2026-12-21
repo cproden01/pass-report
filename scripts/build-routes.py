@@ -16,6 +16,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.environ.get('HWY_CACHE', '/tmp/odot-hwy')
 LAYER = 'https://gis.odot.state.or.us/arcgis1006/rest/services/agol/Highway_Network/MapServer/0/query'
 
+WA_LAYER = 'https://data.wsdot.wa.gov/arcgis/rest/services/Shared/StateRoutes/MapServer/0/query'
+# WSDOT reports each pass as one stretch with no limits given. These are the usual limits of its chain
+# rules (I-90: Denny Creek mp 47 to Easton mp 70; US 2: west of the summit mp 58 to mp 72).
+WA_LEGS = {'wa090': [(47, 70, 'WSDOT|Snoqualmie Pass I-90')], 'wa002': [(58, 72, 'WSDOT|Stevens Pass US 2')]}
+
 BEND = (44.0582, -121.3153)
 # Each route, Bend first: pieces of ODOT highways as (highway number, from, to). A from/to is a
 # milepoint, or a place, which is put on the highway at its nearest point.
@@ -26,6 +31,8 @@ ROUTES = {
   'pdx26': [('004', BEND, ('end', '053', 'max')), ('053', 'max', 'min'), ('026', ('end', '053', 'min'), 'min')],
   'kla97': [('004', BEND, (42.2249, -121.7817))],
   'bach372': [('372', 'min', 'max')],
+  'sea90': [('wa090', 2.0, 106.6)],    # Seattle (I-5) to Ellensburg
+  'evt2': [('wa002', 'min', 99.9)],    # Everett to Leavenworth
 }
 
 
@@ -35,11 +42,16 @@ def km(a, b):
 
 def hwy(n):
   os.makedirs(CACHE, exist_ok=True)
-  f = os.path.join(CACHE, f'h{n}.json')
+  f = os.path.join(CACHE, f'{n}.json' if n.startswith('wa') else f'h{n}.json')
   if not os.path.exists(f):
-    q = urllib.parse.urlencode({'where': f"HWYNUMB='{n}' AND ST_HWY_SFX='00' AND RDWY_ID='1' AND MLGE_TYP='0'",
-      'returnM': 'true', 'outSR': 4326, 'geometryPrecision': 5, 'outFields': 'HWYNAME', 'f': 'json'})
-    urllib.request.urlretrieve(f'{LAYER}?{q}', f)
+    if n.startswith('wa'):  # WSDOT state routes, increasing direction, with milepoints
+      q = urllib.parse.urlencode({'where': f"StateRouteNumber='{n[2:]}' AND (RelRouteType IS NULL OR RelRouteType='')",
+        'returnM': 'true', 'outSR': 4326, 'geometryPrecision': 5, 'outFields': 'RouteID', 'f': 'json'})
+      urllib.request.urlretrieve(f'{WA_LAYER}?{q}', f)
+    else:
+      q = urllib.parse.urlencode({'where': f"HWYNUMB='{n}' AND ST_HWY_SFX='00' AND RDWY_ID='1' AND MLGE_TYP='0'",
+        'returnM': 'true', 'outSR': 4326, 'geometryPrecision': 5, 'outFields': 'HWYNAME', 'f': 'json'})
+      urllib.request.urlretrieve(f'{LAYER}?{q}', f)
   d = json.load(open(f))
   pts = {}
   for ft in d['features']:
@@ -100,8 +112,8 @@ def main():
       L = [v for v in line(n) if lo - 1e-6 <= v[0] <= hi + 1e-6]
       if ma > mb: L.reverse()
       # the crew reports on this highway: the ones whose map point lies on it
-      reps = []
-      for r in reports:
+      reps = list(WA_LEGS.get(n, []))
+      for r in ([] if n.startswith('wa') else reports):
         if r.get('lat') is None or not r.get('mp'): continue
         m, ll = nearest(n, (r['lat'], r['lon']))
         if km(ll, (r['lat'], r['lon'])) > 1.5 or not (lo - 1 <= m <= hi + 1): continue

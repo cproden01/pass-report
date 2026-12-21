@@ -409,3 +409,13 @@ button.hr[aria-selected="true"]{border-color:var(--accent,#2f6fdf);background:li
 #routemap .leaflet-tooltip{font:13px/1.35 system-ui,sans-serif}
 .rtown span{position:absolute;transform:translate(-50%,-140%);white-space:nowrap;font:600 11px/1 system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000,0 0 1px #000}
 #routemap .leaflet-control-layers{font:13px system-ui,sans-serif}
+.rleave{display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.rleave select{color:#000 !important;-webkit-text-fill-color:#000;background:#fff !important;border:1px solid var(--line);border-radius:8px;padding:5px 6px;font:inherit}
+.reta{display:flex;align-items:flex-start;gap:10px;margin:8px 0 4px !important;padding:8px 10px;border-radius:10px;background:light-dark(#f2f5f3,#121a16)}
+.reta .score{transform:scale(.9);transform-origin:left top}
+.rmapnote{margin:2px 0 0}
+.rfb{margin-top:14px;padding:12px;border-radius:12px;border:1px solid var(--line)}
+.rfb p{margin:0 0 8px}
+.chks{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.chk{min-height:38px;padding:6px 14px;border-radius:19px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.chk.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
