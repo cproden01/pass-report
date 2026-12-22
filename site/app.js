@@ -12,15 +12,24 @@ const store = {
 };
 
 // ---------- settings (kept on this device) ----------
-const SET_DEF = { theme: 'forest', mode: 'auto', vehicle: 'std', mph: 55, start: 'last', page: 'last' };
+const SET_DEF = { theme: 'forest', mode: 'auto', vehicle: 'std', mph: 55, start: 'last', page: 'last', text: '100', density: 'comfy', contrast: 'normal', black: 'no', nav: 'side', chips: 'show', clock: '12', map: 'topo', motion: 'auto', hide: [] };
 const SET = { ...SET_DEF, ...store.get('rw.settings', {}) };
-const THEMES = [['forest', 'Forest', '#0f3b29'], ['lake', 'Lake', '#123a66'], ['glacier', 'Glacier', '#0d4a4f'], ['dusk', 'Dusk', '#3a2163'], ['graphite', 'Graphite', '#2a2f36']];
+const THEMES = [['forest', 'Forest', '#0f3b29'], ['lake', 'Lake', '#123a66'], ['glacier', 'Glacier', '#0d4a4f'], ['dusk', 'Dusk', '#3a2163'], ['graphite', 'Graphite', '#2a2f36'], ['ember', 'Ember', '#5c2412'], ['midnight', 'Midnight', '#141c38']];
 function applySettings() {
   const h = document.documentElement;
   h.dataset.theme = SET.theme;
   h.style.colorScheme = SET.mode === 'light' ? 'light' : SET.mode === 'dark' ? 'dark' : '';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', (THEMES.find((t) => t[0] === SET.theme) || THEMES[0])[2]);
+  // interface options: each is a data attribute that style.css reads
+  Object.assign(h.dataset, { density: SET.density, contrast: SET.contrast, black: SET.black, nav: SET.nav, chips: SET.chips, motion: SET.motion });
+  h.style.setProperty('zoom', SET.text === '100' ? '' : `${SET.text}%`);
+  let hs = document.getElementById('hidecss');
+  if (!hs) { hs = document.createElement('style'); hs.id = 'hidecss'; document.head.append(hs); }
+  hs.textContent = (SET.hide || []).length ? `${SET.hide.map((id) => `#${CSS.escape(id)}`).join(',')}{display:none!important}` : '';
 }
+// 24-hour clock: every display time asks for an hour, so add the cycle there (never to parsing, which sets its own)
+const H24 = (o) => (SET.clock === '24' && o && o.hour && !('hourCycle' in o) && !('hour12' in o) ? { minute: '2-digit', ...o, hourCycle: 'h23' } : o);
+for (const m of ['toLocaleString', 'toLocaleTimeString']) { const f = Date.prototype[m]; Date.prototype[m] = function (l, o) { return f.call(this, l, H24(o)); }; }
 applySettings();
 const isDark = () => SET.mode === 'dark' || (SET.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 // the floor a chain rule puts on the rating. "Chains required on vehicles towing or over 10,000 GVW" is a rule for
@@ -232,7 +241,7 @@ function parseLocal(s, tz = 'America/Los_Angeles') {
   return guess - (wall - guess);
 }
 const tzFmt = {};
-const fmtIn = (ms, tz, o) => { const k = tz + JSON.stringify(o); return (tzFmt[k] ||= new Intl.DateTimeFormat([], { ...o, timeZone: tz || undefined })).format(ms); };
+const fmtIn = (ms, tz, o) => { o = H24(o); const k = tz + JSON.stringify(o); return (tzFmt[k] ||= new Intl.DateTimeFormat([], { ...o, timeZone: tz || undefined })).format(ms); };
 const dayKey = (ms, tz) => { const o = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(ms).map((x) => [x.type, x.value])); return `${o.year}-${o.month}-${o.day}`; };
 const hourLbl = (ms, tz) => fmtIn(ms, tz, { weekday: 'short', hour: 'numeric' });
 const hourOnly = (ms, tz) => fmtIn(ms, tz, { hour: 'numeric' });
@@ -1323,7 +1332,8 @@ async function drawAvyMap(p, a) {
   amap = L.map(box, { scrollWheelZoom: false, dragging: !L.Browser.mobile, maxZoom: 15 }).setView([p.lat, p.lon], 12);
   amap.attributionControl.setPrefix('');
   const usgs = (n) => L.tileLayer(`https://basemap.nationalmap.gov/arcgis/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, attribution: `Map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS</a> · Zones: ${esc(a.source)}` });
-  const topo = usgs('USGSTopo').addTo(amap), sat = usgs('USGSImageryOnly');
+  const topo = usgs('USGSTopo'), sat = usgs('USGSImageryOnly');
+  (SET.map === 'sat' ? sat : topo).addTo(amap);
   // slope angle shading from the USGS 3DEP elevation model, drawn by its server for each tile
   const rr = JSON.stringify({ rasterFunction: 'Colormap', rasterFunctionArguments: { Colormap: [[1, 255, 230, 0], [2, 255, 150, 0], [3, 235, 40, 30], [4, 150, 40, 200]],
     Raster: { rasterFunction: 'Remap', rasterFunctionArguments: { InputRanges: [27, 30, 30, 35, 35, 45, 45, 90], OutputValues: [1, 2, 3, 4], AllowUnmatched: false, Raster: { rasterFunction: 'Slope Degrees' } } } } });
@@ -1716,7 +1726,7 @@ async function drawCompare() {
 }
 document.addEventListener('click', (e) => {
   const r = e.target.closest('.cmprow');
-  if (r) { store.set('rw.route', { id: r.dataset.route, rev: cmpRev }); drawRoute().then(() => document.getElementById('s-route')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); return; }
+  if (r) { store.set('rw.route', { id: r.dataset.route, rev: cmpRev }); drawRoute().then(() => document.getElementById('s-route')?.scrollIntoView({ behavior: SET.motion === 'less' ? 'auto' : 'smooth', block: 'start' })); return; }
   if (e.target.id === 'cmprev') { cmpRev = !cmpRev; drawCompare(); }
 });
 async function drawRoute() {
@@ -1794,7 +1804,8 @@ async function drawRouteMap(R, segs, d, rev, rate) {
   // USGS National Map: public domain, no key. Satellite by default (like Google's), or the USGS topo map with names.
   const usgs = (n) => L.tileLayer(`https://basemap.nationalmap.gov/arcgis/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`,
     { maxZoom: 16, attribution: `Map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS</a> · Roads: ${R.legs[0][0] === 'WSDOT' ? 'WSDOT' : 'ODOT'}` });
-  const sat = usgs('USGSImageryOnly').addTo(rmap), topo = usgs('USGSTopo');
+  const sat = usgs('USGSImageryOnly'), topo = usgs('USGSTopo');
+  (SET.map === 'topo' ? topo : sat).addTo(rmap);
   L.control.layers({ Satellite: sat, Map: topo }, null, { position: 'topright' }).addTo(rmap);
   const nm = (s) => (/[a-z]/.test(s) ? s : s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bSmt\b/, 'Summit'));
   const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' });
@@ -2062,7 +2073,7 @@ function setView(v, scrollTo) {
   view = v; store.set('rw.view', v); document.body.dataset.view = v;
   document.querySelectorAll('main > [data-v]').forEach((el) => el.classList.toggle('off', !el.dataset.v.split(' ').includes(v)));
   document.querySelectorAll('[data-goto-nav]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.gotoNav === v)));
-  if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ behavior: SET.motion === 'less' ? 'auto' : 'smooth', block: 'start' });
   else window.scrollTo({ top: 0 });
 }
 document.addEventListener('click', (e) => {
@@ -2284,7 +2295,7 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const vEl = el.closest('[data-v]');
   if (vEl?.classList.contains('off')) { setView(vEl.dataset.v.split(' ')[0], el.id); return; }
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.scrollIntoView({ behavior: SET.motion === 'less' ? 'auto' : 'smooth', block: 'start' });
 });
 function show(p) {
   current = p;
@@ -2548,20 +2559,38 @@ $('#star').addEventListener('click', () => {
 });
 
 // ---------- the settings panel ----------
+// cards a person can turn off, by page (the main card of each page is not in the list)
+const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-days', 'Day by day'], ['s-cam1', 'Nearest road camera'], ['s-plan', 'When are you crossing?'], ['s-ask', 'Ask Claude (on Today and its own page)']]],
+  ['Road', [['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
+  ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion']]],
+  ['Snow report', [['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 function settingsHTML() {
+  const tog = (k, label, sub, on = 'yes', off = 'no') => `<label class="sopt stog"><input type="checkbox" data-tog="${k}" data-on="${on}" data-off="${off}"${SET[k] === on ? ' checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
   const opt = (k, v, label, sub) => `<label class="sopt"><input type="radio" name="${k}" value="${v}"${String(SET[k]) === String(v) ? ' checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
   const places = allPlaces();
   const checks = store.get('rw.checks', []).length;
   return `<div class="shead"><h2>Settings</h2><button type="button" class="icon" id="setclose" aria-label="Close settings">✕</button></div>
     <section><h3>Color</h3><div class="swatches">${THEMES.map(([k, n, c]) => `<label class="sw"><input type="radio" name="theme" value="${k}"${SET.theme === k ? ' checked' : ''}><i style="background:${c}"></i><span>${n}</span></label>`).join('')}</div></section>
-    <section><h3>Appearance</h3><div class="sseg">${opt('mode', 'auto', 'Match my device')}${opt('mode', 'light', 'Light')}${opt('mode', 'dark', 'Dark')}</div></section>
+    <section><h3>Appearance</h3><div class="sseg">${opt('mode', 'auto', 'Match my device')}${opt('mode', 'light', 'Light')}${opt('mode', 'dark', 'Dark')}</div>
+      ${tog('black', 'Pure black in dark mode', 'Black background instead of dark green-gray. Easier on the eyes at night and on OLED screens.')}</section>
+    <section><h3>Text size</h3><div class="sseg">${opt('text', '90', 'Smaller')}${opt('text', '100', 'Normal')}${opt('text', '112', 'Larger')}${opt('text', '125', 'Largest')}</div></section>
+    <section><h3>Spacing</h3><div class="sseg">${opt('density', 'comfy', 'Comfortable')}${opt('density', 'compact', 'Compact: more on screen')}</div></section>
+    <section><h3>Contrast</h3><div class="sseg">${opt('contrast', 'normal', 'Normal')}${opt('contrast', 'high', 'High: darker gray text, stronger lines')}</div></section>
+    <section><h3>Layout</h3><div class="srow2">
+      <p class="small"><b>Page menu on a computer</b></p><div class="sseg">${opt('nav', 'side', 'Left side')}${opt('nav', 'top', 'Across the top')}</div>
+      ${tog('chips', 'Show my saved places under the search bar', '', 'show', 'hide')}
+      ${tog('motion', 'Less motion', 'No smooth scrolling, spinning or fades.', 'less', 'auto')}</div></section>
+    <section><h3>Clock</h3><div class="sseg">${opt('clock', '12', '12-hour (3:45 PM)')}${opt('clock', '24', '24-hour (15:45)')}</div></section>
+    <section><h3>Maps start on</h3><div class="sseg">${opt('map', 'topo', 'Topo map')}${opt('map', 'sat', 'Satellite')}</div><p class="small muted">You can still switch with the layer button on each map.</p></section>
+    <section><h3>Cards to show</h3><p class="small muted">Turn off cards you never use. Each page's main card always stays.</p>
+      ${CARDS.map(([pg, list]) => `<p class="small"><b>${pg}</b></p><div class="schecks">${list.map(([id, n]) => `<label class="scheck"><input type="checkbox" data-card="${id}"${(SET.hide || []).includes(id) ? '' : ' checked'}> ${esc(n)}</label>`).join('')}</div>`).join('')}</section>
     <section><h3>Your vehicle</h3><div class="slist">${opt('vehicle', 'std', 'Standard', 'Ratings assume chains when a rule requires them.')}${opt('vehicle', 'traction', 'AWD or 4WD with traction tires', 'Mountain-snowflake or M+S tires. Where a chain rule accepts traction tires or AWD in place of chains, the rating counts that (it is still a snowy road).')}</div></section>
     <section><h3>Driving speed for "when you get there"</h3><div class="sseg">${opt('mph', 45, 'Careful, 45 mph')}${opt('mph', 55, 'Normal, 55 mph')}${opt('mph', 65, 'Freeway, 65 mph')}</div></section>
     <section><h3>Open the app on</h3><div class="srow"><label>Place <select id="setstart"><option value="last"${SET.start === 'last' ? ' selected' : ''}>The last place I looked at</option>${places.map((p) => `<option value="${esc(p.id)}"${SET.start === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['avalanche', 'Avalanche']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
     <section><h3>Phone alerts</h3><p class="small">Alerts come through the free <b>ntfy</b> app: a message when a chain rule, closure, road rating band or black-ice risk changes on Willamette, Santiam, Mt Bachelor road, Government Camp, US 97 south of Bend or Snoqualmie. Subscribe in ntfy to your alert topic, the same name saved as the NTFY_TOPIC secret on GitHub. The topic is not shown here because this page is public.</p></section>
     <section><h3>Your data on this device</h3><div class="sbtns"><button type="button" class="sbtn" data-set="clearchecks"${checks ? '' : ' disabled'}>Clear my rating checks (${checks})</button><button type="button" class="sbtn" data-set="clearcache">Clear saved offline data</button><button type="button" class="sbtn" data-set="reset">Reset all settings</button></div>
-      <p class="small muted">Saved places, settings and your rating checks stay in this browser only. Units are US (°F, inches, mph). On a Mac, ⌘ + and ⌘ − change the text size.</p></section>`;
+      <p class="small muted">Saved places, settings and your rating checks stay in this browser only. Units are US (°F, inches, mph, feet).</p></section>`;
 }
 function openSettings() {
   let d = $('#settings');
@@ -2578,6 +2607,11 @@ document.addEventListener('change', (e) => {
   if (!e.target.closest('#settings')) return;
   const t = e.target;
   if (t.name in SET) { SET[t.name] = t.name === 'mph' ? +t.value : t.value; saveSettings(t.name === 'vehicle' || t.name === 'mph' || t.name === 'mode'); }
+  if (t.dataset.tog) { SET[t.dataset.tog] = t.checked ? t.dataset.on : t.dataset.off; saveSettings(t.dataset.tog === 'black'); }
+  if (t.dataset.card) { const h = new Set(SET.hide || []); if (t.checked) h.delete(t.dataset.card); else h.add(t.dataset.card); SET.hide = [...h]; saveSettings(); if (typeof fitWx === 'function') fitWx(); }
+  if (t.name === 'clock' && current) show(current);
+  if (t.name === 'map' && current) { if (AVY) drawAvyMap(current, AVY).catch(() => {}); drawRoute(); }
+  if (t.name === 'text' || t.name === 'density' || t.name === 'nav') setTimeout(() => { dispatchEvent(new Event('resize')); if (typeof fitWx === 'function') fitWx(); }, 50);
   if (t.id === 'setstart') { SET.start = t.value; saveSettings(); }
   if (t.id === 'setpage') { SET.page = t.value; saveSettings(); }
 });

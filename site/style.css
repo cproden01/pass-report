@@ -520,3 +520,26 @@ body[data-view=today] .askmore,body[data-view=today] .ask .asklab{display:none}
 .askhist{margin-bottom:8px}
 .linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:0 0 0 8px;font-weight:600}
 .asksug button{text-align:left;border-radius:18px}
+/* interface settings */
+[data-theme=ember]{--hero:light-dark(#5c2412,#3a160b);--brand:#7a2e14;--sign:light-dark(#8a3416,#6e2a12);--brandlt:light-dark(#a8441c,#ff9e6e);--accent:light-dark(#a8441c,#ff9e6e);--clear:light-dark(#faeee8,#2a1912)}
+[data-theme=midnight]{--hero:light-dark(#141c38,#0b1024);--brand:#1f2a55;--sign:light-dark(#26336a,#1f2a58);--brandlt:light-dark(#2f43a0,#9fb0ff);--accent:light-dark(#2f43a0,#9fb0ff);--clear:light-dark(#eceffa,#141a2e)}
+[data-black=yes]{--bg:light-dark(#f4f6f5,#000);--card:light-dark(#ffffff,#0c0d0d);--line:light-dark(#e2e6e3,#222826)}
+[data-contrast=high]{--muted:light-dark(#2e3532,#cfd8d3);--line:light-dark(#aeb8b2,#4a5751)}
+[data-contrast=high] .card{border-width:1.5px}
+[data-density=compact] .grid{gap:10px;padding-block:12px}
+[data-density=compact] .card{padding:10px 12px 12px;border-radius:10px}
+[data-density=compact] .card h2{margin-bottom:8px;font-size:16px}
+[data-density=compact] body{line-height:1.4}
+[data-density=compact] .app{gap:12px}
+[data-chips=hide] #chips{display:none}
+[data-motion=less] *,[data-motion=less] *::before,[data-motion=less] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(min-width:761px){
+  [data-nav=top] .app{display:block}
+  [data-nav=top] .side{position:static;flex-direction:row;flex-wrap:wrap;gap:4px;padding-block:14px 0}
+  [data-nav=top] .side button{min-height:38px;padding:6px 12px}
+}
+.stog{margin-top:10px}
+.srow2{display:flex;flex-direction:column;gap:8px}
+.schecks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 14px;margin:0 0 10px}
+.scheck{display:flex;align-items:center;gap:8px;font-size:14px;min-height:30px;cursor:pointer}
+.scheck input{width:18px;height:18px;margin:0;accent-color:var(--brand);flex:none}
