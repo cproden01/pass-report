@@ -1,5 +1,5 @@
 {
- "at": 1797950186446,
+ "at": 1797953179897,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -76,7 +76,7 @@
   "Snoqualmie Pass": {
    "pave": "Bare and wet with snow and slush in places.",
    "rule": "Traction Tires Advised, Oversize Vehicles Prohibited.",
-   "weather": "Overcast, with occasional snow",
+   "weather": "Clear skies",
    "temp": null,
    "roadT": null,
    "ice": false,
