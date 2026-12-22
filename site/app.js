@@ -2157,6 +2157,23 @@ function tick() {
   $('#stamp').textContent = s;
 }
 setInterval(tick, 30e3);
+// Weather page: when the forecast runs much taller than the alerts and radar beside it, the forecaster
+// discussion moves up into that space; otherwise it sits full width below
+function fitWx() {
+  const f = document.getElementById('s-fcst'), col = document.querySelector('.wcol'), afd = document.getElementById('s-afd');
+  if (!f || !col || !afd || !f.offsetParent) return;
+  const inCol = afd.parentElement === col;
+  if (innerWidth < 761) { if (inCol) col.after(afd); return; }
+  const top = f.getBoundingClientRect().top, last = f.querySelector('.body')?.lastElementChild || f.lastElementChild;
+  const fH = last ? last.getBoundingClientRect().bottom - top + 18 : f.offsetHeight;
+  const colH = [...col.children].filter((e) => e !== afd).reduce((a, e) => a + e.querySelector('.body').getBoundingClientRect().bottom - e.getBoundingClientRect().top + 18 + 16, -16);
+  const room = fH - colH;
+  if (room > 300 && !inCol) col.append(afd);
+  else if (room <= 260 && inCol) col.after(afd);
+  afd.classList.toggle('incol', afd.parentElement === col);
+}
+{ const ro = new ResizeObserver(() => requestAnimationFrame(fitWx));
+  ['s-fcst', 's-alerts', 's-radar'].forEach((id) => { const e = document.getElementById(id); if (e) ro.observe(e); }); }
 // jump buttons (not links, so the #place in the address stays put)
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-jump]');

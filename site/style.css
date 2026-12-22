@@ -472,8 +472,9 @@ dialog.settings::backdrop{background:#0008}
 .rvt th{font-weight:600;color:var(--muted)}
 .cmpmain>.cmpbest,.cmpmain .cmpbest{align-self:flex-start;width:auto}
 
-/* Weather page: forecast on the left; alerts (as tall as they need) and the forecaster discussion fill the right */
+/* Weather page: forecast on the left; alerts (as tall as they need) and the radar on the right; the discussion below */
 .wcol{display:flex;flex-direction:column;gap:16px;min-width:0}
-.wcol #s-afd{display:flex;flex-direction:column}
-.wcol #s-afd .body{display:flex;flex-direction:column;flex:1;min-height:0}
-@media (min-width:761px){.wcol #s-afd{flex:1 1 0;min-height:320px}.wcol #s-afd .afd{flex:1 1 0;min-height:160px;max-height:none;font-size:13px}}
+@media (min-width:761px){.wcol .radar{max-width:none}
+  #s-afd.incol{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+  #s-afd.incol .body{flex:1;min-height:0;display:flex;flex-direction:column}
+  #s-afd.incol .afd{flex:1 1 0;min-height:140px;max-height:none;font-size:13px}}
