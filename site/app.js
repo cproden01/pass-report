@@ -2265,13 +2265,13 @@ function fitWx() {
   const f = document.getElementById('s-fcst'), col = document.querySelector('.wcol'), afd = document.getElementById('s-afd');
   if (!f || !col || !afd || !f.offsetParent) return;
   const inCol = afd.parentElement === col;
-  if (innerWidth < 761) { if (inCol) col.after(afd); return; }
+  if (innerWidth < 761) { if (inCol) (f.compareDocumentPosition(col) & 4 ? col : f).after(afd); return; }
   const top = f.getBoundingClientRect().top, last = f.querySelector('.body')?.lastElementChild || f.lastElementChild;
   const fH = last ? last.getBoundingClientRect().bottom - top + 18 : f.offsetHeight;
   const colH = [...col.children].filter((e) => e !== afd).reduce((a, e) => a + e.querySelector('.body').getBoundingClientRect().bottom - e.getBoundingClientRect().top + 18 + 16, -16);
   const room = fH - colH;
   if (room > 300 && !inCol) col.append(afd);
-  else if (room <= 260 && inCol) col.after(afd);
+  else if (room <= 260 && inCol) (f.compareDocumentPosition(col) & 4 ? col : f).after(afd);
   afd.classList.toggle('incol', afd.parentElement === col);
 }
 { const ro = new ResizeObserver(() => requestAnimationFrame(fitWx));
