@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="style.css?v=36">
 </head>
 <body>
 <div class="top">
@@ -74,7 +74,27 @@
   <section id="s-plan" class="card" data-v="today road"><h2>When are you crossing?</h2><div class="body"></div></section>
   <section id="s-ask" class="card wide ask" data-v="today ask"><h2>Ask Claude about this place</h2>
     <form id="askform" class="askform"><input id="askq" type="text" placeholder="e.g. Is Saturday morning a good time to drive over?" aria-label="Your question" enterkeyhint="send"><button type="submit">Ask</button></form>
-    <div id="asksug" class="asksug"><button type="button">Do I need chains today?</button><button type="button">Best day this week to drive over?</button><button type="button">Best powder day this week?</button><button type="button">How sure are these snow totals?</button></div>
+    <p class="asklab">Suggested for right now</p>
+    <div id="asksug" class="asksug"></div>
+    <div class="askmore">
+      <div class="askgrid">
+        <form id="askplan" class="askpanel"><h3>Plan a trip</h3>
+          <label>What for<select name="what"><option value="drive">Drive over the pass</option><option value="resort">Ski or ride the resort</option><option value="bc">Backcountry ski or snowshoe</option><option value="visit">Drive up to here and back</option></select></label>
+          <label>When<select name="when" id="askwhen"></select></label>
+          <label>Starting from<input name="from" type="text" placeholder="Optional, e.g. Bend" autocomplete="off"></label>
+          <label class="askcheck"><input name="back" type="checkbox" checked> Coming back the same day</label>
+          <p class="small muted" id="askveh"></p>
+          <button type="submit">Ask about this trip</button>
+        </form>
+        <div class="askpanel"><h3>What Claude will see</h3>
+          <div id="askchips" class="askchips"></div>
+          <details id="askprev"><summary class="small">Preview the exact data</summary><pre class="askpre"></pre></details>
+          <button type="button" id="askcopy" class="askcopy">Copy question and data</button>
+          <p class="small muted">For the Claude app on your phone: copy, then paste it into a new chat.</p>
+        </div>
+      </div>
+      <div id="askhist" class="askhist" hidden><p class="asklab">Your recent questions here <button type="button" id="askclear" class="linkbtn small">Clear</button></p><div class="asksug"></div></div>
+    </div>
     <p class="small muted" id="askmsg">Opens Claude with your question and everything on this page, so the answer uses this live data.</p></section>
   <section id="s-ice" class="card" data-v="road"><h2>Black ice</h2><div class="body"></div></section>
   <section id="s-rate" class="card wide" data-v="road"><h2>Road rating</h2><div class="body"></div></section>
@@ -106,7 +126,7 @@
   <p id="install" hidden>On iPhone: tap Share, then <b>Add to Home Screen</b>, to open this like an app.</p>
 </footer>
 
-<script src="mountains.js?v=35"></script>
-<script src="app.js?v=35"></script>
+<script src="mountains.js?v=36"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>

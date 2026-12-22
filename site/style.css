@@ -493,3 +493,30 @@ dialog.settings::backdrop{background:#0008}
 .rose{width:96px;height:104px}
 .avybig{width:88px}.avybig span{font-size:10.5px}
 .rlegend i{box-shadow:0 0 0 1px #8888}
+
+/* Ask Claude */
+.asklab{margin:4px 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
+.askmore{margin-top:14px}
+body[data-view=today] .askmore,body[data-view=today] .ask .asklab{display:none}
+.askgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:12px}
+@media(max-width:760px){.askgrid{grid-template-columns:1fr}}
+.askpanel{border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.askpanel h3{margin:0;font-size:16px}
+.askpanel label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+.askpanel select,.askpanel input[type=text]{height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:15px;background:light-dark(#f4f6f5,#1a221e);color:inherit}
+.askpanel .askcheck{flex-direction:row;align-items:center;gap:8px;color:inherit;font-weight:500;font-size:14px}
+.askpanel .askcheck input{width:18px;height:18px;margin:0}
+.askpanel button[type=submit],.askcopy{height:42px;border:0;border-radius:10px;background:var(--brand);color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+.askcopy{background:transparent;color:inherit;border:1px solid var(--line)}
+.askcopy:hover{background:light-dark(#eef2f0,#202a25)}
+.askpanel p{margin:0}
+.askchips{display:flex;flex-direction:column;gap:6px}
+.achip{display:grid;grid-template-columns:22px 120px 1fr;align-items:baseline;gap:6px;font-size:14px}
+.achip i{font-style:normal;font-weight:800;color:light-dark(#1e7b34,#5ad17a);text-align:center}
+.achip span{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.achip.old i{color:light-dark(#a15c00,#f0a43a)}.achip.old span{color:light-dark(#a15c00,#f0a43a)}
+.achip.no{opacity:.6}.achip.no i{color:var(--muted)}
+.askpre{max-height:260px;overflow:auto;white-space:pre-wrap;font-size:12px;line-height:1.45;background:light-dark(#f4f6f5,#141a17);border-radius:8px;padding:10px;margin:6px 0 0}
+.askhist{margin-bottom:8px}
+.linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:0 0 0 8px;font-weight:600}
+.asksug button{text-align:left;border-radius:18px}

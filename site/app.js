@@ -2220,7 +2220,7 @@ function summarize(p) {
   const sc = roadScore();
   hero.score = sc; F.score = sc; drawHero();
   keepScore(p, sc);
-  drawDays(); drawPlan(); drawLog();
+  drawDays(); drawPlan(); drawLog(); drawAsk();
   drawRate(sc);
   drawTiles(sc, snow24, snow48);
   if (sc && sc.est) pts.unshift(['Road rating', `${sc.s}/10, ${SCORE_WORD(sc.s).toLowerCase()}${sc.est ? ' (estimated from the forecast)' : ''} (0 dry, 10 closed).`]);
@@ -2305,7 +2305,7 @@ function show(p) {
   $('#refresh').classList.add('spin');
   drawRoute(); drawCompare();
   Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
-    if (t === token) drawAvyWx();
+    if (t === token) { drawAvyWx(); drawAsk(); }
     if (t !== token) return;
     drawDays();
     summarize(p);
@@ -2388,21 +2388,114 @@ function contextText() {
   if (F.alerts?.length) L.push(`\nNWS ALERTS: ${F.alerts.map((a) => `${a.event} until ${a.ends || '?'}`).join('; ')}`);
   return L.join('\n');
 }
-function askClaude(q) {
+const VEH = () => (SET.vehicle === 'traction' ? 'an AWD or 4WD vehicle with traction tires (mountain-snowflake or M+S)' : 'a regular two-wheel-drive car; I carry chains');
+function askPrompt(q) {
+  return `I'm planning mountain travel and want a straight answer. Below is live road, weather and avalanche data for one place, from official sources (state DOTs, National Weather Service, forecast models, SNOTEL, avalanche centers). Answer my question using this data, say how confident you are, point out where the sources disagree or the data is old, and tell me what to check before I go. Don't make up conditions that aren't in the data.\n\nI drive ${VEH()}.\n\nMY QUESTION: ${q}\n\n----- DATA -----\n${contextText()}`.slice(0, 13000);
+}
+function askClaude(q, label) {
   q = (q || '').trim();
   if (!q) { $('#askq').focus(); return; }
-  const prompt = `I'm planning mountain travel and want a straight answer. Below is live road, weather and avalanche data for one place, from official sources (state DOTs, National Weather Service, forecast models, SNOTEL, avalanche centers). Answer my question using this data, say how confident you are, point out where the sources disagree or the data is old, and tell me what to check before I go. Don't make up conditions that aren't in the data.\n\nMY QUESTION: ${q}\n\n----- DATA -----\n${contextText()}`.slice(0, 13000);
+  const prompt = askPrompt(q);
+  saveAsk(q, label);
   const done = (copied) => {
     $('#askmsg').innerHTML = `Opened Claude with your question and this page's data.${copied ? ' If the message box there is empty, paste: it is copied.' : ''}`;
   };
   // links over ~8 KB can be refused, so the link carries a shorter version; the full one is on the clipboard
   const url = `https://claude.ai/new?q=${encodeURIComponent(prompt.length > 6500 ? `${prompt.slice(0, 6400)}\n[...more data in my clipboard]` : prompt)}`;
-  const w = window.open(url, '_blank', 'noopener');
-  if (!w) location.href = url;
+  // with 'noopener' window.open always returns null, so open plainly and cut the link back to this page
+  const w = window.open(url, '_blank');
+  if (w) w.opener = null; else location.href = url;
   navigator.clipboard?.writeText(prompt).then(() => done(true), () => done(false)) || done(false);
 }
+// recent questions, kept on this device for each place
+function saveAsk(q, label) {
+  if (!current) return;
+  const h = store.get('rw.askHist', []).filter((x) => !(x.q.toLowerCase() === q.toLowerCase() && x.id === current.id));
+  h.unshift({ q, label, id: current.id, at: Date.now() });
+  store.set('rw.askHist', h.slice(0, 30)); drawAskHist();
+}
+function drawAskHist() {
+  const box = $('#askhist');
+  const h = current ? store.get('rw.askHist', []).filter((x) => x.id === current.id).slice(0, 6) : [];
+  box.hidden = !h.length;
+  box.querySelector('.asksug').innerHTML = h.map((x) => `<button type="button" data-q="${esc(x.q)}" title="Asked ${esc(ago(x.at))}">${esc(x.label || x.q)}</button>`).join('');
+}
+// suggestions that fit today's data, best first
+function askSuggest() {
+  const out = [], tz = F.tz, sc = F.score?.s, pass = /pass|summit|government camp/i.test(current?.name || '');
+  const over = pass ? 'over' : 'up';
+  const dname = (k) => new Date(`${k}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  const days = [...new Set((F.allHours || []).map((h) => h.day))].slice(0, 6).map(dayStats).filter(Boolean);
+  const storm = days.slice(0, 5).filter((d) => d.snow >= 6).sort((a, b) => b.snow - a.snow)[0];
+  if (sc != null && sc >= 5) out.push(SET.vehicle === 'traction' ? `Can I get ${over} now with AWD and traction tires?` : `Will I need to put chains on to get ${over} right now?`);
+  if (storm) {
+    const today = days[0]?.k === storm.k;
+    out.push(today ? `Is it smart to drive ${over} today with ${Math.round(storm.snow)} inches of snow coming?` : `When should I drive to get ahead of ${dname(storm.k)}'s ${Math.round(storm.snow)}-inch storm?`);
+  }
+  if (F.alerts?.length) out.push(`What does the ${F.alerts[0].event} mean for driving here?`);
+  if (F.avy?.level >= 3 && !F.avy.away) out.push(`Avalanche danger is ${F.avy.level} (${DANGER[F.avy.level]}): which slopes should I avoid?`);
+  else if (F.avy?.level > 0 && !F.avy.away) out.push('Is the backcountry reasonable today, and where?');
+  if (days.some((d) => d.snow >= 4)) out.push('Best powder day this week, and when should I get there?');
+  if (sc != null && sc <= 2 && !storm) out.push(`Any reason not to drive ${over} today?`);
+  out.push(`Best day this week to drive ${over}?`, 'How sure are these snow totals?', 'Do I need chains today?');
+  return [...new Set(out)].slice(0, 6);
+}
+// what the question will include, with how old each part is
+function askChips() {
+  const srcAt = (re) => { const l = (F.src || []).filter((x) => re.test(x.name) && x.at).map((x) => new Date(x.at).getTime()).filter((x) => !isNaN(x)); return l.length ? Math.max(...l) : null; };
+  const chip = (name, ok, detail, at, oldH) => {
+    const old = at && Date.now() - at > oldH * 3600e3;
+    return `<span class="achip${ok ? (old ? ' old' : '') : ' no'}" title="${ok ? (old ? 'Older than usual' : 'Included') : 'Not available for this spot'}"><i>${ok ? (old ? '!' : '✓') : '–'}</i><b>${esc(name)}</b>${ok ? `<span>${esc([detail, at ? agoShort(at) : ''].filter(Boolean).join(' · '))}</span>` : '<span>none here</span>'}</span>`;
+  };
+  const roadAt = srcAt(/crew report|pass report|DriveBC|TripCheck copy/);
+  const nwsAt = srcAt(/NWS forecast text/);
+  const avy = AVY && current && F.avy;
+  return [
+    chip('Road report', !!F.road, F.score ? `rated ${F.score.s}/10` : '', roadAt, 8),
+    chip('Forecast', !!(F.periods || F.ecPeriods || F.allHours), F.periods ? 'NWS + 5 models' : F.ecPeriods ? 'Env. Canada + models' : 'models', nwsAt, 12),
+    chip('Measured snow', !!F.snotel, F.snotel ? `${F.snotel.depth} in on the ground` : '', F.snotel?.at ? new Date(F.snotel.at).getTime() : null, 26),
+    chip('Avalanche', !!avy, avy ? `${F.avy.level > 0 ? `${F.avy.level} ${DANGER[F.avy.level]}` : 'no rating'}` : '', avy && AVY.issued ? AVY.issued : null, 30),
+    chip('Alerts', F.alerts != null, F.alerts?.length ? F.alerts.map((a) => a.event).join(', ') : 'none active', null, 0),
+  ].join('');
+}
+const agoShort = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 60 ? `${Math.max(1, m)} min old` : m < 2880 ? `${Math.round(m / 60)} h old` : `${Math.round(m / 1440)} d old`; };
+function drawAsk() {
+  if (!current) return;
+  $('#asksug').innerHTML = askSuggest().map((q) => `<button type="button">${esc(q)}</button>`).join('');
+  $('#askchips').innerHTML = askChips();
+  const pv = $('#askprev'); if (pv.open) pv.querySelector('pre').textContent = contextText();
+  const w = $('#askwhen'), keep = w.value;
+  const days = [...new Set((F.allHours || []).map((h) => h.day))].slice(1, 6);
+  const dl = (k) => new Date(`${k}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  w.innerHTML = ['Right now', 'Later today', 'Tonight', 'Tomorrow early morning', 'Tomorrow mid-morning', 'Tomorrow afternoon'].map((x) => `<option>${x}</option>`).join('')
+    + days.slice(1).map((k) => `<option>${esc(dl(k))}</option>`).join('');
+  if ([...w.options].some((o) => o.value === keep)) w.value = keep;
+  $('#askveh').textContent = `Vehicle: ${SET.vehicle === 'traction' ? 'AWD or 4WD with traction tires' : 'standard, carrying chains'} (change it in Settings).`;
+  drawAskHist();
+}
 $('#askform').addEventListener('submit', (e) => { e.preventDefault(); askClaude($('#askq').value); });
-$('#asksug').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { $('#askq').value = b.textContent; askClaude(b.textContent); } });
+for (const id of ['#asksug', '#askhist']) $(id).addEventListener('click', (e) => { const b = e.target.closest('.asksug button'); if (!b) return; const q = b.dataset.q || b.textContent; $('#askq').value = q; askClaude(q, b.dataset.q ? b.textContent : undefined); });
+$('#askclear').addEventListener('click', () => { store.set('rw.askHist', store.get('rw.askHist', []).filter((x) => x.id !== current?.id)); drawAskHist(); });
+$('#askprev').addEventListener('toggle', (e) => { if (e.target.open) e.target.querySelector('pre').textContent = contextText(); });
+$('#askplan').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target), what = f.get('what'), when = f.get('when'), from = (f.get('from') || '').trim(), back = f.get('back');
+  const nm = current?.name || 'this place';
+  const goal = { drive: `drive over ${nm}`, resort: `ski or ride the resort at ${nm}`, bc: `go backcountry skiing or snowshoeing near ${nm}`, visit: `drive up to ${nm}` }[what];
+  let q = `I want to ${goal}${from ? `, starting from ${from}` : ''}, ${when.toLowerCase().startsWith('right') || /^(later|tonight|tomorrow)/i.test(when) ? when.toLowerCase() : `on ${when}`}${back ? ', coming back the same day' : ''}. Is that a good plan?`;
+  q += ' What will the road be like on the way there' + (back ? ' and on the way back' : '') + ', and what is the best time to leave within that window? Would a different day be clearly better?';
+  if (what === 'resort') q += ' How good will the skiing be: new snow, wind, temperature and visibility?';
+  if (what === 'bc') q += ' Given the avalanche forecast, which aspects and elevations should I avoid, and what would a conservative plan look like?';
+  q += ' What should I bring and check before I leave?';
+  const short = { drive: 'drive over', resort: 'resort day', bc: 'backcountry', visit: 'drive up' }[what];
+  $('#askq').value = q; askClaude(q, `Trip: ${short}, ${when.toLowerCase()}${from ? `, from ${from}` : ''}${back ? ', back same day' : ''}`);
+});
+$('#askcopy').addEventListener('click', () => {
+  const q = $('#askq').value.trim();
+  const text = q ? askPrompt(q) : askPrompt('(Write your question here.)');
+  const ok = () => { $('#askmsg').textContent = `Copied ${q ? 'your question and ' : ''}this page's data. Paste it into a new chat in the Claude app.`; };
+  (navigator.clipboard?.writeText(text) || Promise.reject()).then(ok, () => { $('#askprev').open = true; $('#askprev pre').textContent = text; $('#askmsg').textContent = 'Copying is blocked here: select the text in the preview and copy it.'; });
+});
 
 // ---------- search ----------
 let sTimer = null, sResults = [];
