@@ -1145,10 +1145,11 @@ function rose(cells) {
       const on = cells.has(`${asp} ${band}`);
       const d = r0 === 0 ? `M${cx} ${cy}L${pt(r1, a0)}A${r1} ${r1} 0 0 1 ${pt(r1, a1)}Z`
         : `M${pt(r0, a0)}L${pt(r1, a0)}A${r1} ${r1} 0 0 1 ${pt(r1, a1)}L${pt(r0, a1)}A${r0} ${r0} 0 0 0 ${pt(r0, a0)}Z`;
-      out += `<path d="${d}" fill="${on ? 'var(--rose-on)' : 'var(--rose-off)'}" stroke="var(--card)" stroke-width="1.2"/>`;
+      out += `<path d="${d}" fill="${on ? 'var(--rose-on)' : 'var(--rose-off)'}" stroke="var(--card)" stroke-width="1.2"><title>${asp} ${{ upper: 'above treeline', middle: 'near treeline', lower: 'below treeline' }[band]}${on ? '' : ' (not listed)'}</title></path>`;
     });
   });
-  return `<svg class="rose" viewBox="0 0 100 108" role="img" aria-label="${esc([...cells].join(', ') || 'no aspects listed')}">${out}<text x="50" y="106" text-anchor="middle" font-size="9" fill="currentColor">N at top</text></svg>`;
+  const lab = (t, x, y) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor">${t}</text>`;
+  return `<svg class="rose" viewBox="-8 -8 116 124" role="img" aria-label="${esc([...cells].join(', ') || 'no aspects listed')}">${out}${lab('N', 50, -1)}${lab('E', 104, 53)}${lab('S', 50, 104)}${lab('W', -4, 53)}</svg>`;
 }
 
 async function avyForecast(p) {
@@ -1168,7 +1169,9 @@ async function avyForecast(p) {
     }
     if (f) {
       const a = f.properties;
-      const base = { zone: a.name, center: a.center, link: a.link || a.center_link, away, offSeason: a.off_season, travel: a.travel_advice };
+      const near = d.features.filter((z) => polysOf(z.geometry).some((rings) => rings[0].some(([lo, la], i) => i % 4 === 0 && km(p.lat, p.lon, la, lo) < 140)));
+      const warn = a.warning && (a.warning.product || a.warning.type) ? untag(a.warning.product?.bottom_line || a.warning.product?.hazard_discussion || a.warning.type || '') : '';
+      const base = { zone: a.name, center: a.center, link: a.link || a.center_link, away, offSeason: a.off_season, travel: a.travel_advice, zoneF: f, zones: near, warn };
       try {
         const x = await getJSON(`https://api.avalanche.org/v2/public/product?type=forecast&center_id=${encodeURIComponent(a.center_id)}&zone_id=${encodeURIComponent(f.id)}`);
         if (!x?.danger?.length) throw new Error('no ratings');
@@ -1178,10 +1181,13 @@ async function avyForecast(p) {
         const days = x.danger.map((r) => ({ label: fmtIn(r.valid_day === 'current' ? day0 : day0 + 864e5, tz, { weekday: 'long' }), upper: r.upper || 0, middle: r.middle || 0, lower: r.lower || 0 }));
         const problems = (x.forecast_avalanche_problems || []).sort((m, n) => m.rank - n.rank).map((m) => ({
           name: m.name, likelihood: m.likelihood, size: (m.size || []).length ? `Size ${[...new Set(m.size)].join('–')}` : '',
-          cells: new Set(m.location || []), text: untag(m.discussion).slice(0, 600),
+          cells: new Set(m.location || []), text: untag(m.discussion).slice(0, 900), what: untag(m.problem_description).slice(0, 500),
+          icon: m.icon ? String(m.icon).replace(/^http:/, 'https:') : '',
         }));
+        const media = (x.media || []).filter((m) => m.type === 'image' && m.url?.medium).slice(0, 8)
+          .map((m) => ({ src: m.url.medium, big: m.url.large || m.url.original, title: /\.(jpe?g|png|heic)$/i.test(untag(m.title)) ? '' : untag(m.title), cap: untag(m.caption).slice(0, 220) }));
         return { ...base, source: 'avalanche.org', issued: new Date(x.published_time).getTime(), expires: exp, author: x.author, days, problems,
-          bottom: untag(x.bottom_line), discussion: untag(x.hazard_discussion) };
+          bottom: untag(x.bottom_line), discussion: untag(x.hazard_discussion), media, wxd: untag(x.weather_discussion === 'None' ? '' : x.weather_discussion) };
       } catch {
         return { ...base, source: 'avalanche.org', days: [{ label: 'Today', upper: a.danger_level, middle: null, lower: null, only: true }], problems: [] };
       }
@@ -1235,14 +1241,110 @@ async function loadAvy(p, t) {
     ${today.only ? '' : `<table class="dtab"><thead><tr><th></th>${a.days.map((d) => `<th>${esc(d.label)}</th>`).join('')}</tr></thead><tbody>
       ${BANDS.map(([k, n]) => `<tr><th>${n}</th>${a.days.map((d) => `<td>${chip(d[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`}
     ${a.bottom ? `<div class="bline"><h3>Bottom line</h3>${a.bottom.split(/\n\n/).map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : a.travel ? `<p>${esc(a.travel)}</p>` : ''}
-    ${a.problems.length ? `<h3 class="avysub">Avalanche problems</h3><div class="probs">${a.problems.map((m, i) => `<div class="prob">
+    ${top ? `<div class="scale"><b>What ${top} (${esc(DANGER[top])}) means</b><p class="small">${esc(SCALE[top][0])}</p><p class="small muted">${esc(SCALE[top][1])}</p></div>` : ''}
+    ${a.warn ? `<p class="note warn"><b>Avalanche warning.</b> ${esc(a.warn.slice(0, 300))}</p>` : ''}
+    ${a.problems.length ? `<h3 class="avysub">Avalanche problems <span class="small muted">where and how big</span></h3><div class="probs">${a.problems.map((m, i) => `<div class="prob">
         ${rose(m.cells)}
-        <div><p class="pn">${i + 1}. ${esc(m.name)}</p>
+        <div><p class="pn">${m.icon ? `<img class="picon" src="${esc(m.icon)}" alt="" loading="lazy">` : ''}${i + 1}. ${esc(m.name)}</p>
         <p class="small">${esc([m.likelihood && m.likelihood[0].toUpperCase() + m.likelihood.slice(1), m.size].filter(Boolean).join(' · '))}</p>
-        ${m.text ? `<details><summary class="small">Details</summary><p class="small">${esc(m.text)}</p></details>` : ''}</div></div>`).join('')}</div>
-      <p class="small muted">Dark sectors on each rose are the slopes where the problem exists: the direction a slope faces, and its elevation (center ring above treeline, outer ring below).</p>` : ''}
+        <p class="small muted">${esc(roseWords(m.cells))}</p>
+        ${m.text || m.what ? `<details><summary class="small">Details</summary>${m.text ? `<p class="small">${esc(m.text)}</p>` : ''}${m.what ? `<p class="small muted"><b>What a ${esc(m.name.toLowerCase())} is:</b> ${esc(m.what)}</p>` : ''}</details>` : ''}</div></div>`).join('')}</div>
+      <p class="small muted">Colored sectors on each rose are the slopes where the problem exists: the direction a slope faces (north at top), and its elevation (center ring above treeline, middle near treeline, outer ring below). Sizes run 1 (harmless to people) to 5 (could destroy a village); size 2 can bury or kill a person.</p>` : ''}
+    <h3 class="avysub">Map <span class="small muted">forecast zones by today's danger, and steep slopes</span></h3>
+    <div id="avymap" class="avymap"></div>
+    <div class="rlegend small">${[1, 2, 3, 4, 5].map((v) => `<span><i style="background:${DCOL[v]}"></i>${v} ${DANGER[v]}</span>`).join('')}</div>
+    <div class="rlegend small"><b>Steep slopes</b>${SLOPE_KEY.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}<span class="muted">${a.source === 'Avalanche Canada' ? 'US only: the USGS elevation model stops at the border' : 'shown when zoomed in'}</span></div>
+    <p class="small muted">Most avalanches start on slopes of 30 to 45 degrees, and they run out far below onto flatter ground, so stay off and out from under the colored slopes that face the directions on the roses. Slope angles from the USGS 10 m elevation model: a guide, not a substitute for checking the slope you are on.</p>
+    <div id="avywx"></div>
+    ${a.media?.length ? `<h3 class="avysub">Field photos <span class="small muted">from forecasters and observers</span></h3><div class="avyph">${a.media.map((m) => `<a href="${esc(m.big)}" target="_blank" rel="noopener"><img src="${esc(m.src)}" alt="${esc(m.title || 'Avalanche photo')}" loading="lazy"><span class="small">${esc(m.title || '')}${m.cap ? `<br><span class="muted">${esc(m.cap)}</span>` : ''}</span></a>`).join('')}</div>` : ''}
+    ${a.wxd ? `<details><summary>Mountain weather discussion</summary>${a.wxd.split(/\n\n/).map((x) => `<p class="small">${esc(x)}</p>`).join('')}</details>` : ''}
     ${a.discussion ? `<details><summary>Forecaster's discussion</summary>${a.discussion.split(/\n\n/).map((x) => `<p class="small">${esc(x)}</p>`).join('')}</details>` : ''}
     <p class="small muted">This is about backcountry slopes (skiing, snowshoeing, sno-parks), not the plowed highway. Read the <a href="${esc(a.link)}" target="_blank" rel="noopener">full forecast</a> before you go out.</p>`);
+  AVY = a; drawAvyWx();
+  drawAvyMap(p, a).catch((e) => {  const b = document.getElementById('avymap'); if (b) b.innerHTML = '<p class="muted small">The map could not load.</p>'; });
+}
+// the North American Public Avalanche Danger Scale, in its own words: travel advice, then likelihood and size
+const SCALE = [null,
+  ['Generally safe avalanche conditions. Watch for unstable snow on isolated terrain features.', 'Natural and human-triggered avalanches unlikely. Small avalanches in isolated areas or extreme terrain.'],
+  ['Heightened avalanche conditions on specific terrain features. Evaluate snow and terrain carefully; identify features of concern.', 'Natural avalanches unlikely; human-triggered avalanches possible. Small avalanches in specific areas, or large avalanches in isolated areas.'],
+  ['Dangerous avalanche conditions. Careful snowpack evaluation, cautious route-finding and conservative decision-making essential.', 'Natural avalanches possible; human-triggered avalanches likely. Small avalanches in many areas, or large avalanches in specific areas, or very large avalanches in isolated areas.'],
+  ['Very dangerous avalanche conditions. Travel in avalanche terrain not recommended.', 'Natural avalanches likely; human-triggered avalanches very likely. Large avalanches in many areas, or very large avalanches in specific areas.'],
+  ['Avoid all avalanche terrain.', 'Natural and human-triggered avalanches certain. Large to very large avalanches in many areas.']];
+const SLOPE_KEY = [['#ffe600', '27–30°'], ['#ff9600', '30–35°'], ['#eb281e', '35–45°'], ['#9628c8', '45°+']];
+let AVY = null, amap = null;
+// the rose in words: "all aspects, all elevations" or "N, NE, E above and near treeline"
+function roseWords(cells) {
+  if (!cells.size) return 'No aspects listed.';
+  const ab = { north: 'N', northeast: 'NE', east: 'E', southeast: 'SE', south: 'S', southwest: 'SW', west: 'W', northwest: 'NW' };
+  const bandName = { upper: 'above treeline', middle: 'near treeline', lower: 'below treeline' };
+  const byBand = BANDS.map(([b]) => [b, ASPECTS.filter((x) => cells.has(`${x} ${b}`))]).filter(([, l]) => l.length);
+  const same = byBand.every(([, l]) => l.join() === byBand[0][1].join());
+  const asp = (l) => (l.length === 8 ? 'all aspects' : l.map((x) => ab[x]).join(', ') + ' facing');
+  if (same) return `${asp(byBand[0][1])[0].toUpperCase()}${asp(byBand[0][1]).slice(1)}, ${byBand.length === 3 ? 'all elevations' : byBand.map(([b]) => bandName[b]).join(' and ')}.`;
+  return byBand.map(([b, l]) => `${bandName[b][0].toUpperCase()}${bandName[b].slice(1)}: ${asp(l)}`).join('. ') + '.';
+}
+// Avalanche weather at this spot, from the same forecast and sensors as the rest of the page
+function drawAvyWx() {
+  const el = document.getElementById('avywx');
+  if (!el || !AVY) return;
+  const hrs = (F.hours || []).slice(0, 24);
+  if (!hrs.length) { el.innerHTML = ''; return; }
+  const comp = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], c8 = (deg) => comp[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+  const snow24 = hrs.reduce((a, h) => a + (h.snowAll ?? h.snow ?? 0), 0), rate = Math.max(0, ...hrs.map((h) => h.snowAll ?? h.snow ?? 0));
+  const gust = Math.max(0, ...hrs.map((h) => h.gust || 0)), wind = Math.max(0, ...hrs.map((h) => h.wind || 0));
+  const windy = hrs.filter((h) => (h.wind || 0) >= 10 && h.dir != null);
+  let from = null;
+  if (windy.length) { const x = windy.reduce((a, h) => a + h.wind * Math.sin(h.dir * Math.PI / 180), 0), y = windy.reduce((a, h) => a + h.wind * Math.cos(h.dir * Math.PI / 180), 0); from = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360; }
+  const temps = hrs.map((h) => h.temp).filter((v) => v != null), tLo = Math.min(...temps), tHi = Math.max(...temps);
+  const rainOn = hrs.some((h) => h.type === 'rain' || h.type === 'mix') && (F.snotel?.depth > 0 || snow24 > 0 || (F.elev || 0) > 3000);
+  const lvHi = Math.max(...hrs.map((h) => h.level ?? -1e9));
+  const past = F.snotel && !F.snotel.far && F.snotel.d72 != null ? `${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h, ${F.snotel.d72 > 0 ? '+' : ''}${F.snotel.d72} in in 3 days at ${F.snotel.name} (snow depth change; settling counts too)` : '';
+  const flags = [];
+  if (snow24 >= 12 || rate >= 1) flags.push(`Heavy snow loading: ${inch(snow24)} in in 24 h${rate >= 1 ? `, up to ${inch(rate)} in an hour` : ''}. Storm slabs build fast.`);
+  if ((gust >= 30 || wind >= 18) && from != null && (snow24 >= 1 || (F.snotel?.d72 || 0) >= 3)) flags.push(`Wind from the ${c8(from)} (gusts to ${Math.round(gust)} mph) with new snow to move: wind slabs likely on ${c8(from + 180)}-facing slopes and below ridges.`);
+  if (rainOn) flags.push('Rain or wet snow on the snowpack: wet avalanches and weak, heavy surface snow.');
+  if (tHi >= 34 && snow24 < 1 && (F.snotel?.d72 || 0) >= 3) flags.push(`Warming to ${Math.round(tHi)}°F on recent snow: wet loose avalanches on sun-facing and lower slopes.`);
+  el.innerHTML = `<h3 class="avysub">Avalanche weather here <span class="small muted">next 24 hours, at ${esc((F.elev || current?.elevFt || '').toLocaleString())} ft</span></h3>
+    <div class="obs">
+      <div><span class="k">New snow</span><b>${inch(snow24)} in</b></div>
+      <div><span class="k">Wind</span><b>${from != null ? `${c8(from)} ` : ''}${Math.round(wind)} mph</b><span class="small muted"> gusts ${Math.round(gust)}</span></div>
+      <div><span class="k">Temperature</span><b>${Math.round(tLo)} to ${Math.round(tHi)}°F</b></div>
+      ${lvHi > -1e9 ? `<div><span class="k">Snow level, highest</span><b>${lvHi < 1000 ? 'below 1,000 ft' : `${(Math.round(lvHi / 100) * 100).toLocaleString()} ft`}</b></div>` : ''}
+    </div>
+    ${past ? `<p class="small">Measured: ${esc(past)}.</p>` : ''}
+    ${flags.length ? `<ul class="flags">${flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : '<p class="small muted">No weather red flags in the next 24 hours (heavy snow, strong wind with snow to move, rain on snow, or warming on new snow). The snowpack can still be unstable: go by the danger rating.</p>'}
+    <p class="small muted">Model forecast for this spot. Ridgetop winds are usually stronger than this, and wind direction is the main clue to where wind slabs form.</p>`;
+}
+async function drawAvyMap(p, a) {
+  const box = document.getElementById('avymap');
+  if (!box) return;
+  await loadLeaflet();
+  if (amap) { amap.remove(); amap = null; }
+  amap = L.map(box, { scrollWheelZoom: false, dragging: !L.Browser.mobile, maxZoom: 15 }).setView([p.lat, p.lon], 12);
+  amap.attributionControl.setPrefix('');
+  const usgs = (n) => L.tileLayer(`https://basemap.nationalmap.gov/arcgis/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, attribution: `Map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS</a> · Zones: ${esc(a.source)}` });
+  const topo = usgs('USGSTopo').addTo(amap), sat = usgs('USGSImageryOnly');
+  // slope angle shading from the USGS 3DEP elevation model, drawn by its server for each tile
+  const rr = JSON.stringify({ rasterFunction: 'Colormap', rasterFunctionArguments: { Colormap: [[1, 255, 230, 0], [2, 255, 150, 0], [3, 235, 40, 30], [4, 150, 40, 200]],
+    Raster: { rasterFunction: 'Remap', rasterFunctionArguments: { InputRanges: [27, 30, 30, 35, 35, 45, 45, 90], OutputValues: [1, 2, 3, 4], AllowUnmatched: false, Raster: { rasterFunction: 'Slope Degrees' } } } } });
+  const Slope = L.TileLayer.extend({ getTileUrl(c) {
+    const W = 20037508.342789244, sz = 2 * W / 2 ** c.z, x0 = -W + c.x * sz, y1 = W - c.y * sz;
+    return `https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=${x0},${y1 - sz},${x0 + sz},${y1}&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&f=image&renderingRule=${encodeURIComponent(rr)}`;
+  } });
+  const slope = new Slope('', { minZoom: 11, maxZoom: 16, opacity: 0.6, attribution: 'Slopes: USGS 3DEP' });
+  const zones = L.layerGroup();
+  const zoneStyle = (z) => { const lv = z.properties.danger_level; return { color: z === a.zoneF ? '#111' : '#444', weight: z === a.zoneF ? 2.5 : 1, fillColor: lv > 0 ? DCOL[lv] : '#9aa3a0', fillOpacity: lv > 0 ? 0.35 : 0.15 }; };
+  for (const z of a.zones || []) {
+    const lv = z.properties.danger_level;
+    L.geoJSON(z, { style: () => zoneStyle(z) }).bindTooltip(`<b>${esc(z.properties.name)}</b><br>${lv > 0 ? `${lv} ${DANGER[lv]}` : 'No rating'} · ${esc(z.properties.center_id)}`, { sticky: true }).addTo(zones);
+  }
+  zones.addTo(amap); slope.addTo(amap);
+  L.control.layers({ Topo: topo, Satellite: sat }, { 'Danger zones': zones, 'Steep slopes': slope }, { position: 'topright' }).addTo(amap);
+  L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#1d4ed8', fillOpacity: 1 }).bindTooltip(esc(p.name || 'This spot')).addTo(amap);
+  // start on this spot close enough to see the steep slopes; zoom out for the zones. Zones tint lightly when zoomed in, so the slopes read
+  const tint = () => { const zin = amap.getZoom() >= 11; zones.eachLayer((g) => g.setStyle({ fillOpacity: zin ? 0.1 : 0.4 })); };
+  amap.on('zoomend', tint); tint();
+  new ResizeObserver(() => amap && amap.invalidateSize()).observe(box);
 }
 
 // ---------- road rating: 0 = dry road, 10 = closed ----------
@@ -2203,6 +2305,7 @@ function show(p) {
   $('#refresh').classList.add('spin');
   drawRoute(); drawCompare();
   Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
+    if (t === token) drawAvyWx();
     if (t !== token) return;
     drawDays();
     summarize(p);

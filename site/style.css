@@ -224,7 +224,7 @@ section.card,details.card{scroll-margin-top:120px}
 .asksug button{min-height:34px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px;cursor:pointer}
 .asksug button:hover{background:light-dark(#eef2f0,#202a25)}
 /* avalanche */
-:root{--rose-on:light-dark(#1f2937,#e5e7eb);--rose-off:light-dark(#e5e9e7,#26302b)}
+:root{--rose-on:#e4572e;--rose-off:light-dark(#e5e9e7,#2c3631)}
 .note{margin:0 0 10px;padding:8px 12px;border-radius:8px;background:light-dark(#f1f4f2,#18201c);font-size:14px}
 .note.warn{background:light-dark(#fff4d6,#3a2f10)}
 .avyhead{display:flex;gap:14px;align-items:center;margin-bottom:14px}
@@ -478,3 +478,18 @@ dialog.settings::backdrop{background:#0008}
   #s-afd.incol{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
   #s-afd.incol .body{flex:1;min-height:0;display:flex;flex-direction:column}
   #s-afd.incol .afd{flex:1 1 0;min-height:140px;max-height:none;font-size:13px}}
+
+/* Avalanche page extras */
+.avymap{height:420px;border-radius:12px;border:1px solid var(--line);margin:6px 0 6px;background:var(--clear)}
+@media(max-width:600px){.avymap{height:340px}}
+.avymap .leaflet-tooltip{font-size:13px}
+.scale{border-left:4px solid var(--line);padding:4px 0 4px 12px;margin:10px 0}
+.scale p{margin:3px 0}
+.picon{width:26px;height:26px;vertical-align:-7px;margin-right:6px;border-radius:4px;background:#fff}
+.flags{margin:6px 0;padding-left:20px}.flags li{margin:4px 0;font-weight:600}
+.avyph{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin:6px 0 10px}
+.avyph a{display:flex;flex-direction:column;gap:4px;color:inherit;text-decoration:none}
+.avyph img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--clear)}
+.rose{width:96px;height:104px}
+.avybig{width:88px}.avybig span{font-size:10.5px}
+.rlegend i{box-shadow:0 0 0 1px #8888}
