@@ -18,6 +18,9 @@ const STATIONS = [
   { id: '791:WA:SNTL', name: 'Stevens Pass', near: 'Stevens Pass', lat: 47.7461, lon: -121.0929, ft: 3940 },
 ];
 const MODELS = { gfs_seamless: 'GFS', ecmwf_ifs025: 'ECMWF', gem_seamless: 'GEM', icon_seamless: 'ICON', ncep_nbm_conus: 'NBM' };
+// On trial: scored here only, not used in the app's forecasts until it proves itself at these sensors.
+// Asked for in its own request, so a problem with it can't knock out the other models' scores.
+const TRIAL = { ecmwf_aifs025_single: 'ECMWF AI (trial)' };
 
 const getJSON = async (url, h = {}) => {
   const r = await fetch(url, { headers: { ...UA, ...h }, signal: AbortSignal.timeout(30000) });
@@ -44,19 +47,23 @@ async function forecastsFor(st, days) {
     for (const k of days) if (k in q) rows.push({ src: 'NWS', day: k, prec: +q[k].toFixed(2), snow: k in sn ? +sn[k].toFixed(1) : null });
   } catch (e) { console.log('NWS', st.name, e.message); }
   // Models via Open-Meteo, at the sensor's elevation
-  try {
-    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${st.lat}&longitude=${st.lon}&elevation=${Math.round(st.ft / 3.28084)}&timezone=${TZ}&precipitation_unit=inch&temperature_unit=fahrenheit&forecast_days=5&daily=precipitation_sum,snowfall_sum&hourly=snowfall_water_equivalent,temperature_2m&models=${Object.keys(MODELS).join(',')}`);
-    for (const [m, name] of Object.entries(MODELS)) {
-      const by = {};
-      const swe = d.hourly[`snowfall_water_equivalent_${m}`], tmp = d.hourly[`temperature_2m_${m}`];
-      if (swe) d.hourly.time.forEach((tm, i) => { if (swe[i] != null) by[tm.slice(0, 10)] = (by[tm.slice(0, 10)] || 0) + swe[i] * slr(tmp?.[i] ?? 32); });
-      d.daily.time.forEach((k, i) => {
-        const prec = d.daily[`precipitation_sum_${m}`]?.[i];
-        if (!days.includes(k) || prec == null) return;
-        rows.push({ src: name, day: k, prec: +prec.toFixed(2), snow: m === 'ncep_nbm_conus' ? d.daily[`snowfall_sum_${m}`]?.[i] ?? null : by[k] != null ? +by[k].toFixed(1) : null });
-      });
-    }
-  } catch (e) { console.log('Open-Meteo', st.name, e.message); }
+  for (const set of [MODELS, TRIAL]) {
+    try {
+      const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${st.lat}&longitude=${st.lon}&elevation=${Math.round(st.ft / 3.28084)}&timezone=${TZ}&precipitation_unit=inch&temperature_unit=fahrenheit&forecast_days=5&daily=precipitation_sum,snowfall_sum&hourly=snowfall_water_equivalent,temperature_2m&models=${Object.keys(set).join(',')}`);
+      const one = Object.keys(set).length === 1;
+      const key = (v, m) => (one && d.hourly[v] !== undefined ? v : `${v}_${m}`), dkey = (v, m) => (one && d.daily[v] !== undefined ? v : `${v}_${m}`);
+      for (const [m, name] of Object.entries(set)) {
+        const by = {};
+        const swe = d.hourly[key('snowfall_water_equivalent', m)], tmp = d.hourly[key('temperature_2m', m)];
+        if (swe) d.hourly.time.forEach((tm, i) => { if (swe[i] != null) by[tm.slice(0, 10)] = (by[tm.slice(0, 10)] || 0) + swe[i] * slr(tmp?.[i] ?? 32); });
+        d.daily.time.forEach((k, i) => {
+          const prec = d.daily[dkey('precipitation_sum', m)]?.[i];
+          if (!days.includes(k) || prec == null) return;
+          rows.push({ src: name, day: k, prec: +prec.toFixed(2), snow: m === 'ncep_nbm_conus' ? d.daily[dkey('snowfall_sum', m)]?.[i] ?? null : by[k] != null ? +by[k].toFixed(1) : null });
+        });
+      }
+    } catch (e) { console.log('Open-Meteo', st.name, Object.keys(set).join(','), e.message); }
+  }
   return rows;
 }
 

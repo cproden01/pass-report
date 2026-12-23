@@ -1007,6 +1007,16 @@ async function loadModels(p, t) {
     const nwsDays = nws ? nws.vals.filter((v) => v != null).length : 0;
     const agree = hi < 1 || hi - lo <= Math.max(2, hi * 0.35);
     F.models = { lo, hi, agree, nws7: nws ? tot(nws) : null, nwsDays };
+    // each model's snow hour by hour (same snow-to-water table), for the planner's bad case
+    const off = (d.utc_offset_seconds || 0) * 1000;
+    F.modelHours = MODELS.map((m) => {
+      const swe = d.hourly?.[`snowfall_water_equivalent_${m.k}`], tmp = d.hourly?.[`temperature_2m_${m.k}`];
+      if (!swe?.some((v) => v != null)) return null;
+      const snow = new Map();
+      d.hourly.time.forEach((tm, i) => { if (swe[i] != null) snow.set(Date.parse(`${tm}:00Z`) - off, swe[i] * slrAt(tmp?.[i] ?? 32)); });
+      return { n: m.n, snow };
+    }).filter(Boolean);
+    if (typeof drawPlan === 'function' && F.allHours) drawPlan();
     F.modelDays = { days, cols };
     let verdict;
     if (hi < 1 && !(nws && tot(nws) >= 1)) verdict = 'Little or no snow in the next 7 days. The forecasts agree.';
@@ -1919,6 +1929,28 @@ function fcRate(all, i) {
   if ((h.gust || 0) >= 45) { s += 1; why.push(`Gusts to ${Math.round(h.gust)} mph: +1.`); }
   return { s, why };
 }
+// Bad case: rerun the same hour with each model's snow in place of the blend, and report the worst
+function badCase(h, sc) {
+  const all = F.allHours || [], i = all.indexOf(h), mh = F.modelHours || [];
+  if (i < 0 || mh.length < 2) return '';
+  const runs = mh.map((m) => {
+    const alt = all.slice(0, i + 1).map((x) => { const v = m.snow.get(x.t); return v == null ? x : { ...x, snow: v, type: v >= 0.05 ? 'snow' : x.type === 'snow' ? 'dry' : x.type }; });
+    if (alt.slice(Math.max(0, i - 6)).every((x, k) => !m.snow.has(x.t))) return null;
+    const r = fcRate(alt, i), snow6 = alt.slice(Math.max(0, i - 6), i + 1).reduce((s, x) => s + x.snow, 0);
+    let s = r.s; if (F.road?.g === 2 && s < 1) s = 1;
+    return { n: m.n, s: Math.min(9, s), snow6 };
+  }).filter(Boolean);
+  if (runs.length < 2) return '';
+  const worst = runs.reduce((a, b) => (b.s > a.s || (b.s === a.s && b.snow6 > a.snow6) ? b : a));
+  const best = runs.reduce((a, b) => (b.s < a.s ? b : a));
+  const nWorse = runs.filter((r) => r.s >= sc.s + 2).length;
+  if (worst.s <= sc.s) return `<p class="small"><b>Bad case:</b> none of the ${runs.length} models rates it worse than ${sc.s}, so the forecast for this hour looks settled.</p>`;
+  if (nWorse * 2 >= runs.length) {
+    const ss = runs.map((r) => r.s).sort((x, y) => x - y), mid = ss[Math.floor(ss.length / 2)];
+    return `<p class="small note warn"><b>The models are snowier:</b> ${nWorse} of ${runs.length} rate this hour 2 or more points worse than ${sc.s} (middle model about ${mid}/10, worst ${worst.s}/10 from ${esc(worst.n)}). The forecast above may be too low; check again closer to the time.</p>`;
+  }
+  return `<p class="small"><b>Bad case: about ${worst.s}/10</b> if ${esc(worst.n)} is right${worst.snow6 >= 0.1 ? ` (${inch(worst.snow6)} in of snow in the 6 hours before)` : ''}. ${nWorse > 1 ? `${nWorse} of ${runs.length} models` : `Only ${nWorse || 1} of ${runs.length} models`} put it 2 or more points worse than ${sc.s}${best.s < sc.s ? `; the mildest (${esc(best.n)}) gives ${best.s}` : ''}. ${worst.s >= 6 && sc.s < 6 ? 'Carry chains and leave room in your plans.' : ''}</p>`;
+}
 function crossScore(h) {
   const all = F.allHours || [], i = all.indexOf(h);
   const dH = (h.t - Date.now()) / 3600e3;
@@ -1960,6 +1992,7 @@ function drawPlan() {
     <div class="ratehead">${scoreBadge(sc, true)}<div><p class="rw">${esc(SCORE_WORD(sc.s))}${sc.now ? ' <span class="small muted">(that is now: the current rating)</span>' : ' <span class="small muted">(forecast estimate)</span>'}</p>
       <p class="small">${esc(facts.join(' · '))}</p></div></div>
     ${sc.now ? '' : `<ul class="why small">${sc.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`}
+    ${sc.now ? '' : badCase(h, sc)}
     <p class="small muted">${lead > 48 ? 'More than 2 days out, the timing and snow level often miss by hours and 1,000 ft or more, so check again the day before. ' : ''}Chain rules are set by the DOT on the day, and plows can make a road better than this. Check the official report before you leave.</p>`);
 }
 document.addEventListener('change', (e) => {
