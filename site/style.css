@@ -543,3 +543,38 @@ body[data-view=today] .askmore,body[data-view=today] .ask .asklab{display:none}
 .schecks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 14px;margin:0 0 10px}
 .scheck{display:flex;align-items:center;gap:8px;font-size:14px;min-height:30px;cursor:pointer}
 .scheck input{width:18px;height:18px;margin:0;accent-color:var(--brand);flex:none}
+/* by elevation, powder board */
+.btab,.ptab,.ttab{width:100%;border-collapse:collapse;font-size:14px}
+.btab th,.btab td,.ptab th,.ptab td,.ttab th,.ttab td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.btab thead th,.ptab thead th,.ttab thead th{font-size:12px;color:var(--muted);font-weight:700;line-height:1.3}
+.btab td{white-space:nowrap}
+.ptab tr.cur{background:var(--clear)}
+.ptab a{font-weight:700}
+.pwin{font-size:17px;margin:0 0 8px}
+/* next 24 hours */
+.next4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.next4>div{border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+.next4 p{margin:2px 0}.next4 .ni{font-size:26px;line-height:1.2}
+@media(max-width:600px){.next4{gap:6px}.next4>div{padding:8px 4px}.next4 .small{font-size:12px}}
+/* model spread chart */
+.spread{display:block;max-width:100%;height:auto;touch-action:pan-y}
+.spread .sg{stroke:var(--line);stroke-width:1}.spread .sg.ref{stroke:var(--brandlt);stroke-dasharray:4 4}
+.spread .st{font-size:11px;fill:var(--muted)}.spread .sh{font-size:12px;font-weight:700;fill:var(--ink)}
+.spread .sband{fill:var(--accent);opacity:.2}.spread .sline{fill:none;stroke:var(--accent);stroke-width:2}
+.spread .pmax{fill:var(--accent);opacity:.25}.spread .pmed{fill:var(--accent);opacity:.85}
+.spread .sday{stroke:var(--line);stroke-dasharray:2 4}.spread .scur{stroke:var(--ink);stroke-width:1;opacity:.6}
+.sread{min-height:1.5em;margin:4px 0;font-variant-numeric:tabular-nums}
+/* weather map */
+.wxmap{height:440px;border-radius:12px;border:1px solid var(--line);background:var(--clear)}
+@media(max-width:600px){.wxmap{height:340px}}
+/* backpacking */
+.tripgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-bottom:12px}
+@media(max-width:760px){.tripgrid{grid-template-columns:1fr}}
+.tripmap{height:300px;border-radius:12px;border:1px solid var(--line);background:var(--clear)}
+.tripform{display:flex;flex-direction:column;gap:10px}
+.tripform p{margin:0}
+.tripform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+.tripform select,.tripform input{height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:15px;background:light-dark(#f4f6f5,#1a221e);color:inherit}
+.tripflags li{font-weight:400}
+.warnt{color:light-dark(#b42318,#ff8a7a);font-weight:700}
+.ttab td,.ttab th{min-width:110px}

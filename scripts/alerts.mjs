@@ -105,15 +105,47 @@ if (!before) {
   }
 }
 
+// Snow alerts: models' snow for the next 48 h at the watched ski areas and passes, checked every 3 hours.
+// One message per storm: again only after 36 hours, or if the forecast grows by half and 4 inches or more.
+const CFG = existsSync('scripts/alert-config.json') ? JSON.parse(readFileSync('scripts/alert-config.json', 'utf8')) : {};
+const snowState = before?.snow || {};
+if (CFG.snowSpots?.length && Date.now() - (snowState.checked || 0) > 3 * 3600e3) {
+  const ratio = (tF) => { const T = [[36, 5], [34, 6], [32, 8], [28, 10], [24, 12], [20, 14], [14, 15]]; if (tF >= 36) return 5; for (let i = 1; i < T.length; i++) if (tF >= T[i][0]) { const [a, x] = T[i - 1], [b, y] = T[i]; return y + (x - y) * (tF - b) / (a - b); } return 15; };
+  const sp = CFG.snowSpots, q = (k) => sp.map(k).join(',');
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => x[1])}&longitude=${q((x) => x[2])}&elevation=${q((x) => Math.round(x[3] / 3.28084))}&hourly=snowfall_water_equivalent,temperature_2m&forecast_days=3&temperature_unit=fahrenheit&precipitation_unit=inch&timeformat=unixtime&timezone=America%2FLos_Angeles`);
+    const j = r.ok ? await r.json() : null;
+    const arr = Array.isArray(j) ? j : j ? [j] : [];
+    if (arr.length === sp.length) {
+      snowState.checked = Date.now();
+      const nowS = Date.now() / 1000;
+      sp.forEach(([label, , , elev, place], k) => {
+        const h = arr[k].hourly;
+        let tot = 0; const byDay = {};
+        h.time.forEach((t, i) => { if (t < nowS || t >= nowS + 48 * 3600) return; const v = (h.snowfall_water_equivalent[i] || 0) * ratio(h.temperature_2m[i] ?? 32); tot += v;
+          const d = new Date((t - 8 * 3600) * 1000).toISOString().slice(0, 10); byDay[d] = (byDay[d] || 0) + v; });
+        const last = snowState[label];
+        const fresh = !last || Date.now() - last.at > 36 * 3600e3 || (tot >= last.inches * 1.5 && tot - last.inches >= 4);
+        if (tot >= (CFG.snow48 || 6) && fresh) {
+          const peak = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
+          const day = peak ? new Date(`${peak[0]}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) : '';
+          msgs.push({ title: `Snow coming: ${label}, about ${Math.round(tot)} in`, body: `About ${Math.round(tot)} in in the next 48 hours at ${elev.toLocaleString()} ft${day ? `, most on ${day}` : ''} (model blend, Open-Meteo). Check the road and the avalanche forecast before you go.`, pri: 3, place, tag: 'snowflake' });
+          snowState[label] = { at: Date.now(), inches: Math.round(tot) };
+        }
+      });
+    }
+  } catch (e) { console.log('snow check failed:', e.message); }
+}
+
 for (const m of msgs) {
   try {
     const r = await fetch(`https://ntfy.sh/${encodeURIComponent(TOPIC)}`, {
       method: 'POST', body: m.body,
-      headers: { Title: m.title, Priority: String(m.pri), Tags: m.pri >= 4 ? 'warning' : 'car', Click: `${APP}${m.place ? `#${m.place}` : ''}` },
+      headers: { Title: m.title, Priority: String(m.pri), Tags: m.tag || (m.pri >= 4 ? 'warning' : 'car'), Click: `${APP}${m.place ? `#${m.place}` : ''}` },
     });
     console.log('sent:', m.title, r.status);
   } catch (e) { console.log('could not send:', m.title, e.message); }
 }
 // keep the last state; a pass missing from this run keeps its old state so a gap in the data does not alert
-writeFileSync(STATE, JSON.stringify({ at: Date.now(), passes: { ...(before?.passes || {}), ...now }, iceAt: before?.iceAt || {} }, null, 1));
+writeFileSync(STATE, JSON.stringify({ at: Date.now(), passes: { ...(before?.passes || {}), ...now }, iceAt: before?.iceAt || {}, snow: snowState }, null, 1));
 console.log(`${Object.keys(now).length} passes checked, ${msgs.length} alerts`);

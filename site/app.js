@@ -709,6 +709,7 @@ async function loadHours(p, t) {
     if (t !== token) return;
     if (!hrs.length) throw new Error('no hours');
     F.hours = hrs; F.allHours = all; F.tz = tz; F.elev = elev;
+    drawNext();
     const blocks = [];
     for (let i = 0; i < 48; i += 6) {
       const b = hrs.slice(i, i + 6);
@@ -2066,13 +2067,14 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !camBox.hidden) camLoad(); });
 
 // ---------- pages ----------
-const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'ask', 'sources'];
+const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'ask', 'sources'];
 let view = SET.page !== 'last' ? SET.page : store.get('rw.view', 'today');
 function setView(v, scrollTo) {
   if (!VIEWS.includes(v)) v = 'today';
   view = v; store.set('rw.view', v); document.body.dataset.view = v;
   document.querySelectorAll('main > [data-v]').forEach((el) => el.classList.toggle('off', !el.dataset.v.split(' ').includes(v)));
   document.querySelectorAll('[data-goto-nav]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.gotoNav === v)));
+  lazyViews();
   if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ behavior: SET.motion === 'less' ? 'auto' : 'smooth', block: 'start' });
   else window.scrollTo({ top: 0 });
 }
@@ -2307,16 +2309,23 @@ function show(p) {
   P.omBase = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
   P.meteo = getJSON(`${P.omBase}&forecast_days=7&past_days=1&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,snowfall,rain,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`);
   P.meteo.then((d) => { F.om = d; }).catch(() => {});
+  P.prof = getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&forecast_days=4&${OM_UNITS}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}`);
+  P.prof.catch(() => {});
+  P.spread = getJSON(`${P.omBase}&forecast_days=10&timeformat=unixtime&hourly=temperature_2m,precipitation,wind_gusts_10m&models=${MODELS.map((m) => m.k).join(',')}`);
+  P.spread.catch(() => {});
+  spreadData = null; mapFor = null;
+  if (!TRIP.moved || TRIP.lat == null) tripFromPlace(p);
   P.meteo.catch(() => {});
   document.title = `${p.name} · Pass Report`;
   drawChips(); drawHero(); drawLinks();
-  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log', 's-odds', 's-snowsum', 's-route', 's-ice', 's-compare']) set(id, '<p class="loading">Loading</p>');
+  for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log', 's-odds', 's-snowsum', 's-route', 's-ice', 's-compare', 's-next', 's-bands', 's-spread']) set(id, '<p class="loading">Loading</p>');
   set('s-sum', '<p class="loading">Reading every source</p>');
   $('#s-sum').dataset.lvl = '';
   $('#refresh').classList.add('spin');
   drawRoute(); drawCompare();
+  loadBands(p, t); loadSpread(p, t); lazyViews();
   Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
-    if (t === token) { drawAvyWx(); drawAsk(); }
+    if (t === token) { drawAvyWx(); drawAsk(); if (F.hours) drawNext(); }
     if (t !== token) return;
     drawDays();
     summarize(p);
@@ -2394,6 +2403,7 @@ function contextText() {
   const md = F.modelDays;
   if (md) L.push(`\nSNOW BY SOURCE (in/day, ${md.days.join(', ')})\n${md.cols.map((c) => `${c.n}: ${c.vals.map((v) => (v == null ? '-' : v)).join(', ')}`).join('\n')}`);
   if (F.snotel) L.push(`\nMEASURED: ${F.snotel.depth} in snow on the ground at SNOTEL ${F.snotel.name} (${F.snotel.elev} ft), 24 h change ${F.snotel.d24} in.`);
+  if (F.bands) L.push(`\nBY ELEVATION (model air temperature at each height; snow from precipitation and temperature)\n${F.bands.rows.map((r) => `${r.n} ${r.z} ft: now ${r.now ? Math.round(r.now.t) : '?'}F, next 24 h ${r.d1 ? `${Math.round(r.d1.lo)}-${Math.round(r.d1.hi)}F, snow ${inch(r.d1.snow)} in` : '?'}, 72 h snow ${r.d3 ? inch(r.d3.snow) : '?'} in, rain ${r.d3 ? Math.round(r.d3.rain * 100) / 100 : '?'} in, wind to ${r.d1 ? Math.round(r.d1.wind) : '?'} mph`).join('\n')}`);
   const avy = document.querySelector('#s-avy .body');
   if (avy) L.push(`\nAVALANCHE FORECAST\n${avy.innerText.replace(/\n{2,}/g, '\n').trim().slice(0, 1800)}`);
   if (F.alerts?.length) L.push(`\nNWS ALERTS: ${F.alerts.map((a) => `${a.event} until ${a.ends || '?'}`).join('; ')}`);
@@ -2560,10 +2570,10 @@ $('#star').addEventListener('click', () => {
 
 // ---------- the settings panel ----------
 // cards a person can turn off, by page (the main card of each page is not in the list)
-const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-days', 'Day by day'], ['s-cam1', 'Nearest road camera'], ['s-plan', 'When are you crossing?'], ['s-ask', 'Ask Claude (on Today and its own page)']]],
+const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'], ['s-days', 'Day by day'], ['s-cam1', 'Nearest road camera'], ['s-plan', 'When are you crossing?'], ['s-ask', 'Ask Claude (on Today and its own page)']]],
   ['Road', [['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
-  ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion']]],
-  ['Snow report', [['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
+  ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion'], ['s-spread', 'Every model, 10 days'], ['s-map', 'Map']]],
+  ['Snow report', [['s-powder', 'Powder board'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 function settingsHTML() {
   const tog = (k, label, sub, on = 'yes', off = 'no') => `<label class="sopt stog"><input type="checkbox" data-tog="${k}" data-on="${on}" data-off="${off}"${SET[k] === on ? ' checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
   const opt = (k, v, label, sub) => `<label class="sopt"><input type="radio" name="${k}" value="${v}"${String(SET[k]) === String(v) ? ' checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
@@ -2587,7 +2597,7 @@ function settingsHTML() {
     <section><h3>Your vehicle</h3><div class="slist">${opt('vehicle', 'std', 'Standard', 'Ratings assume chains when a rule requires them.')}${opt('vehicle', 'traction', 'AWD or 4WD with traction tires', 'Mountain-snowflake or M+S tires. Where a chain rule accepts traction tires or AWD in place of chains, the rating counts that (it is still a snowy road).')}</div></section>
     <section><h3>Driving speed for "when you get there"</h3><div class="sseg">${opt('mph', 45, 'Careful, 45 mph')}${opt('mph', 55, 'Normal, 55 mph')}${opt('mph', 65, 'Freeway, 65 mph')}</div></section>
     <section><h3>Open the app on</h3><div class="srow"><label>Place <select id="setstart"><option value="last"${SET.start === 'last' ? ' selected' : ''}>The last place I looked at</option>${places.map((p) => `<option value="${esc(p.id)}"${SET.start === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-      <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['avalanche', 'Avalanche']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
+      <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['avalanche', 'Avalanche'], ['trip', 'Backpacking']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
     <section><h3>Phone alerts</h3><p class="small">Alerts come through the free <b>ntfy</b> app: a message when a chain rule, closure, road rating band or black-ice risk changes on Willamette, Santiam, Mt Bachelor road, Government Camp, US 97 south of Bend or Snoqualmie. Subscribe in ntfy to your alert topic, the same name saved as the NTFY_TOPIC secret on GitHub. The topic is not shown here because this page is public.</p></section>
     <section><h3>Your data on this device</h3><div class="sbtns"><button type="button" class="sbtn" data-set="clearchecks"${checks ? '' : ' disabled'}>Clear my rating checks (${checks})</button><button type="button" class="sbtn" data-set="clearcache">Clear saved offline data</button><button type="button" class="sbtn" data-set="reset">Reset all settings</button></div>
       <p class="small muted">Saved places, settings and your rating checks stay in this browser only. Units are US (°F, inches, mph, feet).</p></section>`;
@@ -2631,6 +2641,440 @@ setInterval(() => { if (document.visibilityState === 'visible' && current) { for
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && current && cache.or && Date.now() - cache.or.t > 10 * 60e3) { for (const k in cache) delete cache[k]; show(current); }
 });
+
+// ======================================================================================
+// Forecast by elevation, powder board, next 24 hours, model spread chart, map, backpacking
+// ======================================================================================
+// Temperatures and winds aloft come from the model's pressure levels (real heights each hour),
+// so a valley inversion shows up as warmer air higher up instead of a made-up fixed lapse rate.
+const PLV = [925, 850, 800, 750, 700, 650, 600, 550];
+const PL_VARS = PLV.flatMap((l) => [`temperature_${l}hPa`, `geopotential_height_${l}hPa`, `wind_speed_${l}hPa`]).join(',');
+const OM_UNITS = 'temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph&timeformat=unixtime&timezone=auto';
+// temperature (°F) and wind (mph) at height zFt for hour i
+function atHeight(d, i, zFt) {
+  const h = d.hourly, g = ft(d.elevation || 0);
+  const pts = [];
+  if (h.temperature_2m?.[i] != null) pts.push([g, h.temperature_2m[i], h.wind_speed_10m?.[i] ?? null]);
+  for (const l of PLV) {
+    const z = h[`geopotential_height_${l}hPa`]?.[i], t = h[`temperature_${l}hPa`]?.[i];
+    if (z == null || t == null) continue;
+    const zf = ft(z);
+    if (zf > g + 150) pts.push([zf, t, h[`wind_speed_${l}hPa`]?.[i] ?? null]); // levels underground are made up by the model
+  }
+  if (!pts.length) return null;
+  pts.sort((a, b) => a[0] - b[0]);
+  if (zFt <= pts[0][0]) return { t: pts[0][1] + (pts[0][0] - zFt) * 0.0035, w: pts[0][2] }; // below the model's ground: 3.5°F per 1,000 ft
+  for (let k = 1; k < pts.length; k++) if (zFt <= pts[k][0]) {
+    const [z0, t0, w0] = pts[k - 1], [z1, t1, w1] = pts[k], f = (zFt - z0) / (z1 - z0);
+    return { t: t0 + (t1 - t0) * f, w: w0 != null && w1 != null ? w0 + (w1 - w0) * f : (w1 ?? w0) };
+  }
+  const top = pts[pts.length - 1];
+  return { t: top[1], w: top[2] };
+}
+// share of precipitation that falls as snow at a temperature: all of it at 33°F or colder, none at 38°F or warmer
+const snowShare = (tF) => (tF <= 33 ? 1 : tF >= 38 ? 0 : (38 - tF) / 5);
+// top of the lifts (ft), for ski areas whose base is in the mountain list; approximate published figures
+const SUMMITS = [
+  [/meadows/i, 'Mt Hood Meadows', 5300, 7300], [/timberline|government camp|mt hood \//i, 'Timberline', 5960, 8540], [/bachelor/i, 'Mt Bachelor', 6300, 9065],
+  [/hoodoo|santiam/i, 'Hoodoo', 4668, 5703], [/willamette/i, 'Willamette Pass Resort', 5128, 6683], [/ashland/i, 'Mt Ashland', 6350, 7533],
+  [/anthony lakes/i, 'Anthony Lakes', 7100, 8000], [/snoqualmie|alpental/i, 'Snoqualmie (Alpental top)', 3022, 5420], [/stevens/i, 'Stevens Pass', 4061, 5845],
+  [/crystal mountain/i, 'Crystal Mountain', 4400, 7012], [/mt baker ski|mount baker ski/i, 'Mt Baker', 4200, 5089], [/mission ridge/i, 'Mission Ridge', 4570, 6820],
+  [/schweitzer/i, 'Schweitzer', 4700, 6400], [/bogus/i, 'Bogus Basin', 5800, 7582], [/sun valley/i, 'Sun Valley', 5750, 9150], [/palisades/i, 'Palisades Tahoe', 6200, 9050],
+  [/heavenly/i, 'Heavenly', 6540, 10067], [/kirkwood/i, 'Kirkwood', 7800, 9800], [/mammoth/i, 'Mammoth', 8900, 11053], [/^alta$/i, 'Alta', 8530, 10550],
+  [/snowbird/i, 'Snowbird', 7760, 11000], [/park city/i, 'Park City', 6900, 10026], [/jackson hole/i, 'Jackson Hole', 6311, 10450], [/big sky/i, 'Big Sky', 7500, 11166],
+  [/whitefish/i, 'Whitefish', 4464, 6817], [/^vail/i, 'Vail', 8120, 11570], [/breckenridge/i, 'Breckenridge', 9600, 12998], [/wolf creek/i, 'Wolf Creek', 10300, 11904],
+  [/whistler/i, 'Whistler (Whistler Peak)', 2214, 7160], [/cypress/i, 'Cypress', 3000, 4720], [/grouse/i, 'Grouse', 3700, 4100], [/seymour/i, 'Mt Seymour', 3300, 4140],
+  [/big white/i, 'Big White', 5706, 7606], [/sun peaks/i, 'Sun Peaks', 4100, 6824], [/revelstoke/i, 'Revelstoke', 1680, 7300], [/lake louise/i, 'Lake Louise', 5400, 8650],
+  [/sunshine village/i, 'Sunshine Village', 5440, 8954]];
+function bandsFor(p, elevFt) {
+  const r = SUMMITS.find(([re]) => re.test(p.name || ''));
+  const e = Math.round(elevFt || p.elevFt || 0);
+  if (r) {
+    const [, n, base, top] = r, mid = Math.round((base + top) / 200) * 100;
+    const b = [{ n: 'Top of the lifts', z: top }, { n: 'Mid-mountain', z: mid }, { n: 'Base', z: base }];
+    if (Math.abs(e - base) > 300) b.push({ n: p.name.split(' / ').pop(), z: e });
+    return { resort: n, bands: b.sort((x, y) => y.z - x.z) };
+  }
+  return { resort: null, bands: [{ n: '3,000 ft higher', z: e + 3000 }, { n: '1,500 ft higher', z: e + 1500 }, { n: 'This spot', z: e }] };
+}
+// sum one band over hours [a, b): high, low, snow, rain, top wind
+function bandStats(d, z, a, b) {
+  const o = { hi: -1e9, lo: 1e9, snow: 0, rain: 0, wind: 0 };
+  d.hourly.time.forEach((s, i) => {
+    const t = s * 1000;
+    if (t < a || t >= b) return;
+    const v = atHeight(d, i, z);
+    if (!v) return;
+    o.hi = Math.max(o.hi, v.t); o.lo = Math.min(o.lo, v.t); o.wind = Math.max(o.wind, v.w || 0);
+    const q = d.hourly.precipitation?.[i] || 0, sh = snowShare(v.t);
+    o.snow += q * sh * snowRatio(v.t); o.rain += q * (1 - sh);
+  });
+  return o.hi > -1e9 ? o : null;
+}
+async function loadBands(p, t) {
+  try {
+    const d = await P.prof;
+    if (t !== token || !d?.hourly) throw new Error('no data');
+    const now = Date.now(), H = 3600e3;
+    const { resort, bands } = bandsFor(p, F.elev || p.elevFt || ft(d.elevation || 0));
+    const nowI = d.hourly.time.findIndex((s) => s * 1000 > now - H);
+    const rows = bands.map((b) => ({ ...b, now: atHeight(d, Math.max(0, nowI), b.z), d1: bandStats(d, b.z, now, now + 24 * H), d3: bandStats(d, b.z, now, now + 72 * H) }));
+    F.bands = { resort, rows };
+    const T = (v) => (v == null ? '–' : `${Math.round(v)}°`);
+    const sn = (v) => (v < 0.1 ? '0' : `${inch(v)}″`);
+    set('s-bands', `<p class="small">${resort ? `${esc(resort)}, from the base to the top of the lifts.` : 'This spot and the slopes above it. Search a ski area by name to get its base and top.'} Temperatures and wind come from the model's air temperatures at each height, hour by hour, so a cold valley under warmer air higher up shows correctly.</p>
+      <div class="scroll"><table class="btab"><thead><tr><th>Elevation</th><th>Now</th><th>Next 24 h<br><span class="small muted">low – high</span></th><th>Snow 24 h</th><th>Snow 72 h</th><th>Rain 72 h</th><th>Wind, 24 h<br><span class="small muted">strongest</span></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><th>${esc(r.n)}<br><span class="small muted">${r.z.toLocaleString()} ft</span></th><td><b>${T(r.now?.t)}</b></td><td>${r.d1 ? `${T(r.d1.lo)} – ${T(r.d1.hi)}` : '–'}</td>
+        <td>${r.d1 ? sn(r.d1.snow) : '–'}</td><td><b>${r.d3 ? sn(r.d3.snow) : '–'}</b></td><td>${r.d3 ? (r.d3.rain >= 0.01 ? `${Math.round(r.d3.rain * 100) / 100}″` : '0') : '–'}</td><td>${r.d1 ? `${Math.round(r.d1.wind)} mph` : '–'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="small muted">From the Open-Meteo model blend. Snow uses the same snow-to-water table as the rest of the page: all snow at 33°F or colder, all rain at 38°F or warmer. Upslope snow on the mountain itself can be heavier than the model shows, and wind is the free air at that height (ridges and exposed lifts), not sheltered trees.</p>`);
+  } catch { if (t === token) set('s-bands', fail('the forecast by elevation', 'https://open-meteo.com/')); }
+}
+
+// ---------- powder board: every saved place, ranked by snow coming ----------
+let powderCache = null;
+async function loadPowder() {
+  const list = allPlaces();
+  if (!list.length) { set('s-powder', '<p class="muted">Save a few places (the ☆ Save button) and they show up here, ranked by the snow coming.</p>'); return; }
+  const at = list.map((p) => { const r = SUMMITS.find(([re]) => re.test(p.name)); return { p, z: r ? Math.round((r[2] + r[3]) / 200) * 100 : p.elevFt, mid: !!r }; });
+  const key = at.map((x) => `${x.p.id}:${x.z}`).join('|');
+  try {
+    if (!powderCache || powderCache.key !== key || Date.now() - powderCache.t > 30 * 60e3) {
+      const q = (f) => at.map(f).join(',');
+      const r = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => x.p.lat.toFixed(4))}&longitude=${q((x) => x.p.lon.toFixed(4))}&elevation=${q((x) => (x.z ? Math.round(x.z / 3.28084) : 'nan'))}&hourly=snowfall_water_equivalent,temperature_2m&forecast_days=7&${OM_UNITS}`);
+      powderCache = { key, t: Date.now(), d: Array.isArray(r) ? r : [r] };
+    }
+    const now = Date.now(), H = 3600e3;
+    const rows = at.map((x, k) => {
+      const d = powderCache.d[k], h = d?.hourly;
+      if (!h) return null;
+      const s = { 24: 0, 48: 0, 168: 0 }, days = {};
+      h.time.forEach((tm, i) => {
+        const t = tm * 1000, v = (h.snowfall_water_equivalent[i] || 0) * snowRatio(h.temperature_2m[i] ?? 32);
+        if (t < now - H) return;
+        for (const w of [24, 48, 168]) if (t < now + w * H) s[w] += v;
+        const dk = dayKey(t, d.timezone); days[dk] = (days[dk] || 0) + v;
+      });
+      const next = Object.entries(days).sort().find(([, v]) => v >= 1);
+      return { ...x, s, next: next ? next[0] : null, elev: x.z || ft(d.elevation || 0) };
+    }).filter(Boolean).sort((a, b) => b.s[48] - a.s[48] || b.s[168] - a.s[168]);
+    const top = rows[0];
+    set('s-powder', `${top && top.s[48] >= 3 ? `<p class="pwin">Most snow in 48 hours: <b>${esc(top.p.name)}</b>, about ${inch(top.s[48])} in.</p>` : top && top.s[168] >= 3 ? `<p class="pwin">Most snow this week: <b>${esc([...rows].sort((a, b) => b.s[168] - a.s[168])[0].p.name)}</b>.</p>` : '<p class="pwin">No big snow in the next 48 hours at your places.</p>'}
+      <div class="scroll"><table class="ptab"><thead><tr><th>Place</th><th>24 h</th><th>48 h</th><th>7 days</th><th>Next 1″+ day</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr${current?.id === r.p.id ? ' class="cur"' : ''}><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? 'mid-mountain, ' : ''}${r.elev.toLocaleString()} ft</span></th>
+        <td>${inch(r.s[24])}″</td><td><b>${inch(r.s[48])}″</b></td><td>${inch(r.s[168])}″</td><td>${r.next ? esc(fmtDay(r.next)) : '<span class="muted">none</span>'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="small muted">Open-Meteo model blend at each place's elevation (mid-mountain for ski areas), with the same snow-to-water table as the rest of the page. For a closer look, open a place and check Snow report. Phone alerts for a big snow at the watched passes and ski areas come through ntfy.</p>`);
+  } catch { set('s-powder', fail('the powder board', 'https://open-meteo.com/')); }
+}
+
+// ---------- the next 24 hours in four parts, with daylight and refreeze ----------
+function drawNext() {
+  const hrs = F.hours || [], tz = F.tz;
+  if (!hrs.length) { set('s-next', fail('the hourly forecast', 'https://www.weather.gov/')); return; }
+  const now = Date.now(), H = 3600e3, lh = localHour(now, tz);
+  const names = ['Overnight', 'Morning', 'Afternoon', 'Evening'];
+  const start = now - (lh % 6) * H - (now % H);
+  const parts = [0, 1, 2, 3].map((k) => {
+    const a = start + k * 6 * H, b = a + 6 * H, hs = hrs.filter((h) => h.t >= Math.max(a, now - H) && h.t < b);
+    if (!hs.length) return null;
+    const blk = Math.floor(((lh + k * 6) % 24) / 6);
+    const temps = hs.map((h) => h.temp).filter((v) => v != null);
+    const snow = hs.reduce((s, h) => s + (h.snow || 0), 0), rain = hs.filter((h) => h.type === 'rain' || h.type === 'mix').reduce((s, h) => s + (h.qpf || 0), 0);
+    const type = snow >= 0.1 ? (rain >= 0.02 ? 'mix' : 'snow') : rain >= 0.02 ? 'rain' : 'dry';
+    const codes = hs.map((h) => h.code).filter((v) => v != null), code = codes.sort((x, y) => codes.filter((c) => c === y).length - codes.filter((c) => c === x).length)[0];
+    const night = blk === 0 || blk === 3;
+    const ic = icon(type, code, night);
+    return { n: k === 0 ? `Rest of ${names[blk].toLowerCase()}` : names[blk], lo: Math.min(...temps), hi: Math.max(...temps), snow, rain, gust: Math.max(0, ...hs.map((h) => h.gust || 0)), ic, word: iconWord[ic] || '' };
+  }).filter(Boolean);
+  // daylight and the refreeze after dark
+  const days = (F.om?.daily?.time || []).map((d, i) => ({ rise: F.om.daily.sunrise[i] * 1000, set: F.om.daily.sunset[i] * 1000 }));
+  const clock = (t) => fmtIn(t, tz, { hour: 'numeric', minute: '2-digit' });
+  const up = days.find((d) => now >= d.rise && now < d.set), nextDay = days.find((d) => d.rise > now);
+  let sun = '', freeze = '';
+  const wetRoad = /wet|slush|snow|ice|icy/i.test(`${F.road?.text || ''} ${F.road?.sub || ''}`);
+  const dur = (ms) => `${Math.floor(ms / H)} h ${Math.round((ms % H) / 60e3)} min`;
+  let a = null, b = null;
+  if (up) {
+    sun = `Daylight until <b>${clock(up.set)}</b> (${dur(up.set - now)} left), ${dur(up.set - up.rise)} of daylight today.`;
+    a = up.set; b = nextDay?.rise || up.set + 15 * H;
+  } else if (nextDay) {
+    sun = `Dark now. Sunrise <b>${clock(nextDay.rise)}</b>, sunset ${clock(nextDay.set)}: ${dur(nextDay.set - nextDay.rise)} of daylight tomorrow.`;
+    a = now; b = nextDay.rise;
+  }
+  if (a) {
+    const night = hrs.filter((h) => h.t >= a - H && h.t < b && h.temp != null);
+    const before = [...(F.past || []), ...hrs].filter((h) => h.t >= a - 6 * H && h.t < a);
+    const wet = wetRoad || before.some((h) => (h.qpf || 0) > 0.01) || night.some((h) => (h.qpf || 0) > 0.01);
+    if (night.length) {
+      const low = night.reduce((m, h) => (h.temp < m.temp ? h : m), night[0]), first = night.find((h) => h.temp <= 32);
+      const already = !up && night[0].temp <= 32;
+      if (already) freeze = `Below freezing now, ${Math.round(low.temp)}°F by ${clock(low.t)}.${wet ? ' <b>Wet or snowy road is icy.</b>' : ' Any wet patches are frozen.'}`;
+      else if (first) freeze = `${wet ? '<b>Refreeze after dark:</b>' : 'After dark:'} 32°F by ${clock(first.t)}, ${Math.round(low.temp)}°F by ${clock(low.t)}.${wet ? ' Wet road turns icy.' : ' Any wet patches freeze.'}`;
+      else freeze = `Stays above freezing tonight (low ${Math.round(low.temp)}°F).`;
+    }
+  }
+  set('s-next', `<div class="next4">${parts.map((x) => `<div><p class="small muted">${esc(x.n)}</p><p class="ni" aria-hidden="true">${x.ic}</p><p><b>${Math.round(x.hi)}°</b>${Math.round(x.lo) !== Math.round(x.hi) ? ` <span class="muted">/ ${Math.round(x.lo)}°</span>` : ''}</p>
+    <p class="small">${x.snow >= 0.1 ? `${inch(x.snow)}″ snow` : x.rain >= 0.02 ? `${Math.round(x.rain * 100) / 100}″ rain` : esc(x.word)}</p><p class="small muted">${x.gust >= 15 ? `gusts ${Math.round(x.gust)} mph` : '&nbsp;'}</p></div>`).join('')}</div>
+    ${sun ? `<p class="small">${up ? '☀️' : '🌅'} ${sun}</p>` : ''}${freeze ? `<p class="small">🌙 ${freeze}</p>` : ''}`);
+}
+
+// ---------- every model's temperature, precipitation and gusts for 10 days ----------
+let spreadData = null;
+async function loadSpread(p, t) {
+  try {
+    const d = await P.spread;
+    if (t !== token) return;
+    const ks = MODELS.map((m) => m.k).filter((k) => d.hourly[`temperature_2m_${k}`]?.some((v) => v != null));
+    if (!ks.length) throw new Error('no models');
+    const time = d.hourly.time.map((s) => s * 1000), now = Date.now() - 3600e3;
+    const stat = (name) => time.map((tm, i) => {
+      const v = ks.map((k) => d.hourly[`${name}_${k}`]?.[i]).filter((x) => x != null).sort((a, b) => a - b);
+      return v.length ? { lo: v[0], hi: v[v.length - 1], med: v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2, n: v.length } : null;
+    });
+    const i0 = time.findIndex((tm) => tm >= now);
+    const temp = stat('temperature_2m').slice(i0), gust = stat('wind_gusts_10m').slice(i0), tt = time.slice(i0);
+    // precipitation per 6 hours, each model summed first
+    const p6 = [];
+    for (let i = 0; i < tt.length; i += 6) {
+      const sums = ks.map((k) => { let s = 0, any = false; for (let j = i; j < Math.min(i + 6, tt.length); j++) { const v = d.hourly[`precipitation_${k}`]?.[i0 + j]; if (v != null) { s += v; any = true; } } return any ? s : null; }).filter((x) => x != null).sort((a, b) => a - b);
+      p6.push(sums.length ? { t: tt[i], lo: sums[0], hi: sums[sums.length - 1], med: sums[Math.floor(sums.length / 2)] } : null);
+    }
+    spreadData = { tt, temp, gust, p6, tz: d.timezone, n: ks.length, names: ks.map((k) => MODELS.find((m) => m.k === k).n) };
+    drawSpread();
+  } catch { if (t === token) set('s-spread', fail('the model comparison', 'https://open-meteo.com/')); }
+}
+function drawSpread() {
+  const S = spreadData, box = document.querySelector('#s-spread .body');
+  if (!S || !box) return;
+  const W = Math.max(300, Math.round(box.clientWidth || 600)), L = 38, R = 10, iw = W - L - R;
+  const n = S.tt.length, x = (i) => L + (i / Math.max(1, n - 1)) * iw;
+  const panel = (y0, h, rows, lo, hi, opt) => {
+    const y = (v) => y0 + h - ((v - lo) / (hi - lo || 1)) * h;
+    let s = '';
+    for (const g of opt.grid) s += `<line x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}" class="sg${opt.ref === g ? ' ref' : ''}"/><text x="${L - 6}" y="${y(g) + 4}" text-anchor="end" class="st">${g}${opt.unit}</text>`;
+    if (opt.band) {
+      const seg = []; let cur = [];
+      rows.forEach((r, i) => { if (r) cur.push([i, r]); else if (cur.length) { seg.push(cur); cur = []; } });
+      if (cur.length) seg.push(cur);
+      for (const c of seg) {
+        s += `<path class="sband" d="M${c.map(([i, r]) => `${x(i).toFixed(1)},${y(r.hi).toFixed(1)}`).join('L')}L${c.reverse().map(([i, r]) => `${x(i).toFixed(1)},${y(r.lo).toFixed(1)}`).join('L')}Z"/>`;
+        c.reverse();
+        s += `<path class="sline" d="M${c.map(([i, r]) => `${x(i).toFixed(1)},${y(r.med).toFixed(1)}`).join('L')}"/>`;
+      }
+    }
+    return { s, y };
+  };
+  const tv = S.temp.filter(Boolean), tlo = Math.floor(Math.min(...tv.map((r) => r.lo)) / 10) * 10, thi = Math.ceil(Math.max(...tv.map((r) => r.hi)) / 10) * 10;
+  const tg = []; for (let g = tlo; g <= thi; g += thi - tlo > 40 ? 20 : 10) tg.push(g);
+  const T = panel(26, 140, S.temp, tlo, thi, { band: true, grid: tg, unit: '°', ref: tg.includes(32) ? 32 : null });
+  const pmax = Math.max(0.1, ...S.p6.filter(Boolean).map((r) => r.hi)), pTop = pmax <= 0.25 ? 0.25 : pmax <= 0.5 ? 0.5 : Math.ceil(pmax);
+  const Py = (v) => 208 + 64 - (v / pTop) * 64, bw = Math.max(2, iw / S.p6.length - 2);
+  let ps = `<line x1="${L}" x2="${W - R}" y1="${Py(0)}" y2="${Py(0)}" class="sg"/><text x="${L - 6}" y="${Py(pTop) + 4}" text-anchor="end" class="st">${pTop}″</text>`;
+  S.p6.forEach((r, k) => { if (!r) return; const cx = x(k * 6) + 1; ps += `<rect class="pmax" x="${cx}" y="${Py(r.hi)}" width="${bw}" height="${Py(0) - Py(r.hi)}"/><rect class="pmed" x="${cx}" y="${Py(r.med)}" width="${bw}" height="${Py(0) - Py(r.med)}"/>`; });
+  const gv = S.gust.filter(Boolean), ghi = Math.max(20, Math.ceil(Math.max(...gv.map((r) => r.hi)) / 10) * 10);
+  const G = panel(312, 60, S.gust, 0, ghi, { band: true, grid: [0, ghi / 2, ghi].map(Math.round), unit: '' });
+  let days = '';
+  S.tt.forEach((tm, i) => { if (localHour(tm, S.tz) === 0) days += `<line x1="${x(i)}" x2="${x(i)}" y1="22" y2="374" class="sday"/><text x="${x(i) + 4}" y="392" class="st">${esc(fmtIn(tm, S.tz, { weekday: 'short' }))}</text>`; });
+  // where the models start to disagree on temperature by more than 10°F
+  const split = S.temp.findIndex((r) => r && r.hi - r.lo > 10);
+  const sum = split < 0 ? `The ${S.n} models stay within 10°F of each other for all ${Math.round(n / 24)} days.` : split < 24 ? `The models already disagree by more than 10°F in the next day: treat the temperature forecast loosely.` : `The models agree within 10°F until ${esc(fmtIn(S.tt[split], S.tz, { weekday: 'long' }))}, then spread out. After that, use the range, not a single number.`;
+  box.innerHTML = `<p class="small">${sum}</p>
+    <div class="sread small" aria-live="polite">Point at the chart for the numbers at any hour.</div>
+    <svg class="spread" viewBox="0 0 ${W} 400" width="${W}" height="400" role="img" aria-label="Temperature, precipitation and gusts from ${S.n} models over 10 days">
+      <text x="${L}" y="13" class="sh">Temperature, °F</text>${T.s}
+      <text x="${L}" y="198" class="sh">Rain or melted snow, inches per 6 h</text>${ps}
+      <text x="${L}" y="302" class="sh">Wind gusts, mph</text>${G.s}${days}
+      <line class="scur" x1="0" x2="0" y1="22" y2="374" visibility="hidden"/>
+    </svg>
+    <p class="small">Shaded band: lowest to highest model. Line: the middle model. Bars: dark is the middle model, light is the wettest.</p>
+    <p class="small muted">Models: ${esc(S.names.join(', '))}, from Open-Meteo at this spot's elevation. Shorter-range models drop out after about 7 days, so the band can narrow late in the chart only because fewer models are left.</p>`;
+  const svg = box.querySelector('svg'), cur = svg.querySelector('.scur'), read = box.querySelector('.sread');
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect(), px = ((ev.touches?.[0] || ev).clientX - r.left) * (W / r.width);
+    const i = Math.max(0, Math.min(n - 1, Math.round(((px - L) / iw) * (n - 1))));
+    cur.setAttribute('x1', x(i)); cur.setAttribute('x2', x(i)); cur.setAttribute('visibility', 'visible');
+    const tp = S.temp[i], g = S.gust[i], pr = S.p6[Math.floor(i / 6)];
+    read.textContent = `${fmtIn(S.tt[i], S.tz, { weekday: 'short', hour: 'numeric' })}: ${tp ? `${Math.round(tp.lo)}–${Math.round(tp.hi)}°F (middle ${Math.round(tp.med)}°F)` : ''}${pr ? ` · ${Math.round(pr.med * 100) / 100}–${Math.round(pr.hi * 100) / 100} in in that 6 h` : ''}${g ? ` · gusts ${Math.round(g.lo)}–${Math.round(g.hi)} mph` : ''}`;
+  };
+  svg.addEventListener('mousemove', move); svg.addEventListener('touchmove', move, { passive: true }); svg.addEventListener('click', move);
+}
+let spreadW = 0;
+new ResizeObserver(() => { const w = document.querySelector('#s-spread .body')?.clientWidth || 0; if (spreadData && w && Math.abs(w - spreadW) > 4) { spreadW = w; drawSpread(); } }).observe(document.getElementById('s-spread'));
+
+// the map, powder board and trip page load only when their page is open
+let mapFor = null;
+function lazyViews() {
+  if (!current) return;
+  if (view === 'weather' && mapFor !== token) { mapFor = token; drawWxMap(current, token); }
+  if (view === 'snow') loadPowder();
+  if (view === 'trip') showTrip();
+}
+// ---------- map: NWS warnings, and a quick forecast for any point you tap ----------
+let wmap = null;
+const zoneGeo = {};
+const NEAR_STATES = { OR: 'OR,WA,ID,CA,NV', WA: 'WA,OR,ID', ID: 'ID,WA,OR,MT,NV,UT,WY', CA: 'CA,OR,NV,AZ', NV: 'NV,CA,OR,ID,UT,AZ', MT: 'MT,ID,WY', UT: 'UT,ID,NV,AZ,CO,WY', CO: 'CO,UT,WY,NM', WY: 'WY,MT,ID,UT,CO', AZ: 'AZ,CA,NV,UT,NM', NM: 'NM,AZ,CO' };
+const WARN_COL = (ev) => (/warning/i.test(ev) ? '#d62828' : /watch/i.test(ev) ? '#f08c00' : /advisory/i.test(ev) ? '#d4a700' : '#6c757d');
+const usgsLayer = (n, extra = '') => L.tileLayer(`https://basemap.nationalmap.gov/arcgis/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, attribution: `Map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS</a>${extra}` });
+// a quick forecast at any point: elevation, now, and snow for 3 days
+async function pointForecast(lat, lon) {
+  const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,weather_code,wind_gusts_10m&hourly=snowfall_water_equivalent,temperature_2m,precipitation&forecast_days=3&${OM_UNITS}`);
+  const days = {};
+  d.hourly.time.forEach((s, i) => { const k = dayKey(s * 1000, d.timezone); const v = days[k] ||= { snow: 0, rain: 0 }; const tf = d.hourly.temperature_2m[i] ?? 32;
+    v.snow += (d.hourly.snowfall_water_equivalent[i] || 0) * snowRatio(tf); v.rain += Math.max(0, (d.hourly.precipitation[i] || 0) - (d.hourly.snowfall_water_equivalent[i] || 0)); });
+  return { elev: ft(d.elevation || 0), t: d.current.temperature_2m, code: d.current.weather_code, gust: d.current.wind_gusts_10m, days: Object.entries(days).sort().slice(0, 3) };
+}
+async function drawWxMap(p, t) {
+  const body = document.querySelector('#s-map .body');
+  body.innerHTML = `<div id="wxmap" class="wxmap"></div>
+    <div class="rlegend small" id="warnkey"><b>Warnings</b><span><i style="background:#d62828"></i>Warning</span><span><i style="background:#f08c00"></i>Watch</span><span><i style="background:#d4a700"></i>Advisory</span><span><i style="background:#6c757d"></i>Other</span><span class="muted" id="warncount"></span></div>
+    <p class="small muted">Tap or click anywhere on the map for that spot's elevation, weather now and snow for 3 days, with a link to its full report.</p>`;
+  try {
+    await loadLeaflet();
+    if (t !== token) return;
+    if (wmap) { wmap.remove(); wmap = null; }
+    wmap = L.map('wxmap', { scrollWheelZoom: false, dragging: !L.Browser.mobile, maxZoom: 15 }).setView([p.lat, p.lon], 8);
+    wmap.attributionControl.setPrefix('');
+    const topo = usgsLayer('USGSTopo', ' · Warnings: NWS'), sat = usgsLayer('USGSImageryOnly', ' · Warnings: NWS');
+    (SET.map === 'sat' ? sat : topo).addTo(wmap);
+    const warn = L.layerGroup().addTo(wmap);
+    L.control.layers({ Topo: topo, Satellite: sat }, { 'NWS warnings': warn }, { position: 'topright' }).addTo(wmap);
+    L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#1d4ed8', fillOpacity: 1 }).bindTooltip(esc(p.name)).addTo(wmap);
+    new ResizeObserver(() => wmap && wmap.invalidateSize()).observe(document.getElementById('wxmap'));
+    wmap.on('click', async (e) => {
+      const { lat, lng } = e.latlng, pop = L.popup().setLatLng(e.latlng).setContent('<p class="small">Loading…</p>').openOn(wmap);
+      try {
+        const f = await pointForecast(lat, lng);
+        pop.setContent(`<p class="small"><b>${f.elev.toLocaleString()} ft</b> · ${lat.toFixed(3)}, ${lng.toFixed(3)}<br>Now ${Math.round(f.t)}°F, ${esc(WMO[f.code] || '')}${f.gust ? `, gusts ${Math.round(f.gust)} mph` : ''}<br>Snow: ${f.days.map(([k, v]) => `${esc(fmtDay(k))} ${inch(v.snow)}″`).join(' · ')}${f.days.some(([, v]) => v.rain >= 0.05) ? `<br>Rain: ${f.days.map(([k, v]) => `${esc(fmtDay(k))} ${Math.round(v.rain * 100) / 100}″`).join(' · ')}` : ''}<br><a href="#@${lat.toFixed(4)},${lng.toFixed(4)}">Open the full report for this spot</a></p>`);
+      } catch { pop.setContent('<p class="small">The forecast for this spot could not load.</p>'); }
+    });
+    // warnings: NWS alerts for this state and its neighbors; most winter alerts cover forecast zones, so fetch their outlines
+    const pt = await P.point;
+    const st = pt?.properties?.relativeLocation?.properties?.state;
+    if (!st) { $('#warncount').textContent = 'US only'; return; }
+    const area = NEAR_STATES[st] || st;
+    const d = await getJSON(`https://api.weather.gov/alerts/active?area=${area}&status=actual`);
+    if (t !== token) return;
+    const feats = d.features.filter((f) => !/test/i.test(f.properties.event));
+    const zones = [...new Set(feats.filter((f) => !f.geometry).flatMap((f) => f.properties.affectedZones || []))].filter((z) => !(z in zoneGeo)).slice(0, 150);
+    for (let i = 0; i < zones.length; i += 8) await Promise.all(zones.slice(i, i + 8).map((z) => getJSON(z).then((r) => { zoneGeo[z] = r.geometry; }).catch(() => { zoneGeo[z] = null; })));
+    if (t !== token) return;
+    const rank = (ev) => (/warning/i.test(ev) ? 3 : /watch/i.test(ev) ? 2 : /advisory/i.test(ev) ? 1 : 0);
+    feats.sort((a, b) => rank(a.properties.event) - rank(b.properties.event));
+    let n = 0;
+    for (const f of feats) {
+      const g = f.geometry ? [f.geometry] : (f.properties.affectedZones || []).map((z) => zoneGeo[z]).filter(Boolean);
+      if (!g.length) continue;
+      n++;
+      const c = WARN_COL(f.properties.event), ends = f.properties.ends || f.properties.expires;
+      for (const geom of g) L.geoJSON(geom, { style: { color: c, weight: 1, fillColor: c, fillOpacity: 0.22 } })
+        .bindTooltip(`<b>${esc(f.properties.event)}</b><br>${esc((f.properties.areaDesc || '').slice(0, 120))}${ends ? `<br>Until ${esc(fmtTime(ends))}` : ''}`, { sticky: true }).addTo(warn);
+    }
+    const cnt = (re) => feats.filter((f) => re.test(f.properties.event)).length;
+    $('#warncount').textContent = feats.length ? `${cnt(/warning/i)} warnings, ${cnt(/watch/i)} watches, ${cnt(/advisory/i)} advisories in ${area.replace(/,/g, ', ')}` : `None active in ${area.replace(/,/g, ', ')}`;
+  } catch { const b = document.getElementById('warncount'); if (b) b.textContent = 'Warnings could not load.'; }
+}
+
+// ---------- backpacking: nights at camp, days on the trail ----------
+const TRIP = { lat: null, lon: null, name: '', camp: null, high: null, start: 0, nights: 2, moved: false };
+let tmap = null, tmark = null, tripData = null;
+function tripFromPlace(p) { Object.assign(TRIP, { lat: p.lat, lon: p.lon, name: p.name, camp: null, high: null, moved: false }); }
+async function showTrip() {
+  if (!current) return;
+  if (TRIP.lat == null) tripFromPlace(current);
+  const out = $('#tripout');
+  out.innerHTML = '<p class="loading">Loading</p>';
+  try {
+    await loadLeaflet();
+    if (!tmap) {
+      tmap = L.map('tripmap', { scrollWheelZoom: false, dragging: !L.Browser.mobile, maxZoom: 16 }).setView([TRIP.lat, TRIP.lon], 11);
+      tmap.attributionControl.setPrefix('');
+      const topo = usgsLayer('USGSTopo'), sat = usgsLayer('USGSImageryOnly');
+      (SET.map === 'sat' ? sat : topo).addTo(tmap);
+      L.control.layers({ Topo: topo, Satellite: sat }, {}, { position: 'topright' }).addTo(tmap);
+      tmap.on('click', (e) => { Object.assign(TRIP, { lat: e.latlng.lat, lon: e.latlng.lng, name: `${e.latlng.lat.toFixed(3)}, ${e.latlng.lng.toFixed(3)}`, camp: null, moved: true }); $('#tripform [name=camp]').value = ''; showTrip(); });
+      new ResizeObserver(() => tmap && tmap.invalidateSize()).observe(document.getElementById('tripmap'));
+    }
+    if (tmark) tmark.remove();
+    tmark = L.marker([TRIP.lat, TRIP.lon], { title: 'Camp' }).addTo(tmap);
+    if (!tmap.getBounds().contains([TRIP.lat, TRIP.lon])) tmap.setView([TRIP.lat, TRIP.lon], tmap.getZoom());
+    const key = `${TRIP.lat.toFixed(3)},${TRIP.lon.toFixed(3)}`;
+    if (!tripData || tripData.key !== key || Date.now() - tripData.t > 30 * 60e3) {
+      const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${TRIP.lat.toFixed(4)}&longitude=${TRIP.lon.toFixed(4)}&forecast_days=16&${OM_UNITS}&hourly=temperature_2m,precipitation,weather_code,cape,wind_speed_10m,wind_gusts_10m,freezing_level_height,cloud_cover,${PL_VARS}&daily=sunrise,sunset`);
+      tripData = { key, t: Date.now(), d };
+    }
+    renderTrip();
+  } catch { out.innerHTML = fail('the backpacking forecast', 'https://open-meteo.com/'); }
+}
+function renderTrip() {
+  const d = tripData?.d;
+  if (!d) return;
+  const f = $('#tripform'), tz = d.timezone, H = 3600e3, dem = ft(d.elevation || 0);
+  const camp = TRIP.camp ?? dem;
+  if (!f.camp.value) f.camp.placeholder = `${dem.toLocaleString()} (the ground here)`;
+  const dayT = d.daily.time.map((s) => s * 1000);
+  const sel = f.start, keep = TRIP.start;
+  sel.innerHTML = dayT.slice(0, 14).map((t, i) => `<option value="${i}">${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : ''}${i < 2 ? ', ' : ''}${esc(fmtIn(t, tz, { weekday: 'short', month: 'short', day: 'numeric' }))}</option>`).join('');
+  sel.value = String(Math.min(keep, 13));
+  const nights = Math.min(TRIP.nights, 15 - TRIP.start - 1);
+  $('#tripwhere').innerHTML = `Camp: <b>${esc(TRIP.name)}</b> · ground ${dem.toLocaleString()} ft${TRIP.moved ? ' · <button type="button" class="linkbtn" id="triphere">back to the place I\'m viewing</button>' : ''}`;
+  const h = d.hourly, idx = h.time.map((s, i) => [s * 1000, i]);
+  const campAt = (i) => { const shift = camp === dem ? 0 : (atHeight(d, i, camp)?.t ?? h.temperature_2m[i]) - (atHeight(d, i, dem)?.t ?? h.temperature_2m[i]); return h.temperature_2m[i] + shift; };
+  const span = (a, b, fn) => idx.filter(([t]) => t >= a && t < b).map(([t, i]) => fn(i, t));
+  const thunder = (ii) => (ii.some((i) => h.weather_code[i] >= 95) ? 'Thunderstorms forecast' : ii.some((i) => (h.cape[i] || 0) >= 1000 && (h.precipitation[i] || 0) > 0.01) ? 'Thunderstorms possible' : ii.some((i) => (h.cape[i] || 0) >= 500 && (h.precipitation[i] || 0) > 0) ? 'Slight thunder chance' : '');
+  const rows = [];
+  for (let k = 0; k <= nights; k++) {
+    const di = TRIP.start + k, d0 = dayT[di];
+    if (d0 == null) break;
+    const day = span(d0 + 8 * H, d0 + 18 * H, (i) => i), night = k < nights ? span(d0 + 18 * H, d0 + 32 * H, (i) => i) : [];
+    const sum = (ii) => ii.reduce((o, i) => { const tc = campAt(i), q = h.precipitation[i] || 0, sh = snowShare(tc); o.snow += q * sh * snowRatio(tc); o.rain += q * (1 - sh); o.gust = Math.max(o.gust, h.wind_gusts_10m[i] || 0); o.hi = Math.max(o.hi, tc); o.lo = Math.min(o.lo, tc); o.fl = Math.min(o.fl, h.freezing_level_height[i] != null ? ft(h.freezing_level_height[i]) : 1e9); o.cloud += (h.cloud_cover[i] || 0) / ii.length; o.wind += (h.wind_speed_10m[i] || 0) / ii.length; return o; }, { snow: 0, rain: 0, gust: 0, hi: -1e9, lo: 1e9, fl: 1e9, cloud: 0, wind: 0 });
+    const D = day.length ? sum(day) : null, N = night.length ? sum(night) : null;
+    let top = null;
+    if (TRIP.high && day.length) { const v = day.map((i) => atHeight(d, i, TRIP.high)).filter(Boolean); top = { hi: Math.max(...v.map((x) => x.t)), lo: Math.min(...v.map((x) => x.t)), wind: Math.max(...v.map((x) => x.w || 0)) }; }
+    rows.push({ k, di, d0, D, N, top, th: thunder(day), rise: d.daily.sunrise[di] * 1000, set: d.daily.sunset[di] * 1000 });
+  }
+  const wx = (o) => (o.snow >= 0.3 ? `${inch(o.snow)}″ snow${o.rain >= 0.05 ? `, ${Math.round(o.rain * 100) / 100}″ rain` : ''}` : o.rain >= 0.05 ? `${Math.round(o.rain * 100) / 100}″ rain` : o.rain + o.snow / 10 >= 0.01 ? 'a few showers' : 'dry');
+  const clock = (t) => fmtIn(t, tz, { hour: 'numeric', minute: '2-digit' });
+  // the verdict
+  const ns = rows.filter((r) => r.N), flags = [];
+  if (ns.length) {
+    const cold = ns.reduce((m, r) => (r.N.lo < m.N.lo ? r : m), ns[0]), low = Math.round(cold.N.lo);
+    flags.push(`<b>Coldest night: about ${low}°F</b> at camp (${camp.toLocaleString()} ft), ${esc(fmtIn(cold.d0, tz, { weekday: 'long' }))} night. Rule of thumb: a sleeping bag rated about 10°F lower, near ${Math.floor((low - 10) / 5) * 5}°F, plus a warm pad${low <= 32 ? ' (R-value 4 or more on frozen ground)' : ''}.`);
+    if (ns.some((r) => r.N.cloud < 30 && r.N.wind < 6)) flags.push('Clear, calm nights in the forecast: camps in meadows, valley bottoms or beside lakes can be 5 to 10°F colder than this as cold air drains downhill. A bench or a spot in the trees stays warmer.');
+    if (ns.some((r) => r.N.fl < camp)) flags.push('The freezing level drops below camp at night: water bottles and filters freeze (sleep with the filter), and morning trails are frozen.');
+  }
+  const wet = rows.reduce((s, r) => s + (r.D ? r.D.rain + r.D.snow / 10 : 0) + (r.N ? r.N.rain + r.N.snow / 10 : 0), 0);
+  const snowT = rows.reduce((s, r) => s + (r.D?.snow || 0) + (r.N?.snow || 0), 0);
+  if (snowT >= 1) flags.push(`<b>Snow at camp: about ${inch(snowT)} in</b> over the trip. Plan for snow travel and check the avalanche forecast for any steep slopes on the route.`);
+  else if (wet >= 0.25) flags.push(`<b>Wet trip: about ${Math.round(wet * 100) / 100} in of rain</b> over the trip. Rain gear and a dry bag for the sleeping bag.`);
+  else if (wet < 0.03) flags.push('Dry: no meaningful rain or snow in the forecast.');
+  const th = rows.filter((r) => r.th);
+  if (th.length) flags.push(`<b>${esc(th[0].th)}</b> ${th.map((r) => esc(fmtIn(r.d0, tz, { weekday: 'short' }))).join(', ')}. Be off ridges and summits by early afternoon, and camp away from lone tall trees.`);
+  const gusty = rows.filter((r) => (r.D?.gust || 0) >= 35 || (r.N?.gust || 0) >= 35 || (r.top?.wind || 0) >= 40);
+  if (gusty.length) flags.push(`Windy: gusts of 35 mph or more ${gusty.map((r) => esc(fmtIn(r.d0, tz, { weekday: 'short' }))).join(', ')}. Pick a sheltered camp and stake out the tent fully.`);
+  const far = TRIP.start + nights;
+  if (far >= 7) flags.push(`This trip reaches day ${far + 1} of the forecast. Past about day 7, take the numbers as a rough trend and check again before you go.`);
+  const us = TRIP.lat > 24 && TRIP.lat < 49.4 && TRIP.lon < -66 && TRIP.lon > -125;
+  $('#tripout').innerHTML = `<ul class="flags tripflags">${flags.map((x) => `<li>${x}</li>`).join('')}</ul>
+    <div class="scroll"><table class="ttab"><thead><tr><th>Date</th><th>Day at camp<br><span class="small muted">8 AM – 6 PM</span></th>${TRIP.high ? `<th>High point<br><span class="small muted">${TRIP.high.toLocaleString()} ft</span></th>` : ''}<th>Night at camp<br><span class="small muted">6 PM – 8 AM</span></th><th>Daylight</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><th>${esc(fmtIn(r.d0, tz, { weekday: 'short', month: 'short', day: 'numeric' }))}${r.k === 0 ? '<br><span class="small muted">hike in</span>' : r.k === nights ? '<br><span class="small muted">hike out</span>' : ''}</th>
+      <td>${r.D ? `<b>${Math.round(r.D.hi)}°</b> · ${esc(wx(r.D))}${r.D.gust >= 20 ? ` · gusts ${Math.round(r.D.gust)} mph` : ''}${r.th ? `<br><span class="warnt">${esc(r.th)}</span>` : ''}` : '–'}</td>
+      ${TRIP.high ? `<td>${r.top ? `${Math.round(r.top.lo)}–${Math.round(r.top.hi)}° · wind to ${Math.round(r.top.wind)} mph` : '–'}</td>` : ''}
+      <td>${r.N ? `<b>${Math.round(r.N.lo)}°</b> · ${esc(wx(r.N))}${r.N.gust >= 20 ? ` · gusts ${Math.round(r.N.gust)} mph` : ''}` : r.k === nights ? '<span class="muted">home</span>' : '–'}</td>
+      <td class="small">${clock(r.rise)} – ${clock(r.set)}<br><span class="muted">${Math.floor((r.set - r.rise) / H)} h ${Math.round(((r.set - r.rise) % H) / 60e3)} min</span></td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="small muted">Open-Meteo model blend for the camp spot. Night temperatures are the model's ground temperature, shifted by the air temperature difference when your camp is higher or lower than the ground here; the high point uses the air temperature at that height. Thunderstorm risk comes from the models' storm codes and instability (CAPE).${us ? ` For the forecasters' wording, see the <a href="https://forecast.weather.gov/MapClick.php?lat=${TRIP.lat.toFixed(4)}&lon=${TRIP.lon.toFixed(4)}" target="_blank" rel="noopener">NWS forecast for this exact spot</a>.` : ''}</p>`;
+}
+document.addEventListener('change', (e) => {
+  const f = e.target.closest('#tripform');
+  if (!f) return;
+  const v = (n) => (f[n].value === '' ? null : +f[n].value);
+  TRIP.start = +f.start.value; TRIP.nights = +f.nights.value;
+  TRIP.camp = v('camp') != null && v('camp') >= 0 && v('camp') < 20000 ? v('camp') : null;
+  TRIP.high = v('high') != null && v('high') > 0 && v('high') < 20000 ? v('high') : null;
+  renderTrip();
+});
+document.addEventListener('click', (e) => { if (e.target.id === 'triphere' && current) { tripFromPlace(current); const f = $('#tripform'); f.camp.value = ''; f.high.value = ''; showTrip(); } });
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
 if (ios && !navigator.standalone) $('#install').hidden = false;
