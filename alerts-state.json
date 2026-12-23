@@ -1,12 +1,12 @@
 {
- "at": 1798053613383,
+ "at": 1798056039029,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Partly Cloudy",
    "temp": 24,
-   "roadT": 30.4,
+   "roadT": 29.8,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -54,7 +54,7 @@
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Partly Cloudy",
    "temp": 29,
-   "roadT": 28.9,
+   "roadT": 30.2,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -88,7 +88,7 @@
  },
  "iceAt": {},
  "snow": {
-  "checked": 1798044859909,
+  "checked": 1798056038759,
   "Mt Bachelor (mid-mountain)": {
    "at": 1797994956858,
    "inches": 15
@@ -98,8 +98,8 @@
    "inches": 16
   },
   "Willamette Pass": {
-   "at": 1797994956859,
-   "inches": 6
+   "at": 1798056038810,
+   "inches": 10
   },
   "Timberline (Mt Hood)": {
    "at": 1797994956859,
