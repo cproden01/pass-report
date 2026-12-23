@@ -578,3 +578,4 @@ body[data-view=today] .askmore,body[data-view=today] .ask .asklab{display:none}
 .tripflags li{font-weight:400}
 .warnt{color:light-dark(#b42318,#ff8a7a);font-weight:700}
 .ttab td,.ttab th{min-width:110px}
+.wssi{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--wc);border:1px solid var(--line);margin-right:6px;vertical-align:-1px}

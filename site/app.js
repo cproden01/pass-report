@@ -318,7 +318,12 @@ async function loadRoads(p, t) {
     if (best) {
       const age = Date.now() - new Date(d.fetched);
       srcNote('ODOT TripCheck copy (GitHub, about every 30 min)', new Date(d.fetched).getTime(), age > 75 * 60e3 ? 'Older than usual: GitHub may be running the update late.' : '');
-      const reps = best.reports.map((r) => ({ ...r, g: Math.max(grade(r.chains), grade(r.pavement) === 4 ? 4 : 0) || (r.chains ? 1 : 0) }));
+      // TripCheck lists a pass page's crew segments in its own order (Mt Hood's page starts with Ochoco Summit),
+      // so sort them by distance from this spot, using the statewide copy's locations for each segment
+      const sw = inOR(p) ? await oregonRoads().catch(() => null) : null;
+      const segKm = (r) => { const m = sw?.reports?.find((x) => x.name === r.name && x.lat != null); return m ? km(p.lat, p.lon, m.lat, m.lon) : 999; };
+      const reps = best.reports.map((r) => ({ ...r, g: Math.max(grade(r.chains), grade(r.pavement) === 4 ? 4 : 0) || (r.chains ? 1 : 0), km: segKm(r) }))
+        .sort((a, b) => a.km - b.km);
       const top = reps[0];
       if (top) {
         const at = parseLocal(top.updated);
@@ -326,10 +331,10 @@ async function loadRoads(p, t) {
         verdict = { g: top.g || 1, text: top.chains || pv || 'See report', sub: `${pv ? `${pv} · ` : ''}ODOT crew report, ${ago(at) || top.updated}`, at, src: 'ODOT crews', pave: pv, snowDepth: top.snowDepth };
         srcNote('ODOT crew report', at);
       }
-      out.push(`<p class="take">${esc(top ? `${top.chains || 'No chain rule given'}, ${top.pavement.toLowerCase()}, per ODOT crews ${ago(parseLocal(top.updated)) || ''}.` : '')}</p>
+      out.push(`<p class="take">__TAKE__</p>
         <h3 class="small muted">ODOT TripCheck · ${esc(best.name)} (${esc(best.route)})${age > 45 * 60e3 ? ` · <b>copy is ${esc(ago(new Date(d.fetched)))}</b>` : ''}</h3>
         <div class="reports">${reps.map((r) => `<div class="rep" data-g="${r.g}">
-          <h3>${esc(r.name)} <span class="muted small">${esc(r.segment)}</span></h3>
+          <h3>${esc(r.name)} <span class="muted small">${esc(r.segment)}${r.km < 999 ? ` · ${esc(Math.round(r.km * 0.621))} mi away` : ''}</span></h3>
           <p class="rule">${esc(r.chains || 'No chain info')}</p>
           <div class="kv"><span><b>Road</b> ${esc(r.pavement)}</span><span><b>Weather</b> ${esc(r.weather)}</span><span><b>Temp</b> ${esc(r.temp)}</span>
           <span><b>New snow</b> ${esc(r.newSnow)}</span><span><b>Roadside snow</b> ${esc(r.snowDepth)}</span></div>
@@ -488,6 +493,9 @@ async function loadRoads(p, t) {
 
   if (t !== token) return;
   hero.road = verdict; hero.roadDone = true; F.road = verdict;
+  // the one-line summary always matches the report the rating uses
+  const take = verdict ? `${verdict.text}${verdict.pave ? `, ${verdict.pave.toLowerCase()}` : ''}, per ${verdict.src}${verdict.at ? ` ${ago(verdict.at)}` : ''}.` : '';
+  for (let i = 0; i < out.length; i++) out[i] = out[i].replace('<p class="take">__TAKE__</p>', take ? `<p class="take">${esc(take)}</p>` : '');
   if (!out.length) out.push(`<p>No state DOT pass report is wired up for this spot. ${st && ROADS_511[st] ? `Check <a href="${esc(ROADS_511[st][1])}" target="_blank" rel="noopener">${esc(ROADS_511[st][0])}</a>.` : 'Use the official road links below.'}</p>`);
   set('s-road', out.join(''));
   camList = cams.slice(0, 9); placeCams = camList;
@@ -1018,6 +1026,7 @@ async function loadModels(p, t) {
     }).filter(Boolean);
     if (typeof drawPlan === 'function' && F.allHours) drawPlan();
     F.modelDays = { days, cols };
+    setTimeout(drawWeighted, 0);
     let verdict;
     if (hi < 1 && !(nws && tot(nws) >= 1)) verdict = 'Little or no snow in the next 7 days. The forecasts agree.';
     else if (agree) verdict = `The models agree: about ${Math.round(lo)}–${Math.round(hi)} in over 7 days${nws ? `; NWS forecasters say ${Math.round(tot(nws))} in over the ${nwsDays} days they cover` : ''}.`;
@@ -1033,10 +1042,31 @@ async function loadModels(p, t) {
       }).join('')}
       <tr class="tot"><td>Total</td>${cols.map((c) => `<td><span class="n">${num(tot(c), 0)} in</span></td>`).join('')}<td class="hl"></td></tr>
       </tbody></table></div>
+      <p class="small" id="wtline"></p>
       <p class="small muted">Snowfall in inches. <b>NWS forecasters</b> is the National Weather Service's own forecast, made by people who weigh all the models (it covers about the next ${nwsDays || 7} days). <b>NBM</b> is the National Blend of Models, a bias-corrected US blend. The others are global models via Open-Meteo, with snow depth worked out here from each model's snow water using a temperature-based snow-to-liquid ratio (about 8:1 near freezing, up to 15:1 in cold snow) instead of a fixed 7:1${p.elevFt ? `, adjusted to ${p.elevFt.toLocaleString()} ft` : ''}. Where they agree, trust the number more.</p>`);
   } catch (e) {
     set('s-snow', fail('the forecast models (Open-Meteo)', 'https://open-meteo.com/'));
   }
+}
+
+// Weight the models by how close each came at the nearest scored sensor. Off until there are
+// enough scored days to mean something; weights are kept within half to double an equal share.
+const WT_DAYS = 20;
+function drawWeighted() {
+  const el = document.getElementById('wtline'), md = F.modelDays, rows = F.vrows;
+  if (!el || !md) return;
+  if (!rows?.length) { el.innerHTML = ''; return; }
+  const models = md.cols.filter((c) => c.k !== 'nws');
+  const sc = models.map((c) => ({ c, r: rows.find((r) => r.src.toUpperCase() === c.c.toUpperCase()) })).filter((x) => x.r);
+  const minDays = sc.length ? Math.min(...sc.map((x) => x.r.days)) : 0;
+  if (sc.length < 3 || minDays < WT_DAYS) { el.innerHTML = `<span class="muted">Scorecard weighting turns on after ${WT_DAYS} scored days at the ${esc(F.verify?.station || 'nearest')} sensor (${minDays} so far). Until then every model counts the same.</span>`; return; }
+  const raw = sc.map((x) => 1 / (x.r.mae + 0.05)), eq = 1 / sc.length, sum0 = raw.reduce((a, b) => a + b, 0);
+  let w = raw.map((v) => Math.min(2 * eq, Math.max(0.5 * eq, v / sum0)));
+  const sw = w.reduce((a, b) => a + b, 0); w = w.map((v) => v / sw);
+  const tot = (c) => c.vals.reduce((s, v) => s + (v || 0), 0);
+  const wtd = sc.reduce((s, x, i) => s + w[i] * tot(x.c), 0), flat = sc.reduce((s, x) => s + tot(x.c), 0) / sc.length;
+  const top = sc.map((x, i) => [x.c.n, w[i]]).sort((a, b) => b[1] - a[1]);
+  el.innerHTML = `<b>Weighted by the Scorecard: about ${num(wtd, 0)} in</b> over 7 days (equal weights: ${num(flat, 0)} in). Counts most: ${esc(top[0][0])} (${Math.round(top[0][1] * 100)}%); least: ${esc(top[top.length - 1][0])} (${Math.round(top[top.length - 1][1] * 100)}%), from ${minDays}+ scored days at ${esc(F.verify.station)}.`;
 }
 
 // ---------- snow on the ground: nearest SNOTEL sensor ----------
@@ -1181,11 +1211,16 @@ async function avyForecast(p) {
     let away = 0;
     if (!f) {
       let min = 20;
-      for (const z of d.features) for (const rings of polysOf(z.geometry)) for (const r of rings) for (let i = 0; i < r.length; i += 3) {
-        const k = km(p.lat, p.lon, r[i][1], r[i][0]);
+      // true distance to the nearest edge of each zone outline (flat-earth math is fine at this range)
+      const kx = 111.32 * Math.cos(p.lat * Math.PI / 180), ky = 110.57;
+      const segKm = ([ax, ay], [bx, by]) => { const x1 = (ax - p.lon) * kx, y1 = (ay - p.lat) * ky, x2 = (bx - p.lon) * kx, y2 = (by - p.lat) * ky, dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy;
+        const u = L2 ? Math.max(0, Math.min(1, -(x1 * dx + y1 * dy) / L2)) : 0; return Math.hypot(x1 + u * dx, y1 + u * dy); };
+      for (const z of d.features) for (const rings of polysOf(z.geometry)) for (const r of rings) for (let i = 1; i < r.length; i++) {
+        if (Math.abs(r[i][1] - p.lat) > 0.4 || Math.abs(r[i][0] - p.lon) > 0.55) continue;
+        const k = segKm(r[i - 1], r[i]);
         if (k < min) { min = k; f = z; }
       }
-      away = f ? Math.round(min * 0.621) : 0;
+      away = f ? (min * 0.621 < 1 ? 'less than 1' : Math.round(min * 0.621)) : 0;
     }
     if (f) {
       const a = f.properties;
@@ -1438,7 +1473,8 @@ function dayScore(d) {
 const scoreBadge = (sc, big) => sc ? `<span class="score${big ? ' big' : ''}" style="--sc:${SCORE_COL[sc.s]}"><b>${sc.s}</b><i>/10</i></span>` : '';
 
 // ---------- road page: the rating and why ----------
-function drawRate(sc) {
+function drawRate(sc) { drawRate0(sc); drawWssi(); }
+function drawRate0(sc) {
   const keys = F.allHours ? [...new Set(F.allHours.map((h) => h.day))].slice(0, 7) : [];
   const days = keys.map(dayStats).filter(Boolean);
   days.forEach((d, i) => { d.prevWet = i > 0 ? days[i - 1].snow >= 0.3 || days[i - 1].rain >= 0.1 : F.snotel?.d24 > 0; d.prevSnow = (days[i - 1]?.snow || 0) + (days[i - 2]?.snow || 0); });
@@ -1447,6 +1483,7 @@ function drawRate(sc) {
       <h3 class="avysub">Why ${sc.s}</h3><ul class="why">${sc.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '<p class="muted">Not enough road data here for a rating.</p>'}
     ${days.length ? `<h3 class="avysub">Next 7 days (forecast estimate)</h3><div class="rdays">${days.map((d, i) => { const e = i === 0 && sc ? sc : dayScore(d); return `<button type="button" class="rday" data-day="${d.k}" data-goto="weather">
       <span>${esc(i === 0 ? 'Today' : fmtDay(d.k))}</span>${scoreBadge(e)}<small>${esc(SCORE_WORD(e.s))}</small></button>`; }).join('')}</div>` : ''}
+    <div id="wssi"></div>
     <details class="small"><summary>How the rating works</summary>
       <p>It turns the DOT crews' words into a number: dry 0, wet 1, slush 5, packed snow 6, ice 8, closed 10. A chain rule sets a floor: carry chains 1 (it is a standing winter rule on most passes, so a dry road under it is still a 1), traction tires advised 3, chains required 7 (8 for all vehicles). Heavy snow in the next 3 hours, a road surface at or below freezing while it is wet, very strong gusts, or an old report while it snows each add a point.</p>
       <p>Future days have no DOT report, so their rating comes only from the forecast snow, rain, temperature and wind. No DOT publishes a numeric rating: this is this app's scale, a guide rather than a measurement.</p></details>
@@ -2134,6 +2171,7 @@ async function loadVerify(p, t) {
     const rows = st.scores.filter((s) => s.lead === 1).sort((a, b) => a.mae - b.mae);
     const days = Math.max(0, ...rows.map((r) => r.days));
     F.verify = rows.length ? { station: st.name, best: rows[0].src, days } : null;
+    F.vrows = rows; drawWeighted();
     const head = `<p>Each morning the app saves what every source forecasts for the next 3 days at the <b>${esc(st.name)}</b> snow sensor (${esc(st.ft.toLocaleString())} ft, ${esc(Math.round(st.d * 0.621))} mi from here), then checks it against what the sensor measured. Collecting since ${esc(since)}.</p>`;
     if (!rows.length || days < 1) { set('s-verify', `${head}<p class="note">No scores yet: the first forecast day still has to pass. Expect a useful picture after a few weeks with several storms; a handful of days says little.</p>${list}`); return; }
     set('s-verify', `${head}
@@ -2356,7 +2394,7 @@ function show(p) {
   $('#s-sum').dataset.lvl = '';
   $('#refresh').classList.add('spin');
   drawRoute(); drawCompare();
-  loadBands(p, t); loadSpread(p, t); lazyViews();
+  loadBands(p, t); loadSpread(p, t); loadWssi(p, t); lazyViews();
   Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
     if (t === token) { drawAvyWx(); drawAsk(); if (F.hours) drawNext(); }
     if (t !== token) return;
@@ -2436,6 +2474,7 @@ function contextText() {
   const md = F.modelDays;
   if (md) L.push(`\nSNOW BY SOURCE (in/day, ${md.days.join(', ')})\n${md.cols.map((c) => `${c.n}: ${c.vals.map((v) => (v == null ? '-' : v)).join(', ')}`).join('\n')}`);
   if (F.snotel) L.push(`\nMEASURED: ${F.snotel.depth} in snow on the ground at SNOTEL ${F.snotel.name} (${F.snotel.elev} ft), 24 h change ${F.snotel.d24} in.`);
+  if (Array.isArray(F.wssi) && F.wssi.some((d) => d.lv)) L.push(`\nNWS WINTER STORM SEVERITY INDEX (expected impacts, scaled to local normal)\n${F.wssi.map((d) => `Day ${d.day}: ${d.lv ? d.lv.w : 'none'}`).join('\n')}`);
   if (F.bands) L.push(`\nBY ELEVATION (model air temperature at each height; snow from precipitation and temperature)\n${F.bands.rows.map((r) => `${r.n} ${r.z} ft: now ${r.now ? Math.round(r.now.t) : '?'}F, next 24 h ${r.d1 ? `${Math.round(r.d1.lo)}-${Math.round(r.d1.hi)}F, snow ${inch(r.d1.snow)} in` : '?'}, 72 h snow ${r.d3 ? inch(r.d3.snow) : '?'} in, rain ${r.d3 ? Math.round(r.d3.rain * 100) / 100 : '?'} in, wind to ${r.d1 ? Math.round(r.d1.wind) : '?'} mph`).join('\n')}`);
   const avy = document.querySelector('#s-avy .body');
   if (avy) L.push(`\nAVALANCHE FORECAST\n${avy.innerText.replace(/\n{2,}/g, '\n').trim().slice(0, 1800)}`);
@@ -2706,25 +2745,25 @@ function atHeight(d, i, zFt) {
 }
 // share of precipitation that falls as snow at a temperature: all of it at 33°F or colder, none at 38°F or warmer
 const snowShare = (tF) => (tF <= 33 ? 1 : tF >= 38 ? 0 : (38 - tF) / 5);
-// top of the lifts (ft), for ski areas whose base is in the mountain list; approximate published figures
+// verified against resort and Forest Service figures (Dec 2026); base is the bottom of the lowest lift
 const SUMMITS = [
-  [/meadows/i, 'Mt Hood Meadows', 5300, 7300], [/timberline|government camp|mt hood \//i, 'Timberline', 5960, 8540], [/bachelor/i, 'Mt Bachelor', 6300, 9065],
-  [/hoodoo|santiam/i, 'Hoodoo', 4668, 5703], [/willamette/i, 'Willamette Pass Resort', 5128, 6683], [/ashland/i, 'Mt Ashland', 6350, 7533],
-  [/anthony lakes/i, 'Anthony Lakes', 7100, 8000], [/snoqualmie|alpental/i, 'Snoqualmie (Alpental top)', 3022, 5420], [/stevens/i, 'Stevens Pass', 4061, 5845],
-  [/crystal mountain/i, 'Crystal Mountain', 4400, 7012], [/mt baker ski|mount baker ski/i, 'Mt Baker', 4200, 5089], [/mission ridge/i, 'Mission Ridge', 4570, 6820],
-  [/schweitzer/i, 'Schweitzer', 4700, 6400], [/bogus/i, 'Bogus Basin', 5800, 7582], [/sun valley/i, 'Sun Valley', 5750, 9150], [/palisades/i, 'Palisades Tahoe', 6200, 9050],
-  [/heavenly/i, 'Heavenly', 6540, 10067], [/kirkwood/i, 'Kirkwood', 7800, 9800], [/mammoth/i, 'Mammoth', 8900, 11053], [/^alta$/i, 'Alta', 8530, 10550],
-  [/snowbird/i, 'Snowbird', 7760, 11000], [/park city/i, 'Park City', 6900, 10026], [/jackson hole/i, 'Jackson Hole', 6311, 10450], [/big sky/i, 'Big Sky', 7500, 11166],
+  [/meadows/i, 'Mt Hood Meadows', 4523, 7300], [/timberline|government camp|mt hood \//i, 'Timberline', 4000, 8540], [/bachelor/i, 'Mt Bachelor', 5700, 9065],
+  [/hoodoo|santiam/i, 'Hoodoo', 4668, 5703], [/willamette/i, 'Willamette Pass Resort', 5120, 6683], [/ashland/i, 'Mt Ashland', 6383, 7533],
+  [/anthony lakes/i, 'Anthony Lakes', 7100, 8000], [/alpental/i, 'Alpental', 3140, 5420], [/snoqualmie/i, 'Summit at Snoqualmie (all four areas)', 2610, 5420],
+  [/stevens/i, 'Stevens Pass', 4061, 5845], [/crystal mountain/i, 'Crystal Mountain', 4400, 7012], [/mt baker ski|mount baker ski/i, 'Mt Baker', 3500, 5089],
+  [/mission ridge/i, 'Mission Ridge', 4570, 6820], [/schweitzer/i, 'Schweitzer', 3960, 6400], [/bogus/i, 'Bogus Basin', 5800, 7582], [/sun valley/i, 'Sun Valley', 5750, 9150],
+  [/palisades/i, 'Palisades Tahoe', 6200, 9050], [/heavenly/i, 'Heavenly', 6565, 10040], [/mammoth/i, 'Mammoth', 7953, 11053], [/^alta$/i, 'Alta', 8530, 10550],
+  [/snowbird/i, 'Snowbird', 7760, 11000], [/park city/i, 'Park City', 6800, 10026], [/jackson hole/i, 'Jackson Hole', 6311, 10450],
   [/whitefish/i, 'Whitefish', 4464, 6817], [/^vail/i, 'Vail', 8120, 11570], [/breckenridge/i, 'Breckenridge', 9600, 12998], [/wolf creek/i, 'Wolf Creek', 10300, 11904],
-  [/whistler/i, 'Whistler (Whistler Peak)', 2214, 7160], [/cypress/i, 'Cypress', 3000, 4720], [/grouse/i, 'Grouse', 3700, 4100], [/seymour/i, 'Mt Seymour', 3300, 4140],
-  [/big white/i, 'Big White', 5706, 7606], [/sun peaks/i, 'Sun Peaks', 4100, 6824], [/revelstoke/i, 'Revelstoke', 1680, 7300], [/lake louise/i, 'Lake Louise', 5400, 8650],
+  [/whistler/i, 'Whistler (Creekside to Whistler Peak)', 2142, 7160], [/cypress/i, 'Cypress', 2710, 4724], [/seymour/i, 'Mt Seymour', 3068, 4150],
+  [/big white/i, 'Big White', 4948, 7608], [/sun peaks/i, 'Sun Peaks', 4117, 6824], [/revelstoke/i, 'Revelstoke', 1680, 7300], [/lake louise/i, 'Lake Louise', 5400, 8650],
   [/sunshine village/i, 'Sunshine Village', 5440, 8954]];
 function bandsFor(p, elevFt) {
   const r = SUMMITS.find(([re]) => re.test(p.name || ''));
   const e = Math.round(elevFt || p.elevFt || 0);
   if (r) {
     const [, n, base, top] = r, mid = Math.round((base + top) / 200) * 100;
-    const b = [{ n: 'Top of the lifts', z: top }, { n: 'Mid-mountain', z: mid }, { n: 'Base', z: base }];
+    const b = [{ n: 'Top of the lifts', z: top }, { n: 'Mid-mountain', z: mid }, { n: 'Base (lowest lift)', z: base }];
     if (Math.abs(e - base) > 300) b.push({ n: p.name.split(' / ').pop(), z: e });
     return { resort: n, bands: b.sort((x, y) => y.z - x.z) };
   }
@@ -2961,6 +3000,7 @@ async function drawWxMap(p, t) {
   const body = document.querySelector('#s-map .body');
   body.innerHTML = `<div id="wxmap" class="wxmap"></div>
     <div class="rlegend small" id="warnkey"><b>Warnings</b><span><i style="background:#d62828"></i>Warning</span><span><i style="background:#f08c00"></i>Watch</span><span><i style="background:#d4a700"></i>Advisory</span><span><i style="background:#6c757d"></i>Other</span><span class="muted" id="warncount"></span></div>
+    <div class="rlegend small"><b>Winter impact</b> (layers menu, top right)${Object.values(WSSI_LV).map((v) => `<span><i style="background:${v.c}"></i>${esc(v.w.replace(' impact', '').replace('Winter weather, limited', 'Limited'))}</span>`).join('')}</div>
     <p class="small muted">Tap or click anywhere on the map for that spot's elevation, weather now and snow for 3 days, with a link to its full report.</p>`;
   try {
     await loadLeaflet();
@@ -2971,7 +3011,8 @@ async function drawWxMap(p, t) {
     const topo = usgsLayer('USGSTopo', ' · Warnings: NWS'), sat = usgsLayer('USGSImageryOnly', ' · Warnings: NWS');
     (SET.map === 'sat' ? sat : topo).addTo(wmap);
     const warn = L.layerGroup().addTo(wmap);
-    L.control.layers({ Topo: topo, Satellite: sat }, { 'NWS warnings': warn }, { position: 'topright' }).addTo(wmap);
+    const w1 = wssiLayer(wmap, 1), w2 = wssiLayer(wmap, 2);
+    L.control.layers({ Topo: topo, Satellite: sat }, { 'NWS warnings': warn, 'Winter impact, day 1': w1, 'Winter impact, day 2': w2 }, { position: 'topright' }).addTo(wmap);
     L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#1d4ed8', fillOpacity: 1 }).bindTooltip(esc(p.name)).addTo(wmap);
     new ResizeObserver(() => wmap && wmap.invalidateSize()).observe(document.getElementById('wxmap'));
     wmap.on('click', async (e) => {
@@ -3008,9 +3049,64 @@ async function drawWxMap(p, t) {
   } catch { const b = document.getElementById('warncount'); if (b) b.textContent = 'Warnings could not load.'; }
 }
 
+// ---------- NWS Winter Storm Severity Index (WPC): expected impact on travel and daily life, days 1-3 ----------
+const WSSI = 'https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/wpc_wssi/MapServer';
+const WSSI_LV = {
+  'WINTER WEATHER AREA': { n: 0, w: 'Winter weather, limited impact', c: '#d2dfe7', say: 'Winter weather expected, but impacts should be limited. Stay alert.' },
+  MINOR: { n: 1, w: 'Minor impact', c: '#faf5a3', say: 'A few problems: use caution while driving.' },
+  MODERATE: { n: 2, w: 'Moderate impact', c: '#f7962f', say: 'Hazardous driving; disruptions and some closures possible.' },
+  MAJOR: { n: 3, w: 'Major impact', c: '#e61f26', say: 'Dangerous or impossible driving; avoid travel if you can.' },
+  EXTREME: { n: 4, w: 'Extreme impact', c: '#7853a1', say: 'Extremely dangerous or impossible driving; travel is not advised.' },
+};
+const inLower48 = (p) => p.lat > 24.5 && p.lat < 49.4 && p.lon > -125 && p.lon < -66.9;
+async function loadWssi(p, t) {
+  F.wssi = null;
+  if (!inLower48(p)) { drawWssi(); return; }
+  try {
+    const q = (L) => getJSON(`${WSSI}/${L}/query?geometry=${p.lon.toFixed(4)},${p.lat.toFixed(4)}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=impact,start_time,end_time,issue_time&returnGeometry=false&f=json`);
+    const r = await Promise.all([1, 2, 3].map(q));
+    if (t !== token) return;
+    // times come as "00Z 2026/12/24"
+    const zt = (x) => { const m = /(\d+)Z (\d{4})\/(\d\d)\/(\d\d)/.exec(x || ''); return m ? Date.UTC(+m[2], +m[3] - 1, +m[4], +m[1]) : null; };
+    F.wssi = r.map((d, i) => {
+      if (d.error) throw new Error(d.error.message);
+      const fs = (d.features || []).map((f) => f.attributes).filter((a) => WSSI_LV[a.impact]);
+      const top = fs.sort((a, b) => WSSI_LV[b.impact].n - WSSI_LV[a.impact].n)[0];
+      return { day: i + 1, lv: top ? WSSI_LV[top.impact] : null, a: top ? zt(top.start_time) : null, b: top ? zt(top.end_time) : null, issued: top ? zt(top.issue_time) : null };
+    });
+    srcNote('NWS Winter Storm Severity Index (WPC)', Date.now());
+  } catch { F.wssi = 'fail'; }
+  drawWssi();
+}
+function drawWssi() {
+  const el = document.getElementById('wssi');
+  if (!el) return;
+  const w = F.wssi;
+  if (!current || !inLower48(current)) { el.innerHTML = ''; return; }
+  if (w === 'fail') { el.innerHTML = '<h3 class="avysub">NWS winter impact outlook</h3><p class="small muted">Not available right now.</p>'; return; }
+  if (!w) { el.innerHTML = ''; return; }
+  const tz = F.tz || 'America/Los_Angeles';
+  const any = w.some((d) => d.lv);
+  const ref = w.find((d) => d.a);
+  if (ref) w.forEach((d) => { if (!d.a) { d.a = ref.a + (d.day - ref.day) * 864e5; d.b = d.a + 864e5; } });
+  const when = (d) => (d.a ? `${fmtIn(d.a, tz, { weekday: 'short', hour: 'numeric' })} – ${fmtIn(d.b, tz, { weekday: 'short', hour: 'numeric' })}` : `Day ${d.day}`);
+  el.innerHTML = `<h3 class="avysub">NWS winter impact outlook</h3>
+    ${any ? `<ul class="why">${w.map((d) => `<li><b>${esc(when(d))}:</b> ${d.lv ? `<span class="wssi" style="--wc:${d.lv.c}"></span>${esc(d.lv.w)}. ${esc(d.lv.say)}` : 'No winter impacts expected.'}</li>`).join('')}</ul>`
+      : '<p class="small">No winter impacts expected here in the next 3 days.</p>'}
+    <p class="small muted">From the National Weather Service's Winter Storm Severity Index, which turns the official forecast into expected impacts. It is not a warning, and it is scaled to what is normal for each area: on a pass that gets snow all winter, a storm can rate "minor" and still mean chains. It does not change the 0–10 rating above.</p>`;
+}
+// map layer: the WSSI image for the map's current view
+function wssiLayer(map, L1) {
+  const lay = L.imageOverlay('data:image/gif;base64,R0lGODlhAQABAAAAACw=', map.getBounds(), { opacity: 0.55, attribution: 'Winter impact: NWS WPC' });
+  const upd = () => { if (!map.hasLayer(lay)) return; const b = map.getBounds(), sz = map.getSize();
+    lay.setUrl(`${WSSI}/export?bbox=${b.getWest().toFixed(4)},${b.getSouth().toFixed(4)},${b.getEast().toFixed(4)},${b.getNorth().toFixed(4)}&bboxSR=4326&imageSR=3857&size=${sz.x},${sz.y}&layers=show:${L1}&transparent=true&format=png32&f=image`); lay.setBounds(b); };
+  map.on('moveend', upd); lay.on('add', () => setTimeout(upd, 0));
+  return lay;
+}
+
 // ---------- backpacking: nights at camp, days on the trail ----------
 const TRIP = { lat: null, lon: null, name: '', camp: null, high: null, start: 0, nights: 2, moved: false };
-let tmap = null, tmark = null, tripData = null;
+let tmap = null, tmark = null, tripData = null, tfire = null;
 function tripFromPlace(p) { Object.assign(TRIP, { lat: p.lat, lon: p.lon, name: p.name, camp: null, high: null, moved: false }); }
 async function showTrip() {
   if (!current) return;
@@ -3034,8 +3130,16 @@ async function showTrip() {
     const key = `${TRIP.lat.toFixed(3)},${TRIP.lon.toFixed(3)}`;
     if (!tripData || tripData.key !== key || Date.now() - tripData.t > 30 * 60e3) {
       const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${TRIP.lat.toFixed(4)}&longitude=${TRIP.lon.toFixed(4)}&forecast_days=16&${OM_UNITS}&hourly=temperature_2m,precipitation,weather_code,cape,wind_speed_10m,wind_gusts_10m,freezing_level_height,cloud_cover,${PL_VARS}&daily=sunrise,sunset`);
-      tripData = { key, t: Date.now(), d };
+      const [aq, fire] = await Promise.all([
+        getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${TRIP.lat.toFixed(3)}&longitude=${TRIP.lon.toFixed(3)}&hourly=us_aqi,pm2_5&forecast_days=5&timeformat=unixtime&timezone=auto`).catch(() => null),
+        getJSON(`https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query?geometry=${(TRIP.lon - 0.6).toFixed(3)},${(TRIP.lat - 0.45).toFixed(3)},${(TRIP.lon + 0.6).toFixed(3)},${(TRIP.lat + 0.45).toFixed(3)}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=poly_IncidentName,poly_GISAcres,attr_PercentContained,poly_DateCurrent&returnGeometry=true&outSR=4326&geometryPrecision=4&f=json`).catch(() => null),
+      ]);
+      tripData = { key, t: Date.now(), d, aq, fire };
     }
+    if (tfire) tfire.remove();
+    tfire = L.layerGroup().addTo(tmap);
+    for (const f of tripData.fire?.features || []) L.polygon((f.geometry?.rings || []).map((r) => r.map(([x, y]) => [y, x])), { color: '#d62828', weight: 1.5, fillOpacity: 0.25 })
+      .bindTooltip(`<b>${esc(f.attributes.poly_IncidentName || 'Fire')}</b> fire${f.attributes.poly_GISAcres ? `, ${Math.round(f.attributes.poly_GISAcres).toLocaleString()} acres` : ''}`, { sticky: true }).addTo(tfire);
     renderTrip();
   } catch { out.innerHTML = fail('the backpacking forecast', 'https://open-meteo.com/'); }
 }
@@ -3086,6 +3190,27 @@ function renderTrip() {
   const gusty = rows.filter((r) => (r.D?.gust || 0) >= 35 || (r.N?.gust || 0) >= 35 || (r.top?.wind || 0) >= 40);
   if (gusty.length) flags.push(`Windy: gusts of 35 mph or more ${gusty.map((r) => esc(fmtIn(r.d0, tz, { weekday: 'short' }))).join(', ')}. Pick a sheltered camp and stake out the tent fully.`);
   const far = TRIP.start + nights;
+  // smoke: Open-Meteo air quality (CAMS models), about 4-5 days ahead
+  const aq = tripData.aq?.hourly, t0 = rows[0]?.d0, t1 = rows.length ? rows[rows.length - 1].d0 + 24 * H : 0;
+  if (aq?.time && t0 != null) {
+    const ii = aq.time.map((s, i) => [s * 1000, i]).filter(([t, i]) => t >= t0 && t < t1 && aq.us_aqi[i] != null);
+    if (ii.length) {
+      const [mt, mi] = ii.reduce((m, x) => (aq.us_aqi[x[1]] > aq.us_aqi[m[1]] ? x : m)), v = Math.round(aq.us_aqi[mi]);
+      const covers = ii[ii.length - 1][0] < t1 - 24 * H ? ` (the air forecast only reaches ${esc(fmtIn(ii[ii.length - 1][0], tz, { weekday: 'long' }))})` : '';
+      if (v >= 151) flags.push(`<b>Smoke: unhealthy air (AQI about ${v})</b> by ${esc(fmtIn(mt, tz, { weekday: 'short', hour: 'numeric' }))}${covers}. Hard exercise is a bad idea; consider another area or date. Smoke forecasts are rough.`);
+      else if (v >= 101) flags.push(`<b>Smoke: unhealthy for sensitive groups (AQI about ${v})</b> by ${esc(fmtIn(mt, tz, { weekday: 'short', hour: 'numeric' }))}${covers}. Asthma or heart trouble: take it seriously. Smoke forecasts are rough.`);
+      else if (v >= 51) flags.push(`Air: moderate at worst (AQI about ${v})${covers}. Usually fine; very sensitive people may notice haze.`);
+    }
+  }
+  // wildfires: current interagency perimeters within about 30 miles
+  const fires = (tripData.fire?.features || []).map((f) => {
+    let dmin = 1e9;
+    for (const r of f.geometry?.rings || []) for (const [x, y] of r) dmin = Math.min(dmin, km(TRIP.lat, TRIP.lon, y, x));
+    const inside = (f.geometry?.rings || []).some((r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > TRIP.lat) !== (yj > TRIP.lat) && TRIP.lon < (xj - xi) * (TRIP.lat - yi) / (yj - yi) + xi) c = !c; } return c; });
+    return { a: f.attributes, mi: inside ? 0 : dmin * 0.621 };
+  }).filter((f) => f.mi <= 30).sort((a, b) => a.mi - b.mi);
+  if (fires.length) { const f = fires[0], a = f.a;
+    flags.push(`<b>${f.mi === 0 ? 'Camp is inside an active fire area' : `Active fire about ${Math.max(1, Math.round(f.mi))} mi from camp`}: ${esc(a.poly_IncidentName || 'unnamed')}</b>${a.poly_GISAcres ? `, ${Math.round(a.poly_GISAcres).toLocaleString()} acres` : ''}${a.attr_PercentContained != null ? `, ${Math.round(a.attr_PercentContained)}% contained` : ''}${fires.length > 1 ? ` (${fires.length} fires within 30 mi)` : ''}. Check the land manager for closures before you go; fire areas and the roads to them are often closed.`); }
   if (far >= 7) flags.push(`This trip reaches day ${far + 1} of the forecast. Past about day 7, take the numbers as a rough trend and check again before you go.`);
   const us = TRIP.lat > 24 && TRIP.lat < 49.4 && TRIP.lon < -66 && TRIP.lon > -125;
   $('#tripout').innerHTML = `<ul class="flags tripflags">${flags.map((x) => `<li>${x}</li>`).join('')}</ul>
@@ -3096,7 +3221,7 @@ function renderTrip() {
       <td>${r.N ? `<b>${Math.round(r.N.lo)}°</b> · ${esc(wx(r.N))}${r.N.gust >= 20 ? ` · gusts ${Math.round(r.N.gust)} mph` : ''}` : r.k === nights ? '<span class="muted">home</span>' : '–'}</td>
       <td class="small">${clock(r.rise)} – ${clock(r.set)}<br><span class="muted">${Math.floor((r.set - r.rise) / H)} h ${Math.round(((r.set - r.rise) % H) / 60e3)} min</span></td></tr>`).join('')}
     </tbody></table></div>
-    <p class="small muted">Open-Meteo model blend for the camp spot. Night temperatures are the model's ground temperature, shifted by the air temperature difference when your camp is higher or lower than the ground here; the high point uses the air temperature at that height. Thunderstorm risk comes from the models' storm codes and instability (CAPE).${us ? ` For the forecasters' wording, see the <a href="https://forecast.weather.gov/MapClick.php?lat=${TRIP.lat.toFixed(4)}&lon=${TRIP.lon.toFixed(4)}" target="_blank" rel="noopener">NWS forecast for this exact spot</a>.` : ''}</p>`;
+    <p class="small muted">Open-Meteo model blend for the camp spot. Night temperatures are the model's ground temperature, shifted by the air temperature difference when your camp is higher or lower than the ground here; the high point uses the air temperature at that height. Thunderstorm risk comes from the models' storm codes and instability (CAPE). Smoke from Open-Meteo's air-quality forecast (about 4–5 days ahead); fires from the current interagency fire perimeters (red on the map), which can lag a fast-moving fire by a day.${us ? ` For the forecasters' wording, see the <a href="https://forecast.weather.gov/MapClick.php?lat=${TRIP.lat.toFixed(4)}&lon=${TRIP.lon.toFixed(4)}" target="_blank" rel="noopener">NWS forecast for this exact spot</a>.` : ''}</p>`;
 }
 document.addEventListener('change', (e) => {
   const f = e.target.closest('#tripform');

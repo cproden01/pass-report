@@ -2,10 +2,10 @@
   "_about": "Snow alerts: a phone message when at least snow48 inches is forecast in the next 48 hours at a spot. Change the number and push to change the threshold.",
   "snow48": 6,
   "snowSpots": [
-    ["Mt Bachelor (mid-mountain)", 44.0017, -121.6786, 7700, "m-mt-bachelor"],
+    ["Mt Bachelor (mid-mountain)", 44.0017, -121.6786, 7400, "m-mt-bachelor"],
     ["Hoodoo / Santiam Pass", 44.4087, -121.8706, 5200, "hoodoo"],
     ["Willamette Pass", 43.5966, -122.0336, 5900, "willamette"],
-    ["Timberline (Mt Hood)", 45.3311, -121.7110, 7300, "mthood"],
-    ["Snoqualmie Pass", 47.4245, -121.4137, 4200, "snoqualmie"]
+    ["Timberline (Mt Hood, mid-mountain)", 45.3311, -121.7110, 6300, "mthood"],
+    ["Snoqualmie Pass (mid-mountain)", 47.4245, -121.4137, 4000, "snoqualmie"]
   ]
 }
