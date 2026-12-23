@@ -1,12 +1,12 @@
 {
- "at": 1798065028243,
+ "at": 1798067806532,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Partly Cloudy",
    "temp": 24,
-   "roadT": 31.4,
+   "roadT": 31.6,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -27,14 +27,14 @@
   },
   "Santiam Pass (Hoodoo)": {
    "pave": "Packed Snow",
-   "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
+   "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 30,
    "roadT": null,
    "ice": false,
-   "s": 7,
+   "s": 6,
    "band": "bad",
-   "step": 3,
+   "step": 0,
    "place": "hoodoo"
   },
   "Mt Bachelor road": {
@@ -54,7 +54,7 @@
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Partly Cloudy",
    "temp": 29,
-   "roadT": 31.8,
+   "roadT": 31.6,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -62,21 +62,21 @@
    "place": "mthood"
   },
   "US 97 south of Bend": {
-   "pave": "Spots of Ice",
+   "pave": "Bare Pavement",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Overcast",
-   "temp": 20,
+   "weather": "Partly Cloudy",
+   "temp": 32,
    "roadT": null,
    "ice": false,
-   "s": 6,
-   "band": "bad",
+   "s": 1,
+   "band": "good",
    "step": 0,
    "place": ""
   },
   "Snoqualmie Pass": {
-   "pave": "Bare and dry.",
+   "pave": "Bare and dry",
    "rule": "No restrictions",
-   "weather": "Overcast ",
+   "weather": "Snowing ",
    "temp": null,
    "roadT": null,
    "ice": false,
@@ -88,7 +88,7 @@
  },
  "iceAt": {},
  "snow": {
-  "checked": 1798056038759,
+  "checked": 1798067806381,
   "Mt Bachelor (mid-mountain)": {
    "at": 1797994956858,
    "inches": 15
