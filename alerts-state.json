@@ -1,12 +1,12 @@
 {
- "at": 1798067806532,
+ "at": 1798070123780,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Partly Cloudy",
-   "temp": 24,
-   "roadT": 31.6,
+   "temp": 27,
+   "roadT": 31.8,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -16,8 +16,8 @@
   "Willamette Pass east side": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Clear, no precipitation",
-   "temp": 25,
+   "weather": "Partly Cloudy",
+   "temp": 28,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -26,14 +26,14 @@
    "place": "willamette"
   },
   "Santiam Pass (Hoodoo)": {
-   "pave": "Packed Snow",
+   "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
-   "temp": 30,
+   "temp": 36,
    "roadT": null,
    "ice": false,
-   "s": 6,
-   "band": "bad",
+   "s": 5,
+   "band": "fair",
    "step": 0,
    "place": "hoodoo"
   },
@@ -52,9 +52,9 @@
   "Government Camp (Mt Hood)": {
    "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
-   "weather": "Partly Cloudy",
-   "temp": 29,
-   "roadT": 31.6,
+   "weather": "Overcast",
+   "temp": 31,
+   "roadT": 30.9,
    "ice": true,
    "s": 7,
    "band": "bad",
