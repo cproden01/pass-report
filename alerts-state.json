@@ -1,12 +1,12 @@
 {
- "at": 1797992799613,
+ "at": 1797994957645,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Overcast",
    "temp": 25,
-   "roadT": 30.3,
+   "roadT": 29.8,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -52,9 +52,9 @@
   "Government Camp (Mt Hood)": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
-   "weather": "Overcast",
-   "temp": 26,
-   "roadT": 29.3,
+   "weather": "Snow Flurries",
+   "temp": 23,
+   "roadT": 29.1,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -86,5 +86,28 @@
    "place": "snoqualmie"
   }
  },
- "iceAt": {}
+ "iceAt": {},
+ "snow": {
+  "checked": 1797994956532,
+  "Mt Bachelor (mid-mountain)": {
+   "at": 1797994956858,
+   "inches": 15
+  },
+  "Hoodoo / Santiam Pass": {
+   "at": 1797994956858,
+   "inches": 16
+  },
+  "Willamette Pass": {
+   "at": 1797994956859,
+   "inches": 6
+  },
+  "Timberline (Mt Hood)": {
+   "at": 1797994956859,
+   "inches": 42
+  },
+  "Snoqualmie Pass": {
+   "at": 1797994956859,
+   "inches": 14
+  }
+ }
 }
