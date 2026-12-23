@@ -1,12 +1,12 @@
 {
- "at": 1798000759554,
+ "at": 1798001486645,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Clear, no precipitation",
    "temp": 22,
-   "roadT": 29.2,
+   "roadT": 28.9,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -52,9 +52,9 @@
   "Government Camp (Mt Hood)": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
-   "weather": "Snow Flurries",
-   "temp": 23,
-   "roadT": 28.9,
+   "weather": "Overcast",
+   "temp": 26,
+   "roadT": 28.4,
    "ice": true,
    "s": 7,
    "band": "bad",
