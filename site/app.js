@@ -685,11 +685,11 @@ async function buildHours(p) {
     h.time.forEach((s, i) => {
       const t = s * 1000;
       if (t < start) return;
-      hrs.push({ t, snow: h.snowfall[i] || 0, qpf: (h.rain[i] || 0) + (h.snowfall[i] || 0) / 10, level: h.freezing_level_height[i] != null ? ft(h.freezing_level_height[i]) - 1000 : null,
+      hrs.push({ t, snow: h.snowfall[i] || 0, qpf: (h.rain[i] || 0) + (h.snowfall[i] || 0) / 10, level: h.freezing_level_height[i] != null ? hFt(om, 'freezing_level_height', h.freezing_level_height[i]) - 1000 : null,
         temp: h.temperature_2m[i], gust: h.wind_gusts_10m[i], pop: h.precipitation_probability?.[i] ?? null, code: h.weather_code?.[i],
         wind: h.wind_speed_10m?.[i] ?? null, dir: h.wind_direction_10m?.[i] ?? null, rh: h.relative_humidity_2m?.[i] ?? null, dew: h.dew_point_2m?.[i] ?? null, sky: h.cloud_cover?.[i] ?? null });
     });
-    F.hoursSrc = 'Open-Meteo model blend';
+    F.hoursSrc = "Open-Meteo (its best model for this area)";
   }
   for (const h of hrs) {
     h.feels = feelsLike(h.temp, h.wind, h.rh);
@@ -972,7 +972,7 @@ async function loadModels(p, t) {
       for (const [tm, v] of hourly(grid.properties.snowLevel)) if (tm > Date.now() - 3600e3) (days[dayKey(tm, tz)] ||= []).push(ft(v));
       src = 'NWS forecasters\' snow level';
     } else {
-      d.hourly.time.forEach((s, i) => { const v = d.hourly.freezing_level_height[i]; if (v != null) (days[dayKey(s * 1000, tz)] ||= []).push(ft(v) - 1000); });
+      d.hourly.time.forEach((s, i) => { const v = d.hourly.freezing_level_height[i]; if (v != null) (days[dayKey(s * 1000, tz)] ||= []).push(hFt(d, 'freezing_level_height', v) - 1000); });
     }
     const rows = Object.entries(days).sort().slice(0, 7);
     const maxScale = Math.max(elevFt + 3000, ...rows.map(([, v]) => Math.max(...v))) * 1.05;
@@ -2379,9 +2379,11 @@ function show(p) {
   P.grid = P.point.then((pt) => (pt?.properties?.forecastGridData ? getJSON(pt.properties.forecastGridData, { timeout: 20000 }) : null)).catch(() => null);
   P.omBase = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
   P.meteo = getJSON(`${P.omBase}&forecast_days=7&past_days=1&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,snowfall,rain,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`);
-  P.meteo.then((d) => { F.om = d; }).catch(() => {});
-  P.prof = getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&forecast_days=4&${OM_UNITS}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}`);
+  P.meteo.then((d) => { roundSun(d); F.om = d; }).catch(() => {});
+  P.prof = getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${skiSpot(p).lat}&longitude=${skiSpot(p).lon}&forecast_days=4&${OM_UNITS}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}`);
   P.prof.catch(() => {});
+  P.precip = getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${skiSpot(p).lat}&longitude=${skiSpot(p).lon}&forecast_days=4&${OM_UNITS}&hourly=precipitation&models=${MEAN_MODELS}`);
+  P.precip.catch(() => {});
   P.spread = getJSON(`${P.omBase}&forecast_days=10&timeformat=unixtime&hourly=temperature_2m,precipitation,wind_gusts_10m&models=${MODELS.map((m) => m.k).join(',')}`);
   P.spread.catch(() => {});
   spreadData = null; mapFor = null;
@@ -2722,6 +2724,9 @@ document.addEventListener('visibilitychange', () => {
 const PLV = [925, 850, 800, 750, 700, 650, 600, 550];
 const PL_VARS = PLV.flatMap((l) => [`temperature_${l}hPa`, `geopotential_height_${l}hPa`, `wind_speed_${l}hPa`]).join(',');
 const OM_UNITS = 'temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph&timeformat=unixtime&timezone=auto';
+// Open-Meteo gives heights (pressure-level heights, freezing level) in feet when precipitation_unit=inch,
+// in meters otherwise: read the unit it says instead of assuming one
+function hFt(d, key, v) { return v == null ? null : d?.hourly_units?.[key] === 'ft' ? Math.round(v) : ft(v); }
 // temperature (°F) and wind (mph) at height zFt for hour i
 function atHeight(d, i, zFt) {
   const h = d.hourly, g = ft(d.elevation || 0);
@@ -2730,7 +2735,7 @@ function atHeight(d, i, zFt) {
   for (const l of PLV) {
     const z = h[`geopotential_height_${l}hPa`]?.[i], t = h[`temperature_${l}hPa`]?.[i];
     if (z == null || t == null) continue;
-    const zf = ft(z);
+    const zf = hFt(d, `geopotential_height_${l}hPa`, z);
     if (zf > g + 150) pts.push([zf, t, h[`wind_speed_${l}hPa`]?.[i] ?? null]); // levels underground are made up by the model
   }
   if (!pts.length) return null;
@@ -2744,10 +2749,14 @@ function atHeight(d, i, zFt) {
   return { t: top[1], w: top[2] };
 }
 // share of precipitation that falls as snow at a temperature: all of it at 33°F or colder, none at 38°F or warmer
+// sunrise/sunset come to the second; round to the nearest minute (4:35:42 is 4:36, as NOAA shows it), not down
+function roundSun(d) { for (const k of ['sunrise', 'sunset']) if (d?.daily?.[k]) d.daily[k] = d.daily[k].map((v) => (typeof v === 'number' ? Math.round(v / 60) * 60 : v)); return d; }
 const snowShare = (tF) => (tF <= 33 ? 1 : tF >= 38 ? 0 : (38 - tF) / 5);
-// verified against resort and Forest Service figures (Dec 2026); base is the bottom of the lowest lift
+// verified against resort and Forest Service figures (Dec 2026); base is the bottom of the lowest lift.
+// A 5th and 6th number put the forecast on the ski area itself when the place is a town or pass down the road
+// (Government Camp's forecast cell is 2,000 ft lower and gets about half of Timberline's precipitation).
 const SUMMITS = [
-  [/meadows/i, 'Mt Hood Meadows', 4523, 7300], [/timberline|government camp|mt hood \//i, 'Timberline', 4000, 8540], [/bachelor/i, 'Mt Bachelor', 5700, 9065],
+  [/meadows/i, 'Mt Hood Meadows', 4523, 7300], [/timberline|government camp|mt hood \//i, 'Timberline', 4000, 8540, 45.3311, -121.7110], [/bachelor/i, 'Mt Bachelor', 5700, 9065],
   [/hoodoo|santiam/i, 'Hoodoo', 4668, 5703], [/willamette/i, 'Willamette Pass Resort', 5120, 6683], [/ashland/i, 'Mt Ashland', 6383, 7533],
   [/anthony lakes/i, 'Anthony Lakes', 7100, 8000], [/alpental/i, 'Alpental', 3140, 5420], [/snoqualmie/i, 'Summit at Snoqualmie (all four areas)', 2610, 5420],
   [/stevens/i, 'Stevens Pass', 4061, 5845], [/crystal mountain/i, 'Crystal Mountain', 4400, 7012], [/mt baker ski|mount baker ski/i, 'Mt Baker', 3500, 5089],
@@ -2758,6 +2767,20 @@ const SUMMITS = [
   [/whistler/i, 'Whistler (Creekside to Whistler Peak)', 2142, 7160], [/cypress/i, 'Cypress', 2710, 4724], [/seymour/i, 'Mt Seymour', 3068, 4150],
   [/big white/i, 'Big White', 4948, 7608], [/sun peaks/i, 'Sun Peaks', 4117, 6824], [/revelstoke/i, 'Revelstoke', 1680, 7300], [/lake louise/i, 'Lake Louise', 5400, 8650],
   [/sunshine village/i, 'Sunshine Village', 5440, 8954]];
+// Open-Meteo's default ("best match") is one model, GFS in the US, and GFS can be the wettest by 2x.
+// Snow and rain amounts use the plain average of four models instead, hour by hour.
+const MEAN_MODELS = 'gfs_seamless,ecmwf_ifs025,gem_seamless,icon_seamless';
+function meanPrecip(d, m) {
+  const keys = Object.keys(m?.hourly || {}).filter((k) => k.startsWith('precipitation_'));
+  if (!keys.length || !d?.hourly?.time) return;
+  const at = new Map(m.hourly.time.map((t, i) => [t, i]));
+  d.hourly.precipitation = d.hourly.time.map((t, i) => {
+    const j = at.get(t), v = j == null ? [] : keys.map((k) => m.hourly[k][j]).filter((x) => x != null);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : d.hourly.precipitation?.[i] ?? 0;
+  });
+}
+// where to take the mountain's forecast: the ski area's own spot if the table gives one
+function skiSpot(p) { const r = SUMMITS.find(([re]) => re.test(p.name || '')); return r && r[4] != null ? { lat: r[4], lon: r[5] } : { lat: p.lat, lon: p.lon }; }
 function bandsFor(p, elevFt) {
   const r = SUMMITS.find(([re]) => re.test(p.name || ''));
   const e = Math.round(elevFt || p.elevFt || 0);
@@ -2787,6 +2810,7 @@ async function loadBands(p, t) {
   try {
     const d = await P.prof;
     if (t !== token || !d?.hourly) throw new Error('no data');
+    meanPrecip(d, await P.precip.catch(() => null));
     const now = Date.now(), H = 3600e3;
     const { resort, bands } = bandsFor(p, F.elev || p.elevFt || ft(d.elevation || 0));
     const nowI = d.hourly.time.findIndex((s) => s * 1000 > now - H);
@@ -2799,7 +2823,7 @@ async function loadBands(p, t) {
       ${rows.map((r) => `<tr><th>${esc(r.n)}<br><span class="small muted">${r.z.toLocaleString()} ft</span></th><td><b>${T(r.now?.t)}</b></td><td>${r.d1 ? `${T(r.d1.lo)} – ${T(r.d1.hi)}` : '–'}</td>
         <td>${r.d1 ? sn(r.d1.snow) : '–'}</td><td><b>${r.d3 ? sn(r.d3.snow) : '–'}</b></td><td>${r.d3 ? (r.d3.rain >= 0.01 ? `${Math.round(r.d3.rain * 100) / 100}″` : '0') : '–'}</td><td>${r.d1 ? `${Math.round(r.d1.wind)} mph` : '–'}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="small muted">From the Open-Meteo model blend. Snow uses the same snow-to-water table as the rest of the page: all snow at 33°F or colder, all rain at 38°F or warmer. Upslope snow on the mountain itself can be heavier than the model shows, and wind is the free air at that height (ridges and exposed lifts), not sheltered trees.</p>`);
+      <p class="small muted">Snow and rain amounts are the average of four models (GFS, ECMWF, GEM, ICON); temperatures and wind by height come from Open-Meteo's best model for the area. Snow uses the same snow-to-water table as the rest of the page: all snow at 33°F or colder, all rain at 38°F or warmer. Upslope snow on the mountain itself can be heavier than the model shows, and wind is the free air at that height (ridges and exposed lifts), not sheltered trees.</p>`);
   } catch { if (t === token) set('s-bands', fail('the forecast by elevation', 'https://open-meteo.com/')); }
 }
 
@@ -2813,8 +2837,11 @@ async function loadPowder() {
   try {
     if (!powderCache || powderCache.key !== key || Date.now() - powderCache.t > 30 * 60e3) {
       const q = (f) => at.map(f).join(',');
-      const r = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => x.p.lat.toFixed(4))}&longitude=${q((x) => x.p.lon.toFixed(4))}&elevation=${q((x) => (x.z ? Math.round(x.z / 3.28084) : 'nan'))}&hourly=snowfall_water_equivalent,temperature_2m&forecast_days=7&${OM_UNITS}`);
-      powderCache = { key, t: Date.now(), d: Array.isArray(r) ? r : [r] };
+      const r = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => skiSpot(x.p).lat.toFixed(4))}&longitude=${q((x) => skiSpot(x.p).lon.toFixed(4))}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}&forecast_days=7&${OM_UNITS}`);
+      const m = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => skiSpot(x.p).lat.toFixed(4))}&longitude=${q((x) => skiSpot(x.p).lon.toFixed(4))}&hourly=precipitation&models=${MEAN_MODELS}&forecast_days=7&${OM_UNITS}`).catch(() => null);
+      const dd = Array.isArray(r) ? r : [r], mm = Array.isArray(m) ? m : [m];
+      dd.forEach((d, k) => meanPrecip(d, mm[k]));
+      powderCache = { key, t: Date.now(), d: dd };
     }
     const now = Date.now(), H = 3600e3;
     const rows = at.map((x, k) => {
@@ -2822,7 +2849,7 @@ async function loadPowder() {
       if (!h) return null;
       const s = { 24: 0, 48: 0, 168: 0 }, days = {};
       h.time.forEach((tm, i) => {
-        const t = tm * 1000, v = (h.snowfall_water_equivalent[i] || 0) * snowRatio(h.temperature_2m[i] ?? 32);
+        const t = tm * 1000, at = atHeight(d, i, x.z || ft(d.elevation || 0)), v = at ? (h.precipitation[i] || 0) * snowShare(at.t) * snowRatio(at.t) : 0; // same method as By elevation
         if (t < now - H) return;
         for (const w of [24, 48, 168]) if (t < now + w * H) s[w] += v;
         const dk = dayKey(t, d.timezone); days[dk] = (days[dk] || 0) + v;
@@ -2836,7 +2863,7 @@ async function loadPowder() {
       ${rows.map((r) => `<tr${current?.id === r.p.id ? ' class="cur"' : ''}><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? 'mid-mountain, ' : ''}${r.elev.toLocaleString()} ft</span></th>
         <td>${inch(r.s[24])}″</td><td><b>${inch(r.s[48])}″</b></td><td>${inch(r.s[168])}″</td><td>${r.next ? esc(fmtDay(r.next)) : '<span class="muted">none</span>'}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="small muted">Open-Meteo model blend at each place's elevation (mid-mountain for ski areas), with the same snow-to-water table as the rest of the page. For a closer look, open a place and check Snow report. Phone alerts for a big snow at the watched passes and ski areas come through ntfy.</p>`);
+      <p class="small muted">The average of four models (GFS, ECMWF, GEM, ICON) at each place's elevation (mid-mountain for ski areas), worked out the same way as By elevation: the air temperature at that height decides snow or rain, then the same snow-to-water table as the rest of the page. For a closer look, open a place and check Snow report. Phone alerts for a big snow at the watched passes and ski areas come through ntfy.</p>`);
   } catch { set('s-powder', fail('the powder board', 'https://open-meteo.com/')); }
 }
 
@@ -3168,7 +3195,7 @@ function renderTrip() {
     const D = day.length ? sum(day) : null, N = night.length ? sum(night) : null;
     let top = null;
     if (TRIP.high && day.length) { const v = day.map((i) => atHeight(d, i, TRIP.high)).filter(Boolean); top = { hi: Math.max(...v.map((x) => x.t)), lo: Math.min(...v.map((x) => x.t)), wind: Math.max(...v.map((x) => x.w || 0)) }; }
-    rows.push({ k, di, d0, D, N, top, th: thunder(day), rise: d.daily.sunrise[di] * 1000, set: d.daily.sunset[di] * 1000 });
+    rows.push({ k, di, d0, D, N, top, th: thunder(day), rise: Math.round(d.daily.sunrise[di] / 60) * 60e3, set: Math.round(d.daily.sunset[di] / 60) * 60e3 });
   }
   const wx = (o) => (o.snow >= 0.3 ? `${inch(o.snow)}″ snow${o.rain >= 0.05 ? `, ${Math.round(o.rain * 100) / 100}″ rain` : ''}` : o.rain >= 0.05 ? `${Math.round(o.rain * 100) / 100}″ rain` : o.rain + o.snow / 10 >= 0.01 ? 'a few showers' : 'dry');
   const clock = (t) => fmtIn(t, tz, { hour: 'numeric', minute: '2-digit' });
@@ -3221,7 +3248,7 @@ function renderTrip() {
       <td>${r.N ? `<b>${Math.round(r.N.lo)}°</b> · ${esc(wx(r.N))}${r.N.gust >= 20 ? ` · gusts ${Math.round(r.N.gust)} mph` : ''}` : r.k === nights ? '<span class="muted">home</span>' : '–'}</td>
       <td class="small">${clock(r.rise)} – ${clock(r.set)}<br><span class="muted">${Math.floor((r.set - r.rise) / H)} h ${Math.round(((r.set - r.rise) % H) / 60e3)} min</span></td></tr>`).join('')}
     </tbody></table></div>
-    <p class="small muted">Open-Meteo model blend for the camp spot. Night temperatures are the model's ground temperature, shifted by the air temperature difference when your camp is higher or lower than the ground here; the high point uses the air temperature at that height. Thunderstorm risk comes from the models' storm codes and instability (CAPE). Smoke from Open-Meteo's air-quality forecast (about 4–5 days ahead); fires from the current interagency fire perimeters (red on the map), which can lag a fast-moving fire by a day.${us ? ` For the forecasters' wording, see the <a href="https://forecast.weather.gov/MapClick.php?lat=${TRIP.lat.toFixed(4)}&lon=${TRIP.lon.toFixed(4)}" target="_blank" rel="noopener">NWS forecast for this exact spot</a>.` : ''}</p>`;
+    <p class="small muted">Open-Meteo's best model for the area, at the camp spot. Night temperatures are the model's ground temperature, shifted by the air temperature difference when your camp is higher or lower than the ground here; the high point uses the air temperature at that height. Thunderstorm risk comes from the models' storm codes and instability (CAPE). Smoke from Open-Meteo's air-quality forecast (about 4–5 days ahead); fires from the current interagency fire perimeters (red on the map), which can lag a fast-moving fire by a day.${us ? ` For the forecasters' wording, see the <a href="https://forecast.weather.gov/MapClick.php?lat=${TRIP.lat.toFixed(4)}&lon=${TRIP.lon.toFixed(4)}" target="_blank" rel="noopener">NWS forecast for this exact spot</a>.` : ''}</p>`;
 }
 document.addEventListener('change', (e) => {
   const f = e.target.closest('#tripform');

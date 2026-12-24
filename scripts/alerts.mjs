@@ -111,25 +111,44 @@ const CFG = existsSync('scripts/alert-config.json') ? JSON.parse(readFileSync('s
 const snowState = before?.snow || {};
 if (CFG.snowSpots?.length && Date.now() - (snowState.checked || 0) > 3 * 3600e3) {
   const ratio = (tF) => { const T = [[36, 5], [34, 6], [32, 8], [28, 10], [24, 12], [20, 14], [14, 15]]; if (tF >= 36) return 5; for (let i = 1; i < T.length; i++) if (tF >= T[i][0]) { const [a, x] = T[i - 1], [b, y] = T[i]; return y + (x - y) * (tF - b) / (a - b); } return 15; };
+  // same method as the site's By elevation card: the model's air temperature at the spot's height
+  // (pressure levels, real heights each hour) decides snow or rain; checked against SNOTEL sensors, Dec 2026
+  const PLV = [925, 850, 800, 750, 700, 650, 600, 550];
+  const tAt = (d, i, zFt) => {
+    const h = d.hourly, g = (d.elevation || 0) * 3.28084, pts = [], toFt = (k, z) => (d.hourly_units?.[k] === 'ft' ? z : z * 3.28084); // heights come in feet with precipitation_unit=inch
+    if (h.temperature_2m[i] != null) pts.push([g, h.temperature_2m[i]]);
+    for (const l of PLV) { const z = h[`geopotential_height_${l}hPa`]?.[i], t = h[`temperature_${l}hPa`]?.[i]; if (z != null && t != null && toFt(`geopotential_height_${l}hPa`, z) > g + 150) pts.push([toFt(`geopotential_height_${l}hPa`, z), t]); }
+    if (!pts.length) return null;
+    pts.sort((a, b) => a[0] - b[0]);
+    if (zFt <= pts[0][0]) return pts[0][1] + (pts[0][0] - zFt) * 0.0035;
+    for (let k = 1; k < pts.length; k++) if (zFt <= pts[k][0]) { const [z0, t0] = pts[k - 1], [z1, t1] = pts[k]; return t0 + (t1 - t0) * (zFt - z0) / (z1 - z0); }
+    return pts[pts.length - 1][1];
+  };
+  const share = (tF) => (tF <= 33 ? 1 : tF >= 38 ? 0 : (38 - tF) / 5);
   const sp = CFG.snowSpots, q = (k) => sp.map(k).join(',');
   try {
-    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => x[1])}&longitude=${q((x) => x[2])}&elevation=${q((x) => Math.round(x[3] / 3.28084))}&hourly=snowfall_water_equivalent,temperature_2m&forecast_days=3&temperature_unit=fahrenheit&precipitation_unit=inch&timeformat=unixtime&timezone=America%2FLos_Angeles`);
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => x[1])}&longitude=${q((x) => x[2])}&hourly=temperature_2m,precipitation,${PLV.flatMap((l) => [`temperature_${l}hPa`, `geopotential_height_${l}hPa`]).join(',')}&forecast_days=3&temperature_unit=fahrenheit&precipitation_unit=inch&timeformat=unixtime&timezone=America%2FLos_Angeles`);
     const j = r.ok ? await r.json() : null;
     const arr = Array.isArray(j) ? j : j ? [j] : [];
+    // amounts: plain average of four models (Open-Meteo's default is GFS alone in the US, often the wettest)
+    const rm = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => x[1])}&longitude=${q((x) => x[2])}&hourly=precipitation&models=gfs_seamless,ecmwf_ifs025,gem_seamless,icon_seamless&forecast_days=3&precipitation_unit=inch&timeformat=unixtime&timezone=America%2FLos_Angeles`).catch(() => null);
+    const jm = rm?.ok ? await rm.json() : null, am = Array.isArray(jm) ? jm : jm ? [jm] : [];
+    arr.forEach((d, k) => { const m = am[k]?.hourly; if (!m) return; const ks = Object.keys(m).filter((x) => x.startsWith('precipitation_')); const at = new Map(m.time.map((t, i) => [t, i]));
+      d.hourly.precipitation = d.hourly.time.map((t, i) => { const j = at.get(t), v = j == null ? [] : ks.map((x) => m[x][j]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : d.hourly.precipitation[i] || 0; }); });
     if (arr.length === sp.length) {
       snowState.checked = Date.now();
       const nowS = Date.now() / 1000;
       sp.forEach(([label, , , elev, place], k) => {
         const h = arr[k].hourly;
         let tot = 0; const byDay = {};
-        h.time.forEach((t, i) => { if (t < nowS || t >= nowS + 48 * 3600) return; const v = (h.snowfall_water_equivalent[i] || 0) * ratio(h.temperature_2m[i] ?? 32); tot += v;
+        h.time.forEach((t, i) => { if (t < nowS || t >= nowS + 48 * 3600) return; const tf = tAt(arr[k], i, elev), v = tf == null ? 0 : (h.precipitation[i] || 0) * share(tf) * ratio(tf); tot += v;
           const d = new Date((t - 8 * 3600) * 1000).toISOString().slice(0, 10); byDay[d] = (byDay[d] || 0) + v; });
         const last = snowState[label];
         const fresh = !last || Date.now() - last.at > 36 * 3600e3 || (tot >= last.inches * 1.5 && tot - last.inches >= 4);
         if (tot >= (CFG.snow48 || 6) && fresh) {
           const peak = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
           const day = peak ? new Date(`${peak[0]}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) : '';
-          msgs.push({ title: `Snow coming: ${label}, about ${Math.round(tot)} in`, body: `About ${Math.round(tot)} in in the next 48 hours at ${elev.toLocaleString()} ft${day ? `, most on ${day}` : ''} (model blend, Open-Meteo). Check the road and the avalanche forecast before you go.`, pri: 3, place, tag: 'snowflake' });
+          msgs.push({ title: `Snow coming: ${label}, about ${Math.round(tot)} in`, body: `About ${Math.round(tot)} in in the next 48 hours at ${elev.toLocaleString()} ft${day ? `, most on ${day}` : ''} (average of four models, Open-Meteo). Check the road and the avalanche forecast before you go.`, pri: 3, place, tag: 'snowflake' });
           snowState[label] = { at: Date.now(), inches: Math.round(tot) };
         }
       });
