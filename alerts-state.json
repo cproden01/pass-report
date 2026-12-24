@@ -1,13 +1,13 @@
 {
- "at": 1798146504274,
+ "at": 1798148551052,
  "passes": {
   "Willamette Pass": {
    "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Overcast",
    "temp": 32,
-   "roadT": 32.7,
-   "ice": false,
+   "roadT": 31.6,
+   "ice": true,
    "s": 7,
    "band": "bad",
    "step": 3,
@@ -54,7 +54,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Intermittent Showers",
    "temp": 33,
-   "roadT": 36.5,
+   "roadT": 35.1,
    "ice": false,
    "s": 5,
    "band": "fair",
@@ -87,11 +87,11 @@
   }
  },
  "iceAt": {
-  "Willamette Pass": 1798101276077,
+  "Willamette Pass": 1798148550520,
   "Government Camp (Mt Hood)": 1798132893761
  },
  "snow": {
-  "checked": 1798137321112,
+  "checked": 1798148551008,
   "Mt Bachelor (mid-mountain)": {
    "at": 1798125094936,
    "inches": 13
