@@ -1,12 +1,12 @@
 {
- "at": 1798087319295,
+ "at": 1798090177823,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Overcast",
    "temp": 28,
-   "roadT": 31.6,
+   "roadT": 31.7,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -54,7 +54,7 @@
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Overcast",
    "temp": 31,
-   "roadT": 31.3,
+   "roadT": 30.9,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -88,7 +88,7 @@
  },
  "iceAt": {},
  "snow": {
-  "checked": 1798079220877,
+  "checked": 1798090177818,
   "Mt Bachelor (mid-mountain)": {
    "at": 1797994956858,
    "inches": 15
