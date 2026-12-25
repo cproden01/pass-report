@@ -1,12 +1,12 @@
 {
- "at": 1798169749019,
+ "at": 1798173185540,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
-   "weather": "Snow Flurries",
-   "temp": 33,
-   "roadT": 31.9,
+   "weather": "Partly Cloudy",
+   "temp": 29,
+   "roadT": 32,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -17,7 +17,7 @@
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snowing Hard and Continuously",
-   "temp": 31,
+   "temp": 29,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -40,8 +40,8 @@
   "Mt Bachelor road": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Snow Flurries",
-   "temp": 30,
+   "weather": "Overcast",
+   "temp": 29,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -52,9 +52,9 @@
   "Government Camp (Mt Hood)": {
    "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Snow Flurries",
-   "temp": 32,
-   "roadT": 31.1,
+   "weather": "Overcast",
+   "temp": 31,
+   "roadT": 31.3,
    "ice": true,
    "s": 5,
    "band": "fair",
@@ -62,14 +62,14 @@
    "place": "mthood"
   },
   "US 97 south of Bend": {
-   "pave": "Bare Pavement",
+   "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Rain",
-   "temp": 34,
+   "weather": "Overcast",
+   "temp": 31,
    "roadT": null,
    "ice": false,
-   "s": 1,
-   "band": "good",
+   "s": 6,
+   "band": "bad",
    "step": 0,
    "place": ""
   },
@@ -91,7 +91,7 @@
   "Government Camp (Mt Hood)": 1798132893761
  },
  "snow": {
-  "checked": 1798160738526,
+  "checked": 1798173185378,
   "Mt Bachelor (mid-mountain)": {
    "at": 1798125094936,
    "inches": 13
