@@ -1,23 +1,23 @@
 {
- "at": 1798241129851,
+ "at": 1798242866209,
  "passes": {
   "Willamette Pass": {
-   "pave": "Packed Snow",
-   "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
+   "pave": "Slush, Snow Pack Breaking Up",
+   "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 32,
-   "roadT": 34.5,
+   "roadT": 34,
    "ice": false,
-   "s": 7,
-   "band": "bad",
-   "step": 3,
+   "s": 5,
+   "band": "fair",
+   "step": 0,
    "place": "willamette"
   },
   "Willamette Pass east side": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Overcast",
-   "temp": 26,
+   "weather": "Partly Cloudy",
+   "temp": 33,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -52,8 +52,8 @@
   "Government Camp (Mt Hood)": {
    "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Snow Flurries",
-   "temp": 30,
+   "weather": "Overcast",
+   "temp": 32,
    "roadT": 33.1,
    "ice": false,
    "s": 5,
