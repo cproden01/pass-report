@@ -1,5 +1,5 @@
 {
- "at": 1798158036039,
+ "at": 1798160738530,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -54,7 +54,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 32,
-   "roadT": 31.5,
+   "roadT": 31.3,
    "ice": true,
    "s": 5,
    "band": "fair",
@@ -91,7 +91,7 @@
   "Government Camp (Mt Hood)": 1798132893761
  },
  "snow": {
-  "checked": 1798148551008,
+  "checked": 1798160738526,
   "Mt Bachelor (mid-mountain)": {
    "at": 1798125094936,
    "inches": 13
