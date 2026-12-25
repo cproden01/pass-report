@@ -641,3 +641,13 @@ dl.three dd{margin:0}
 [data-theme=basalt]{--hero:light-dark(#3b3129,#2a2219);--brand:#4d4036;--sign:light-dark(#5e4b3c,#4a3b2f);--brandlt:light-dark(#7a5a3e,#d9b99a);--accent:light-dark(#7a5a3e,#d9b99a);--clear:light-dark(#f4efe9,#211c18)}
 [data-theme=fjord]{--hero:light-dark(#1f3a4a,#132630);--brand:#29495c;--sign:light-dark(#2b5670,#22465b);--brandlt:light-dark(#2c6585,#8fc4e0);--accent:light-dark(#2c6585,#8fc4e0);--clear:light-dark(#e9f2f7,#142028)}
 [data-theme=sandstone]{--hero:light-dark(#5a4220,#3a2a14);--brand:#6e5128;--sign:light-dark(#7a5418,#614314);--brandlt:light-dark(#8a5f12,#f0c27a);--accent:light-dark(#8a5f12,#f0c27a);--clear:light-dark(#f8f1e6,#251d12)}
+
+/* settings: make the selected choice obvious in light mode too */
+.sw i{position:relative;display:grid;place-items:center}
+.sw input:checked+i{border-color:var(--card);outline:3px solid var(--brandlt);outline-offset:1px}
+.sw input:checked+i::after{content:"✓";color:#fff;font:800 20px/1 system-ui,sans-serif;font-style:normal;text-shadow:0 1px 2px #0008}
+.sw:has(input:checked) span{font-weight:700;color:var(--brandlt)}
+.sopt:has(input:checked){border:2px solid var(--brandlt);padding:9px 11px;background:color-mix(in srgb,var(--brandlt) 14%,var(--card))}
+.sopt:has(input:checked)>span{font-weight:650}
+.sopt:has(input:checked) small{color:var(--ink);opacity:.8}
+.settings .snav button[aria-current="true"]{border-width:2px;background:color-mix(in srgb,var(--brandlt) 14%,var(--card))}
