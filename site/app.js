@@ -105,7 +105,20 @@ const fmtTime = (d) => new Date(d).toLocaleString([], { weekday: 'short', hour: 
 const fmtDay = (iso) => new Date(iso + 'T12:00').toLocaleDateString([], { weekday: 'short' });
 const num = (v, d = 0) => (v == null || isNaN(v) ? '–' : (+v).toFixed(d));
 const ft = (m) => Math.round(m * 3.28084);
-const set = (id, html) => { const el = document.querySelector(`#${id} .body`); if (el) el.innerHTML = html; };
+const set = (id, html) => { const el = document.querySelector(`#${id} .body`); if (el) { el.innerHTML = html; foldNotes(el); } };
+// The gray small print at the end of a card (how it works, sources, caveats) folds under one link, so the answer reads first
+function foldNotes(body) {
+  const kids = [...body.children];
+  let i = kids.length;
+  while (i > 0 && kids[i - 1].matches('p.small.muted:not(.keep)')) i--;
+  const notes = kids.slice(i);
+  if (!notes.length || i === 0 || notes.reduce((n, e) => n + e.textContent.length, 0) < 90) return;
+  const d = document.createElement('details');
+  d.className = 'notes';
+  d.innerHTML = '<summary>How this works</summary>';
+  notes.forEach((n) => d.appendChild(n));
+  body.appendChild(d);
+}
 const fail = (what, link) => `<p class="err">Couldn't reach ${esc(what)} right now.${link ? ` <a href="${esc(link)}" target="_blank" rel="noopener">Open it directly</a>.` : ''}</p>`;
 
 // Grade a road phrase: 4 closed, 3 chains required, 2 carry/advised, 1 clear, 0 unknown.
@@ -163,9 +176,29 @@ let token = 0;
 
 const allPlaces = () => saved.map((id) => PRESETS.find((p) => p.id === id) || extra[id]).filter(Boolean);
 
+// each saved place's rating on its chip: the full rating for places opened in the last 30 minutes,
+// else the nearest DOT crew report on the same 0-10 scale (no forecast snow added)
+const CHIPSC = store.get('rw.chipsc', {});
+function chipScore(id, s, full) { CHIPSC[id] = { s, t: Date.now(), full }; store.set('rw.chipsc', CHIPSC); }
+let chipT = 0;
+async function loadChipScores() {
+  if (Date.now() - chipT < 10 * 60e3) return;
+  chipT = Date.now();
+  const list = allPlaces();
+  const needWA = list.some((p) => p.lat > 45.6 && p.lon > -124.8 && p.lon < -116.9 && !inOR(p));
+  const [d, wd] = await Promise.all([oregonRoads().catch(() => null), needWA ? wsdotPasses().catch(() => null) : null]);
+  const reps = [...(d?.reports || []), ...((wd?.features || []).map(wsdotReport))].filter((x) => x.lat != null);
+  for (const p of list) {
+    const c = CHIPSC[p.id];
+    if (c?.full && Date.now() - c.t < 30 * 60e3) continue;
+    const x = reps.map((r) => [r, km(p.lat, p.lon, r.lat, r.lon)]).filter(([, k]) => k < 12).sort((a, b) => a[1] - b[1])[0]?.[0];
+    if (x) chipScore(p.id, segScore(x, x.temp ?? null).s, false); else delete CHIPSC[p.id];
+  }
+  drawChips();
+}
 function drawChips() {
-  $('#chips').innerHTML = allPlaces().map((p) =>
-    `<a href="#${esc(p.id)}" aria-current="${current && current.id === p.id}">${esc(p.name)}</a>`).join('');
+  $('#chips').innerHTML = allPlaces().map((p) => { const c = CHIPSC[p.id], fresh = c && Date.now() - c.t < 3 * 3600e3;
+    return `<a href="#${esc(p.id)}" aria-current="${current && current.id === p.id}">${fresh ? `<span class="chipsc" style="--sc:${SCORE_COL[c.s]}" title="Road ${c.s}/10${c.full ? '' : ' (crew report now)'}">${c.s}</span>` : ''}${esc(p.name)}</a>`; }).join('');
   const isSaved = current && saved.includes(current.id);
   $('#star').setAttribute('aria-pressed', String(!!isSaved));
   $('#star').textContent = isSaved ? '★ Saved' : '☆ Save';
@@ -250,6 +283,13 @@ const inch = (v) => (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
 
 // ---------- hero ----------
 let hero = {};
+// ODOT's legal wording, said briefly; the full rule stays one tap away
+function shortRule(t) {
+  t = String(t || '');
+  if (!t) return '';
+  if (/traction tires allowed in place of chains/i.test(t)) return /towing/i.test(t) ? 'Traction tires OK for cars not towing' : 'Traction tires OK instead of chains';
+  return t.length <= 60 ? t : '';
+}
 function drawHero() {
   const p = current;
   $('#pname').textContent = p.name;
@@ -267,7 +307,7 @@ function drawHero() {
   $('#signtext').textContent = v ? v.text : (hero.roadDone ? 'No crew report here' : 'Checking…');
   const old = v?.at && Date.now() - v.at > 6 * 3600e3;
   $('#sign').classList.toggle('stale', !!old);
-  $('#signsub').textContent = v ? `${old ? `Old report (${ago(v.at)}): check the cameras. ` : ''}${v.sub}` : (hero.roadDone ? (sc ? 'Rating estimated from the forecast' : 'See the official road links') : '');
+  $('#signsub').innerHTML = v ? `${esc(`${old ? `Old report (${ago(v.at)}): check the cameras. ` : ''}${v.sub}`)}${v.rule ? `<details class="rulefull"><summary>Full chain rule</summary>${esc(v.rule)}</details>` : ''}` : esc(hero.roadDone ? (sc ? 'Rating estimated from the forecast' : 'See the official road links') : '');
 }
 // A sensor only speaks for this spot if it sits at about the same elevation (Government Camp is 2,000 ft below Timberline).
 async function pickSensor(list, p, maxKm) {
@@ -332,13 +372,13 @@ async function loadRoads(p, t) {
         srcNote('ODOT crew report', at);
       }
       out.push(`<p class="take">__TAKE__</p>
-        <h3 class="small muted">ODOT TripCheck · ${esc(best.name)} (${esc(best.route)})${age > 45 * 60e3 ? ` · <b>copy is ${esc(ago(new Date(d.fetched)))}</b>` : ''}</h3>
+        __PASSOPEN__<h3 class="small muted">ODOT TripCheck · ${esc(best.name)} (${esc(best.route)})${age > 45 * 60e3 ? ` · <b>copy is ${esc(ago(new Date(d.fetched)))}</b>` : ''}</h3>
         <div class="reports">${reps.map((r) => `<div class="rep" data-g="${r.g}">
           <h3>${esc(r.name)} <span class="muted small">${esc(r.segment)}${r.km < 999 ? ` · ${esc(Math.round(r.km * 0.621))} mi away` : ''}</span></h3>
           <p class="rule">${esc(r.chains || 'No chain info')}</p>
           <div class="kv"><span><b>Road</b> ${esc(r.pavement)}</span><span><b>Weather</b> ${esc(r.weather)}</span><span><b>Temp</b> ${esc(r.temp)}</span>
           <span><b>New snow</b> ${esc(r.newSnow)}</span><span><b>Roadside snow</b> ${esc(r.snowDepth)}</span></div>
-          <p class="small muted">Updated ${esc(r.updated)}${r.commercial && !/no restriction/i.test(r.commercial) ? ` · Trucks: ${esc(r.commercial)}` : ''}</p></div>`).join('')}</div>
+          <p class="small muted">Updated ${esc(r.updated)}${r.commercial && !/no restriction/i.test(r.commercial) ? ` · Trucks: ${esc(r.commercial)}` : ''}</p></div>`).join('')}</div>__PASSCLOSE__
         ${best.zones.length ? `<details><summary>Snow zones and minimum chain rules (${best.zones.length})</summary><ul class="list small">${best.zones.map((z) => `<li><b>${esc(z.segment)}</b>${esc(z.area)}<br>${esc(z.rule)}</li>`).join('')}</ul></details>` : ''}
         ${best.stations.length ? `<details><summary>Road weather stations (${best.stations.length})</summary><ul class="list small">${best.stations.map((s) => `<li><b>${esc(s.name)}</b>${['Temp', 'Road Surface Temp', 'Wind', 'Visibility'].filter((k) => s[k]).map((k) => `${esc(k)}: ${esc(s[k])}`).join(' · ')} <span class="muted">· ${esc(s.Updated || '')}</span></li>`).join('')}</ul></details>` : ''}
         ${best.other.map((o) => `<p class="small"><b>${esc(o.title)}:</b> ${esc(o.text)}</p>`).join('')}`);
@@ -376,10 +416,11 @@ async function loadRoads(p, t) {
         // and so does a statewide report much newer than the pass page's (the pass page copy can lag or stall)
         if (!verdict || !verdict.pave || dist(top) < 3 || !out.join('').includes(top.name) || (verdict.at && at - verdict.at > 3 * 3600e3 && dist(top) < 10)) {
           const rule = (top.chains || top.pavement).split(/\.\s+/);
-          verdict = { g, text: rule[0].replace(/\.$/, ''), sub: `${rule.length > 1 ? `${rule.slice(1).join('. ')} · ` : ''}${noRep(top.pavement) ? `${top.pavement} · ` : 'Pavement not reported · '}ODOT crews at ${nm(top)} (${hwy(top)}), ${ago(at)}`, at, src: `ODOT crews at ${nm(top)}`, pave: noRep(top.pavement) };
+          verdict = { g, text: rule[0].replace(/\.$/, ''), rule: rule.length > 1 ? rule.join('. ') : '', sub: `${rule.length > 1 && shortRule(rule.slice(1).join('. ')) ? `${shortRule(rule.slice(1).join('. '))} · ` : ''}${noRep(top.pavement) ? `${top.pavement} · ` : 'Pavement not reported · '}ODOT crews at ${nm(top)} (${hwy(top)}), ${ago(at)}`, at, src: `ODOT crews at ${nm(top)}`, pave: noRep(top.pavement) };
         }
         srcNote(`ODOT crew report, ${nm(top)}`, at, Date.now() - at > 8 * 3600e3 ? 'Older than 8 hours: crews may not have updated it since this morning.' : '');
         F.zoneRule ||= top.zones?.length ? `Snow zone: ${top.zones[0]}.` : '';
+        F.nearShown = true;
         out.unshift(`<h3 class="small muted">ODOT crew report${near.length > 1 ? 's' : ''} nearest this spot</h3>
           <div class="reports">${near.map((x) => { const gg = Math.max(grade(x.chains), grade(x.pavement) === 4 ? 4 : 0) || 1; return `<div class="rep" data-g="${gg}">
             <h3>${esc(nm(x))} <span class="muted small">${esc(hwy(x))} · ${esc(Math.round(dist(x) * 0.621 * 10) / 10)} mi away</span></h3>
@@ -495,7 +536,8 @@ async function loadRoads(p, t) {
   hero.road = verdict; hero.roadDone = true; F.road = verdict;
   // the one-line summary always matches the report the rating uses
   const take = verdict ? `${verdict.text}${verdict.pave ? `, ${verdict.pave.toLowerCase()}` : ''}, per ${verdict.src}${verdict.at ? ` ${ago(verdict.at)}` : ''}.` : '';
-  for (let i = 0; i < out.length; i++) out[i] = out[i].replace('<p class="take">__TAKE__</p>', take ? `<p class="take">${esc(take)}</p>` : '');
+  for (let i = 0; i < out.length; i++) out[i] = out[i].replace('<p class="take">__TAKE__</p>', take ? `<p class="take">${esc(take)}</p>` : '')
+    .replace('__PASSOPEN__', F.nearShown ? '<details class="more"><summary>All crew reports on the TripCheck pass page</summary>' : '').replace('__PASSCLOSE__', F.nearShown ? '</details>' : '');
   if (!out.length) out.push(`<p>No state DOT pass report is wired up for this spot. ${st && ROADS_511[st] ? `Check <a href="${esc(ROADS_511[st][1])}" target="_blank" rel="noopener">${esc(ROADS_511[st][0])}</a>.` : 'Use the official road links below.'}</p>`);
   set('s-road', out.join(''));
   camList = cams.slice(0, 9); placeCams = camList;
@@ -531,7 +573,7 @@ async function loadECCC(p, t, usMsg) {
     srcNote('Environment Canada alerts', Date.now());
     set('s-alerts', a.length ? a.map((x) => `<div class="alert ${x.alert_type === 'warning' ? 'sev' : ''}">
       <h3>${esc(name(x))}</h3><p class="small muted">${x.event_end_datetime ? `Until about ${esc(fmtTime(x.event_end_datetime))}` : `Issued ${esc(fmtTime(x.publication_datetime))}`} · Environment Canada${x.feature_name_en ? ` · ${esc(x.feature_name_en)}` : ''}</p>
-      <details><summary>${esc((x.alert_text_en || '').split('\n')[0].slice(0, 160))}</summary><pre>${esc(x.alert_text_en || '')}</pre></details></div>`).join('')
+      <p class="awhat">${esc((x.alert_text_en || '').split('\n')[0].slice(0, 200))}</p><details><summary>Full alert text</summary><pre>${esc(x.alert_text_en || '')}</pre></details></div>`).join('')
       : '<p class="muted">No Environment Canada alerts for this spot right now.</p>');
   }).catch(() => { F.alerts = null; set('s-alerts', fail('Environment Canada alerts', 'https://weather.gc.ca/warnings/')); });
   // forecast: the nearest Environment Canada forecast town within about 60 miles
@@ -583,7 +625,8 @@ async function loadNWS(p, t) {
     srcNote('NWS alerts', Date.now());
     set('s-alerts', a.length ? a.map((x) => `<div class="alert ${/Severe|Extreme/.test(x.severity) ? 'sev' : ''}">
       <h3>${esc(x.event)}</h3><p class="small muted">Until ${esc(x.ends || x.expires ? fmtTime(x.ends || x.expires) : 'further notice')} · ${esc(x.senderName)}</p>
-      <details><summary>${esc((x.headline || '').slice(0, 140))}</summary><pre>${esc(x.description)}${x.instruction ? `\n\n${esc(x.instruction)}` : ''}</pre></details></div>`).join('')
+      ${alertWhat(x.description, x.event) ? `<p class="awhat">${esc(alertWhat(x.description, x.event))}</p>` : ''}
+      <details><summary>Full alert text</summary><pre>${esc(x.description)}${x.instruction ? `\n\n${esc(x.instruction)}` : ''}</pre></details></div>`).join('')
       : '<p class="muted">None right now for this spot.</p>');
   }).catch(() => { F.alerts = null; set('s-alerts', fail('NWS alerts', 'https://alerts.weather.gov/')); });
 
@@ -604,8 +647,9 @@ async function loadNWS(p, t) {
     if (t !== token) return;
     const txt = prod.productText || '';
     srcNote('NWS forecaster discussion', new Date(prod.issuanceTime).getTime());
-    set('s-afd', `<p class="small">Human forecasters at the NWS ${esc(pr.gridId)} office explain their reasoning here: what the models show, where they disagree and how sure they are. Issued ${esc(fmtTime(prod.issuanceTime))}.</p>
-      <pre class="afd">${esc(txt.replace(/^[\s\S]*?(\.(SYNOPSIS|KEY MESSAGES|UPDATE|DISCUSSION))/, '$1'))}</pre>`);
+    set('s-afd', `<p class="small muted">NWS ${esc(pr.gridId)} forecasters, issued ${esc(fmtTime(prod.issuanceTime))}. Their reasoning: what the models show, where they disagree and how sure they are.</p>
+      ${afdLead(txt) ? `<p class="afdlead">${esc(afdLead(txt))}</p>` : ''}
+      <details><summary>Read the full discussion</summary><pre class="afd">${esc(txt.replace(/^[\s\S]*?(\.(SYNOPSIS|KEY MESSAGES|UPDATE|DISCUSSION))/, '$1'))}</pre></details>`);
   }).catch(() => set('s-afd', fail('the forecaster discussion')));
   await Promise.allSettled([a1, a2, a3]);
 }
@@ -1473,7 +1517,7 @@ function dayScore(d) {
 const scoreBadge = (sc, big) => sc ? `<span class="score${big ? ' big' : ''}" style="--sc:${SCORE_COL[sc.s]}"><b>${sc.s}</b><i>/10</i></span>` : '';
 
 // ---------- road page: the rating and why ----------
-function drawRate(sc) { drawRate0(sc); drawWssi(); }
+function drawRate(sc) { drawRate0(sc); drawWssi(); if (sc && current) { chipScore(current.id, sc.s, true); drawChips(); } loadChipScores().catch(() => {}); }
 function drawRate0(sc) {
   const keys = F.allHours ? [...new Set(F.allHours.map((h) => h.day))].slice(0, 7) : [];
   const days = keys.map(dayStats).filter(Boolean);
@@ -1487,7 +1531,6 @@ function drawRate0(sc) {
     <details class="small"><summary>How the rating works</summary>
       <p>It turns the DOT crews' words into a number: dry 0, wet 1, slush 5, packed snow 6, ice 8, closed 10. A chain rule sets a floor: carry chains 1 (it is a standing winter rule on most passes, so a dry road under it is still a 1), traction tires advised 3, chains required 7 (8 for all vehicles). Heavy snow in the next 3 hours, a road surface at or below freezing while it is wet, very strong gusts, or an old report while it snows each add a point.</p>
       <p>Future days have no DOT report, so their rating comes only from the forecast snow, rain, temperature and wind. No DOT publishes a numeric rating: this is this app's scale, a guide rather than a measurement.</p></details>
-    <div id="rverify"></div>
     `);
   F.checkSc = sc; const lc = document.getElementById('logchk'); if (lc) lc.innerHTML = sc ? checkBox(sc) : '';
   drawRoadVerify();
@@ -1497,11 +1540,11 @@ function drawRate0(sc) {
 async function drawRoadVerify() {
   try {
     const v = await cached('rverify', 30 * 60e3, () => getJSON('data/road-verify.json'));
-    const el = document.getElementById('rverify');
+    const el = document.querySelector('#s-rverify .body');
     if (!el || !v?.leads) return;
     const n = v.leads.reduce((a, l) => a + l.n, 0);
     const rows = v.leads.filter((l) => l.n >= 10);
-    el.innerHTML = `<h3 class="avysub">How the ratings ahead have done</h3>${rows.length ? `<table class="rvt"><thead><tr><th>Ahead</th><th>Within 1 point</th><th>"No change" guess</th><th>Leans</th><th>Checks</th></tr></thead><tbody>${rows.map((l) => `<tr><td>${l.L} h</td><td><b>${l.app.within1}%</b></td><td>${l.same.within1}%</td><td>${l.app.bias > 0.3 ? `high by ${l.app.bias}` : l.app.bias < -0.3 ? `low by ${-l.app.bias}` : 'even'}</td><td>${l.n}</td></tr>`).join('')}</tbody></table>
+    el.innerHTML = `${rows.length ? `<table class="rvt"><thead><tr><th>Ahead</th><th>Within 1 point</th><th>"No change" guess</th><th>Leans</th><th>Checks</th></tr></thead><tbody>${rows.map((l) => `<tr><td>${l.L} h</td><td><b>${l.app.within1}%</b></td><td>${l.same.within1}%</td><td>${l.app.bias > 0.3 ? `high by ${l.app.bias}` : l.app.bias < -0.3 ? `low by ${-l.app.bias}` : 'even'}</td><td>${l.n}</td></tr>`).join('')}</tbody></table>
       <p class="small muted">Every hour the app's rating for ${v.leads.map((l) => l.L).join(', ')} hours ahead is saved for 7 Oregon pass stretches, then checked against the ODOT crew report that comes in near that time (last ${v.days} days). "No change" is the score from just assuming the current report stays the same: the ratings ahead are only worth trusting where they beat it.</p>`
       : `<p class="small muted">Still collecting: ${n} check${n === 1 ? '' : 's'} so far. Every hour the app saves its rating for 3, 6, 12 and 24 hours ahead on 7 Oregon pass stretches and later checks it against the ODOT crew report. Results show here after 10 checks at a lead time, usually within a week or two.</p>`}`;
   } catch {}
@@ -1827,8 +1870,8 @@ async function drawRoute() {
       <div class="rmapbox"><div id="routemap" role="img" aria-label="Map of the drive from ${esc(a)} to ${esc(b)}, each stretch colored by its road rating when you get there"></div>
         <div class="rlegend"><span><i style="background:linear-gradient(90deg,${SCORE_COL.slice(0, 3).join(',')})"></i>0–2 good</span><span><i style="background:linear-gradient(90deg,${SCORE_COL.slice(3, 6).join(',')})"></i>3–5 fair</span><span><i style="background:linear-gradient(90deg,${SCORE_COL.slice(6).join(',')})"></i>6–10 bad</span><span><i style="background:${NOREP_COL}"></i>no report</span></div>
         <p class="small muted rmapnote">Colored by the rating when you get there.</p></div></div>
-      ${routeCams.length ? `<div class="rcams">${routeCams.slice(0, 6).map((c, i) => `<button type="button" class="camopen" data-cam="${i}" data-camset="route" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('button').hidden=true"><span>${esc(c.title)}</span></button>`).join('')}</div>` : ''}
-      <p class="small muted">${wa ? 'WSDOT reports each pass as one stretch and does not give its limits; the colored part is where its chain rules usually apply (I-90: mileposts 47–70; US 2: 58–72).' : 'ODOT crews report the mountain stretches; the valleys in between (like Bend to Sisters) have no crew report, and show gray on the map.'} Ratings use the same 0–10 scale as the pass rating. "When you get there" assumes about ${SET.mph} mph with no stops; within 3 hours it is the crew report (unless the forecast has snow by then), after that it eases toward the Open-Meteo forecast for that stretch, which cannot know what plows or the DOT will do. Map lines: ${wa ? 'WSDOT' : 'ODOT'} state highways; background map: USGS.</p>`;
+      ${routeCams.length ? `<details class="more"><summary>Cameras along this drive (${Math.min(6, routeCams.length)})</summary><div class="rcams">${routeCams.slice(0, 6).map((c, i) => `<button type="button" class="camopen" data-cam="${i}" data-camset="route" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('button').hidden=true"><span>${esc(c.title)}</span></button>`).join('')}</div></details>` : ''}
+      <details class="notes"><summary>How this works</summary><p class="small muted">${wa ? 'WSDOT reports each pass as one stretch and does not give its limits; the colored part is where its chain rules usually apply (I-90: mileposts 47–70; US 2: 58–72).' : 'ODOT crews report the mountain stretches; the valleys in between (like Bend to Sisters) have no crew report, and show gray on the map.'} Ratings use the same 0–10 scale as the pass rating. "When you get there" assumes about ${SET.mph} mph with no stops; within 3 hours it is the crew report (unless the forecast has snow by then), after that it eases toward the Open-Meteo forecast for that stretch, which cannot know what plows or the DOT will do. Map lines: ${wa ? 'WSDOT' : 'ODOT'} state highways; background map: USGS.</p></details>`;
     drawRouteMap(R, segs, d, pick.rev, rate).catch(() => { const m = document.getElementById('routemap'); if (m) m.closest('.rmapbox').hidden = true; });
   } catch {
     set('s-route', fail('the DOT route reports', 'https://tripcheck.com/'));
@@ -2046,7 +2089,7 @@ function drawPlan() {
       <p class="small">${esc(facts.join(' · '))}</p></div></div>
     ${sc.now ? '' : `<ul class="why small">${sc.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`}
     ${sc.now ? '' : badCase(h, sc)}
-    <p class="small muted">${lead > 48 ? 'More than 2 days out, the timing and snow level often miss by hours and 1,000 ft or more, so check again the day before. ' : ''}Chain rules are set by the DOT on the day, and plows can make a road better than this. Check the official report before you leave.</p>`);
+    ${lead > 48 ? '<p class="small">More than 2 days out, the timing and snow level often miss by hours and 1,000 ft or more, so check again the day before.</p>' : ''}<p class="small muted">Chain rules are set by the DOT on the day, and plows can make a road better than this. Check the official report before you leave.</p>`);
 }
 document.addEventListener('change', (e) => {
   if (e.target.id === 'planday') { const h = (F.allHours || []).find((x) => x.day === e.target.value && x.t >= Date.now() - 3600e3 && localHour(x.t, F.tz) >= (e.target.value === dayKey(Date.now(), F.tz) ? 0 : 8)); if (h) planT = h.t; drawPlan(); }
@@ -2326,8 +2369,10 @@ function summarize(p) {
   drawTiles(sc, snow24, snow48);
   if (sc && sc.est) pts.unshift(['Road rating', `${sc.s}/10, ${SCORE_WORD(sc.s).toLowerCase()}${sc.est ? ' (estimated from the forecast)' : ''} (0 dry, 10 closed).`]);
   $('#s-sum').dataset.lvl = lvl;
+  const three = bottomThree(sc, road, nowH, bi, wintry, gust24);
   set('s-sum', `${F.offline ? `<p class="offline">No connection. Showing what was saved ${esc(ago(F.offline))} (${esc(fmtTime(F.offline))}). Road reports may have changed since.</p>` : ''}<p class="bl">${esc(head)}</p>
-    <dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <dl class="three">${three.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>
+    <details class="more"><summary>More detail</summary><dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>
     <p class="small muted">A guide, not a guarantee. Check the official road report before you leave. <button type="button" class="linkish" data-goto-nav="snow">Snow in detail</button></p>`);
   // freshness
   const src = (F.src || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -2335,6 +2380,43 @@ function summarize(p) {
     <p class="small muted">This page reloads everything every 10 minutes while it is open, and whenever you come back to it after 10 minutes away. The Oregon copy is refreshed by GitHub about every 30 minutes (later when GitHub is busy).</p>`);
 }
 
+// the forecasters' key messages or synopsis, first paragraph only
+function afdLead(t) { const m = String(t || '').match(/\.(KEY MESSAGES|SYNOPSIS)\.*\s*([\s\S]*?)(?=\n\s*\n|&&)/); if (!m) return ''; const x = m[2].replace(/\s+/g, ' ').replace(/^[*\-]\s*/, '').trim(); return x.length > 420 ? `${x.slice(0, 400).replace(/\s\S*$/, '')}…` : x; }
+// NWS alerts start with "* WHAT...Heavy snow. Additional accumulations of 8 to 14 inches." : the one line worth reading first
+function alertWhat(d, ev) {
+  const m = String(d || '').match(/\*\s*WHAT\.\.\.([\s\S]*?)(?=\n\s*\n|\n\*|$)/);
+  if (!m) return '';
+  let x = m[1].replace(/\s+/g, ' ').trim();
+  // one WHAT paragraph often covers two alerts ("For the Winter Weather Advisory, ... For the Winter Storm Warning, ..."): keep this alert's part
+  const parts = x.split(/(?=For the [A-Z][A-Za-z ]+?,)/).map((y) => y.trim()).filter(Boolean);
+  if (parts.length > 1) { const mine = parts.find((y) => ev && y.toLowerCase().startsWith(`for the ${ev.toLowerCase()},`)); if (mine) x = mine.replace(/^For the [^,]+,\s*/, '').replace(/^./, (c) => c.toUpperCase()); }
+  return x.length > 220 ? `${x.slice(0, 210).replace(/\s\S*$/, '')}…` : x;
+}
+// Bottom line in three lines: what it is now, when it next changes, what to watch for
+function bottomThree(sc, road, nowH, bi, wintry, gust24) {
+  const tz = F.tz, rows = [];
+  const badge = (n) => `<span class="mini" style="--sc:${SCORE_COL[n]}">${n}/10</span>`;
+  const rule = road ? String(road.text || '').split(/\.\s+/)[0].replace(/\.$/, '') : '';
+  const wx = nowH ? { snow: 'snowing', rain: 'raining', mix: 'rain and snow', dry: 'dry' }[nowH.type] : '';
+  const t = F.obsTemp ? Math.round(F.obsTemp.v) : nowH?.temp != null ? Math.round(nowH.temp) : null;
+  rows.push(['Now', `${sc ? `${badge(sc.s)} ` : ''}${esc([rule, [wx, t != null ? `${t}°F` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}`]);
+  const hs = (F.allHours || []).filter((h) => h.t >= Date.now() - 3600e3 && h.t < Date.now() + 24 * 3600e3);
+  let next = 'No big change in the next 24 hours.';
+  if (sc && hs.length > 1) {
+    const r = hs.map((h) => ({ h, s: crossScore(h).s })), s0 = r[0].s;
+    const ch = r.find((o) => Math.abs(o.s - s0) >= 2);
+    if (ch) next = `${ch.s < s0 ? 'Eases' : 'Worsens'} to ${badge(ch.s)} around ${esc(hourOnly(ch.h.t, tz))}${ch.h.day !== r[0].h.day ? ` ${esc(fmtDay(ch.h.day).split(',')[0])}` : ''}.`;
+  }
+  rows.push(['Next change', next]);
+  const watch = [];
+  if (F.closureNearby) watch.push('closure nearby');
+  if (wintry?.length) watch.push(`${wintry[0].event}${wintry[0].ends ? ` until ${fmtTime(wintry[0].ends)}` : ''}`);
+  if (bi && bi.lvl !== 'Low') watch.push(`${bi.lvl.toLowerCase()} black ice risk`);
+  else if (bi?.later) watch.push('black ice after dark');
+  if (gust24 >= 45) watch.push(`gusts to ${Math.round(gust24)} mph`);
+  rows.push(['Watch for', watch.length ? esc(watch.slice(0, 3).join(' · ').replace(/^./, (c) => c.toUpperCase())) : 'Nothing unusual.']);
+  return rows;
+}
 // ---------- links ----------
 let roadLinks = [], nwsLink = null, avyLink = null;
 function drawLinks() {
@@ -3137,7 +3219,7 @@ function drawWssi() {
   el.innerHTML = `<h3 class="avysub">NWS winter impact outlook</h3>
     ${any ? `<ul class="why">${w.map((d) => `<li><b>${esc(when(d))}:</b> ${d.lv ? `<span class="wssi" style="--wc:${d.lv.c}"></span>${esc(d.lv.w)}. ${esc(d.lv.say)}` : 'No winter impacts expected.'}</li>`).join('')}</ul>`
       : '<p class="small">No winter impacts expected here in the next 3 days.</p>'}
-    <p class="small muted">From the National Weather Service's Winter Storm Severity Index, which turns the official forecast into expected impacts. It is not a warning, and it is scaled to what is normal for each area: on a pass that gets snow all winter, a storm can rate "minor" and still mean chains. It does not change the 0–10 rating above.</p>`;
+    <details class="notes"><summary>What this means</summary><p class="small muted">From the National Weather Service's Winter Storm Severity Index, which turns the official forecast into expected impacts. It is not a warning, and it is scaled to what is normal for each area: on a pass that gets snow all winter, a storm can rate "minor" and still mean chains. It does not change the 0–10 rating above.</p></details>`;
 }
 // map layer: the WSSI image for the map's current view
 function wssiLayer(map, L1) {

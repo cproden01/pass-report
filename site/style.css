@@ -590,3 +590,19 @@ body[data-view=today] .askmore,body[data-view=today] .ask .asklab{display:none}
 .ttab td,.ttab th{min-width:110px}
 .wssi{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--wc);border:1px solid var(--line);margin-right:6px;vertical-align:-1px}
 .rw .rwnote{display:block;font-weight:400;margin-top:2px}
+
+/* skimming: answers first, details folded */
+details.notes{margin-top:8px;font-size:13px;color:var(--muted)}
+details.notes>summary,details.more>summary{cursor:pointer;color:var(--brandlt);font-weight:600;font-size:13px}
+details.notes[open]>summary{margin-bottom:4px}
+details.more{margin-top:10px}
+details.more[open]>summary{margin-bottom:8px}
+.rulefull{margin-top:4px;font-size:12px}
+.rulefull>summary{cursor:pointer;opacity:.85;text-decoration:underline}
+dl.three{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:10px 0 4px;font-size:17px}
+dl.three dt{font-weight:700}
+dl.three dd{margin:0}
+.mini{display:inline-block;min-width:38px;padding:1px 6px;border-radius:6px;background:var(--sc);color:#fff;font-weight:800;font-size:14px;text-align:center;vertical-align:1px}
+.chipsc{display:inline-grid;place-items:center;min-width:22px;height:22px;margin:-2px 7px -2px -6px;padding:0 4px;border-radius:999px;background:var(--sc);color:#fff;font-weight:800;font-size:13px}
+.awhat{margin:4px 0 6px;font-weight:600}
+.afdlead{margin:6px 0 8px}
