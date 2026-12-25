@@ -775,3 +775,153 @@
 {"made":"2026-12-24","st":"791:WA:SNTL","lead":1,"src":"ECMWF AI (trial)","day":"2026-12-25","prec":0.2,"snow":1.4}
 {"made":"2026-12-24","st":"791:WA:SNTL","lead":2,"src":"ECMWF AI (trial)","day":"2026-12-26","prec":0.32,"snow":4.1}
 {"made":"2026-12-24","st":"791:WA:SNTL","lead":3,"src":"ECMWF AI (trial)","day":"2026-12-27","prec":0.23,"snow":1.1}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":1,"src":"NWS","day":"2026-12-26","prec":0.72,"snow":8.2}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":2,"src":"NWS","day":"2026-12-27","prec":0.03,"snow":0.4}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":3,"src":"NWS","day":"2026-12-28","prec":0.05,"snow":0.2}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":1,"src":"GFS","day":"2026-12-26","prec":1.47,"snow":14.9}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":2,"src":"GFS","day":"2026-12-27","prec":0,"snow":0}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":3,"src":"GFS","day":"2026-12-28","prec":0.38,"snow":3.4}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":1,"src":"ECMWF","day":"2026-12-26","prec":0.78,"snow":3.6}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":2,"src":"ECMWF","day":"2026-12-27","prec":0.05,"snow":0}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":3,"src":"ECMWF","day":"2026-12-28","prec":0.09,"snow":0.6}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":1,"src":"GEM","day":"2026-12-26","prec":0.56,"snow":4.8}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":2,"src":"GEM","day":"2026-12-27","prec":0.05,"snow":0.5}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":3,"src":"GEM","day":"2026-12-28","prec":0.1,"snow":0.4}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":1,"src":"ICON","day":"2026-12-26","prec":0.7,"snow":4.1}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":2,"src":"ICON","day":"2026-12-27","prec":0,"snow":0}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":3,"src":"ICON","day":"2026-12-28","prec":0.1,"snow":0}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":1,"src":"NBM","day":"2026-12-26","prec":0.94,"snow":10.11}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":2,"src":"NBM","day":"2026-12-27","prec":0.02,"snow":0.157}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":3,"src":"NBM","day":"2026-12-28","prec":0.07,"snow":0.902}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":1,"src":"ECMWF AI (trial)","day":"2026-12-26","prec":0.54,"snow":0.2}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":2,"src":"ECMWF AI (trial)","day":"2026-12-27","prec":0.02,"snow":0}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":3,"src":"ECMWF AI (trial)","day":"2026-12-28","prec":0.23,"snow":0.2}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":1,"src":"App (4-model average)","day":"2026-12-26","prec":0.88,"snow":6.8}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":2,"src":"App (4-model average)","day":"2026-12-27","prec":0.03,"snow":0.1}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":3,"src":"App (4-model average)","day":"2026-12-28","prec":0.17,"snow":1.1}
+{"made":"2026-12-25","st":"388:OR:SNTL","lead":0,"src":"App (4-model average)","day":"2026-12-24","prec":0.64,"snow":null}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":1,"src":"NWS","day":"2026-12-26","prec":0.79,"snow":8.7}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":2,"src":"NWS","day":"2026-12-27","prec":0.09,"snow":1}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":3,"src":"NWS","day":"2026-12-28","prec":0.01,"snow":0.1}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":1,"src":"GFS","day":"2026-12-26","prec":1.8,"snow":18.1}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":2,"src":"GFS","day":"2026-12-27","prec":0.04,"snow":0.4}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":3,"src":"GFS","day":"2026-12-28","prec":0.39,"snow":3.7}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":1,"src":"ECMWF","day":"2026-12-26","prec":0.57,"snow":4.5}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":2,"src":"ECMWF","day":"2026-12-27","prec":0.02,"snow":0.1}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":3,"src":"ECMWF","day":"2026-12-28","prec":0.02,"snow":0.3}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":1,"src":"GEM","day":"2026-12-26","prec":1.02,"snow":9.6}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":2,"src":"GEM","day":"2026-12-27","prec":0.02,"snow":0.2}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":3,"src":"GEM","day":"2026-12-28","prec":0.05,"snow":0}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":1,"src":"ICON","day":"2026-12-26","prec":0.8,"snow":6}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":2,"src":"ICON","day":"2026-12-27","prec":0,"snow":0}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":3,"src":"ICON","day":"2026-12-28","prec":0.06,"snow":0.2}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":1,"src":"NBM","day":"2026-12-26","prec":0.92,"snow":10.528}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":2,"src":"NBM","day":"2026-12-27","prec":0.04,"snow":0.433}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":3,"src":"NBM","day":"2026-12-28","prec":0.05,"snow":0.878}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":1,"src":"ECMWF AI (trial)","day":"2026-12-26","prec":0.52,"snow":1.9}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":2,"src":"ECMWF AI (trial)","day":"2026-12-27","prec":0.11,"snow":0.1}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":3,"src":"ECMWF AI (trial)","day":"2026-12-28","prec":0.16,"snow":0.4}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":1,"src":"App (4-model average)","day":"2026-12-26","prec":1.05,"snow":9.6}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":2,"src":"App (4-model average)","day":"2026-12-27","prec":0.02,"snow":0.2}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":3,"src":"App (4-model average)","day":"2026-12-28","prec":0.13,"snow":1.1}
+{"made":"2026-12-25","st":"526:OR:SNTL","lead":0,"src":"App (4-model average)","day":"2026-12-24","prec":0.82,"snow":null}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":1,"src":"NWS","day":"2026-12-26","prec":0.77,"snow":8.5}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":2,"src":"NWS","day":"2026-12-27","prec":0.1,"snow":1.1}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":3,"src":"NWS","day":"2026-12-28","prec":0,"snow":0}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":1,"src":"GFS","day":"2026-12-26","prec":1.36,"snow":15.3}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":2,"src":"GFS","day":"2026-12-27","prec":0.06,"snow":0.6}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":3,"src":"GFS","day":"2026-12-28","prec":0.21,"snow":2.5}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":1,"src":"ECMWF","day":"2026-12-26","prec":0.49,"snow":6.8}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":2,"src":"ECMWF","day":"2026-12-27","prec":0.15,"snow":0.2}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":3,"src":"ECMWF","day":"2026-12-28","prec":0.06,"snow":0.8}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":1,"src":"GEM","day":"2026-12-26","prec":0.75,"snow":8.4}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":2,"src":"GEM","day":"2026-12-27","prec":0.36,"snow":3.8}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":3,"src":"GEM","day":"2026-12-28","prec":0.31,"snow":1}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":1,"src":"ICON","day":"2026-12-26","prec":0.41,"snow":4.1}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":2,"src":"ICON","day":"2026-12-27","prec":0.02,"snow":0.2}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":3,"src":"ICON","day":"2026-12-28","prec":0.26,"snow":1.9}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":1,"src":"NBM","day":"2026-12-26","prec":0.94,"snow":8.583}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":2,"src":"NBM","day":"2026-12-27","prec":0.04,"snow":0.638}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":3,"src":"NBM","day":"2026-12-28","prec":0.03,"snow":0.854}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":1,"src":"ECMWF AI (trial)","day":"2026-12-26","prec":0.55,"snow":4.4}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":2,"src":"ECMWF AI (trial)","day":"2026-12-27","prec":0.19,"snow":0.3}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":3,"src":"ECMWF AI (trial)","day":"2026-12-28","prec":0.14,"snow":0.5}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":1,"src":"App (4-model average)","day":"2026-12-26","prec":0.75,"snow":8.7}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":2,"src":"App (4-model average)","day":"2026-12-27","prec":0.15,"snow":1.2}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":3,"src":"App (4-model average)","day":"2026-12-28","prec":0.21,"snow":1.5}
+{"made":"2026-12-25","st":"651:OR:SNTL","lead":0,"src":"App (4-model average)","day":"2026-12-24","prec":0.8,"snow":null}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":1,"src":"NWS","day":"2026-12-26","prec":0.45,"snow":4.9}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":2,"src":"NWS","day":"2026-12-27","prec":0.03,"snow":0.3}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":3,"src":"NWS","day":"2026-12-28","prec":0,"snow":0}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":1,"src":"GFS","day":"2026-12-26","prec":1.55,"snow":16.9}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":2,"src":"GFS","day":"2026-12-27","prec":0.03,"snow":0.1}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":3,"src":"GFS","day":"2026-12-28","prec":0.24,"snow":2.1}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":1,"src":"ECMWF","day":"2026-12-26","prec":1,"snow":10.4}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":2,"src":"ECMWF","day":"2026-12-27","prec":0.09,"snow":0.2}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":3,"src":"ECMWF","day":"2026-12-28","prec":0.03,"snow":0.2}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":1,"src":"GEM","day":"2026-12-26","prec":0.4,"snow":3.6}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":2,"src":"GEM","day":"2026-12-27","prec":0,"snow":0}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":3,"src":"GEM","day":"2026-12-28","prec":0.12,"snow":1.1}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":1,"src":"ICON","day":"2026-12-26","prec":0.42,"snow":3.7}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":2,"src":"ICON","day":"2026-12-27","prec":0,"snow":0}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":3,"src":"ICON","day":"2026-12-28","prec":0.12,"snow":0}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":1,"src":"NBM","day":"2026-12-26","prec":0.8,"snow":7.531}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":2,"src":"NBM","day":"2026-12-27","prec":0.02,"snow":0.098}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":3,"src":"NBM","day":"2026-12-28","prec":0.03,"snow":0.846}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":1,"src":"ECMWF AI (trial)","day":"2026-12-26","prec":0.5,"snow":1.7}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":2,"src":"ECMWF AI (trial)","day":"2026-12-27","prec":0.07,"snow":0.1}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":3,"src":"ECMWF AI (trial)","day":"2026-12-28","prec":0.16,"snow":0.4}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":1,"src":"App (4-model average)","day":"2026-12-26","prec":0.84,"snow":8.7}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":2,"src":"App (4-model average)","day":"2026-12-27","prec":0.03,"snow":0.1}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":3,"src":"App (4-model average)","day":"2026-12-28","prec":0.13,"snow":0.9}
+{"made":"2026-12-25","st":"815:OR:SNTL","lead":0,"src":"App (4-model average)","day":"2026-12-24","prec":0.6,"snow":null}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":1,"src":"NWS","day":"2026-12-26","prec":0.51,"snow":5.9}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":2,"src":"NWS","day":"2026-12-27","prec":0.18,"snow":2.2}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":3,"src":"NWS","day":"2026-12-28","prec":0,"snow":0}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":1,"src":"GFS","day":"2026-12-26","prec":0.43,"snow":4.5}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":2,"src":"GFS","day":"2026-12-27","prec":0.25,"snow":2.6}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":3,"src":"GFS","day":"2026-12-28","prec":0.02,"snow":0.2}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":1,"src":"ECMWF","day":"2026-12-26","prec":0.62,"snow":9.3}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":2,"src":"ECMWF","day":"2026-12-27","prec":0.34,"snow":1.6}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":3,"src":"ECMWF","day":"2026-12-28","prec":0.04,"snow":0.8}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":1,"src":"GEM","day":"2026-12-26","prec":0.34,"snow":3.8}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":2,"src":"GEM","day":"2026-12-27","prec":0.2,"snow":1.8}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":3,"src":"GEM","day":"2026-12-28","prec":0.01,"snow":0.1}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":1,"src":"ICON","day":"2026-12-26","prec":0.27,"snow":2.5}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":2,"src":"ICON","day":"2026-12-27","prec":0.09,"snow":0.8}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":3,"src":"ICON","day":"2026-12-28","prec":0,"snow":0}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":1,"src":"NBM","day":"2026-12-26","prec":0.37,"snow":3.768}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":2,"src":"NBM","day":"2026-12-27","prec":0.06,"snow":0.972}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":3,"src":"NBM","day":"2026-12-28","prec":0,"snow":0.339}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":1,"src":"ECMWF AI (trial)","day":"2026-12-26","prec":0.39,"snow":4.8}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":2,"src":"ECMWF AI (trial)","day":"2026-12-27","prec":0.2,"snow":0.9}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":3,"src":"ECMWF AI (trial)","day":"2026-12-28","prec":0.06,"snow":0.9}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":1,"src":"App (4-model average)","day":"2026-12-26","prec":0.42,"snow":5}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":2,"src":"App (4-model average)","day":"2026-12-27","prec":0.22,"snow":1.7}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":3,"src":"App (4-model average)","day":"2026-12-28","prec":0.02,"snow":0.3}
+{"made":"2026-12-25","st":"672:WA:SNTL","lead":0,"src":"App (4-model average)","day":"2026-12-24","prec":1.62,"snow":null}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":1,"src":"NWS","day":"2026-12-26","prec":0.44,"snow":6.1}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":2,"src":"NWS","day":"2026-12-27","prec":0.17,"snow":2.5}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":3,"src":"NWS","day":"2026-12-28","prec":0,"snow":0}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":1,"src":"GFS","day":"2026-12-26","prec":0.35,"snow":3.4}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":2,"src":"GFS","day":"2026-12-27","prec":0.19,"snow":1.7}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":3,"src":"GFS","day":"2026-12-28","prec":0.16,"snow":1.8}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":1,"src":"ECMWF","day":"2026-12-26","prec":0.47,"snow":6.3}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":2,"src":"ECMWF","day":"2026-12-27","prec":0.35,"snow":2.7}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":3,"src":"ECMWF","day":"2026-12-28","prec":0.06,"snow":0.8}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":1,"src":"GEM","day":"2026-12-26","prec":0.28,"snow":3.2}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":2,"src":"GEM","day":"2026-12-27","prec":0.19,"snow":1.6}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":3,"src":"GEM","day":"2026-12-28","prec":0.04,"snow":0.3}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":1,"src":"ICON","day":"2026-12-26","prec":0.46,"snow":4.5}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":2,"src":"ICON","day":"2026-12-27","prec":0.19,"snow":1.8}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":3,"src":"ICON","day":"2026-12-28","prec":0.06,"snow":0.6}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":1,"src":"NBM","day":"2026-12-26","prec":0.33,"snow":3.693}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":2,"src":"NBM","day":"2026-12-27","prec":0.09,"snow":1.331}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":3,"src":"NBM","day":"2026-12-28","prec":0.03,"snow":0.579}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":1,"src":"ECMWF AI (trial)","day":"2026-12-26","prec":0.39,"snow":4.7}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":2,"src":"ECMWF AI (trial)","day":"2026-12-27","prec":0.24,"snow":1.2}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":3,"src":"ECMWF AI (trial)","day":"2026-12-28","prec":0.09,"snow":0.8}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":1,"src":"App (4-model average)","day":"2026-12-26","prec":0.39,"snow":4.3}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":2,"src":"App (4-model average)","day":"2026-12-27","prec":0.23,"snow":1.9}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":3,"src":"App (4-model average)","day":"2026-12-28","prec":0.08,"snow":0.9}
+{"made":"2026-12-25","st":"791:WA:SNTL","lead":0,"src":"App (4-model average)","day":"2026-12-24","prec":1.52,"snow":null}
