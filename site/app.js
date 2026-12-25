@@ -12,7 +12,7 @@ const store = {
 };
 
 // ---------- settings (kept on this device) ----------
-const SET_DEF = { theme: 'forest', mode: 'auto', vehicle: 'std', mph: 55, start: 'last', page: 'last', text: '100', density: 'comfy', contrast: 'normal', black: 'no', nav: 'side', chips: 'show', clock: '12', map: 'topo', motion: 'auto', hide: [] };
+const SET_DEF = { theme: 'forest', mode: 'auto', vehicle: 'std', mph: 55, start: 'last', page: 'last', text: '100', density: 'comfy', contrast: 'normal', black: 'no', nav: 'side', chips: 'show', clock: '12', map: 'topo', motion: 'auto', units: 'us', skiH: 'mid', hide: [] };
 const SET = { ...SET_DEF, ...store.get('rw.settings', {}) };
 const THEMES = [['forest', 'Forest', '#0f3b29'], ['lake', 'Lake', '#123a66'], ['glacier', 'Glacier', '#0d4a4f'], ['dusk', 'Dusk', '#3a2163'], ['graphite', 'Graphite', '#2a2f36'], ['ember', 'Ember', '#5c2412'], ['midnight', 'Midnight', '#141c38']];
 function applySettings() {
@@ -109,6 +109,48 @@ const fmtTime = (d) => new Date(d).toLocaleString([], { weekday: 'short', hour: 
 const fmtDay = (iso) => new Date(iso + 'T12:00').toLocaleDateString([], { weekday: 'short' });
 const num = (v, d = 0) => (v == null || isNaN(v) ? '–' : (+v).toFixed(d));
 const ft = (m) => Math.round(m * 3.28084);
+// ---------- metric units: convert every number shown with a US unit as it is drawn ----------
+// Quoted official text (NWS and Environment Canada forecasts, alerts, the forecaster discussion) stays as published.
+const NOUNITS = 'pre, .awhat, .afdlead, .dtext, .nounits, .rlegend, script, style, textarea, input, select, option';
+const NUM = String.raw`[-−]?\d[\d,]*(?:\.\d+)?`, RNG = String.raw`(${NUM})(?:\s*(?:–|-|to)\s*(${NUM}))?`;
+const toN = (x) => parseFloat(String(x).replace(/,/g, '').replace('−', '-'));
+const rj = (x, y) => `${x}${String(x).startsWith('−') || String(y).startsWith('−') ? ' to ' : '–'}${y}`; // "−3 to 1", not "−3–1"
+const fmtN = (v, d = 0) => { const r = Math.round(v * 10 ** d) / 10 ** d; return (Object.is(r, -0) ? 0 : r).toLocaleString('en-US', { maximumFractionDigits: d }).replace(/^-/, '−'); };
+const UNIT_RULES = [
+  // differences ("within 10°F", "3.3°F per 1,000 ft", "10°F colder than") scale without the 32° offset
+  [new RegExp(String.raw`(within|than|by|miss(?:ed)?|of) (${NUM})\s*°F(?! or)`, 'g'), (m, w, a) => `${w} ${fmtN(toN(a) * 5 / 9, toN(a) < 5 ? 1 : 0)}°C`],
+  [new RegExp(String.raw`(${NUM})\s*°F( per| colder than| warmer than)`, 'g'), (m, a, w) => `${fmtN(toN(a) * 5 / 9, 1)}°C${w}`],
+  [new RegExp(String.raw`${RNG}\s*°(?:F|(?![CF\d]))`, 'g'), (m, a, b) => `${b ? rj(fmtN((toN(a) - 32) * 5 / 9), fmtN((toN(b) - 32) * 5 / 9)) : fmtN((toN(a) - 32) * 5 / 9)}°C`],
+  [/°F\b/g, () => '°C'],
+  [new RegExp(String.raw`${RNG}\s?(?:ft|feet|foot)\b`, 'g'), (m, a, b) => `${fmtN(toN(a) * 0.3048)}${b ? `–${fmtN(toN(b) * 0.3048)}` : ''} m`],
+  [new RegExp(String.raw`${RNG}\s?mph\b`, 'g'), (m, a, b) => `${fmtN(toN(a) * 1.609)}${b ? `–${fmtN(toN(b) * 1.609)}` : ''} km/h`],
+  [new RegExp(String.raw`${RNG}\s?(?:mi|miles?)\b`, 'g'), (m, a, b) => `${fmtN(toN(a) * 1.609, toN(a) < 6 ? 1 : 0)}${b ? `–${fmtN(toN(b) * 1.609, toN(b) < 6 ? 1 : 0)}` : ''} km`],
+  // inches: under an inch as mm (rain and water), otherwise cm (snow)
+  [new RegExp(String.raw`${RNG}\s?(″|"|in\b(?!-)|inch(?:es)?\b)`, 'g'), (m, a, b, u, off, str) => {
+    // ″ marks snow on this site, and so does "snow" next to the number: snow in cm, small rain and water amounts in mm
+    const near = str.slice(Math.max(0, off - 12), off + m.length + 12).toLowerCase();
+    const hi = toN(b ?? a), mm = hi < 1 && u !== '″' && !/snow/.test(near), f = (v) => (mm ? fmtN(v * 25.4) : fmtN(v * 2.54, v * 2.54 < 10 ? 1 : 0));
+    return `${f(toN(a))}${b ? `–${f(toN(b))}` : ''} ${mm ? 'mm' : 'cm'}`; }],
+];
+function metricText(t) { for (const [re, fn] of UNIT_RULES) t = t.replace(re, fn); return t; }
+function toMetric(root) {
+  if (SET.units !== 'metric' || !root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const todo = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (/\d/.test(n.data) && /°|ft|feet|mph|mi\b|miles?|in\b|inch|″/.test(n.data) && !n.parentElement?.closest(NOUNITS)) todo.push(n);
+  for (const n of todo) { const v = metricText(n.data); if (v !== n.data) n.data = v; }
+  // headings without a number ("Wind gusts, mph") follow when their numbers did
+  root.querySelectorAll?.('[title]').forEach((e) => { if (!e.closest(NOUNITS)) { const v = metricText(e.title); if (v !== e.title) e.title = v; } });
+}
+let unitObs = null;
+function watchUnits() {
+  document.documentElement.classList.toggle('metric', SET.units === 'metric');
+  unitObs?.disconnect(); unitObs = null;
+  if (SET.units !== 'metric') return;
+  toMetric(document.body);
+  unitObs = new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') { const n = m.target; if (!n.parentElement?.closest(NOUNITS)) { const v = metricText(n.data); if (v !== n.data) n.data = v; } } else m.addedNodes.forEach((n) => (n.nodeType === 3 ? toMetric(n.parentElement) : toMetric(n))); } });
+  unitObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
 const set = (id, html) => { const el = document.querySelector(`#${id} .body`); if (el) { el.innerHTML = html; foldNotes(el); } };
 // The gray small print at the end of a card (how it works, sources, caveats) folds under one link, so the answer reads first
 function foldNotes(body) {
@@ -593,7 +635,7 @@ async function loadECCC(p, t, usMsg) {
     F.ecPeriods = { town: en(pr.name), list: fc.map((x) => `${en(x.period?.textForecastName)}: ${en(x.textSummary)}`) };
     srcNote(`Environment Canada forecast for ${en(pr.name)}`, new Date(en(fg.timestamp) || pr.lastUpdated).getTime());
     set('s-fcst', `<p class="small muted">Environment Canada forecast for <b>${esc(en(pr.name))}</b> (${Math.round(c.d * 0.621)} mi away${c.d > 8 ? '; that forecast point is usually lower than a pass, so expect colder, snowier weather up high' : ''}), issued ${esc(fmtTime(en(fg.timestamp) || pr.lastUpdated))}. Environment Canada writes in °C and cm.</p>
-      <ul class="periods">${fc.slice(0, 8).map((x) => { const v = temp(x); return `<li>${v != null ? `<span class="t">${cF(v)}° <span class="small muted">${v}°C</span></span>` : ''}<b>${esc(en(x.period?.textForecastName) || '')}</b>${x.abbreviatedForecast ? ` · ${esc(en(x.abbreviatedForecast.textSummary) || '')}` : ''}<br><span class="small">${esc(en(x.textSummary) || '')}</span></li>`; }).join('')}</ul>
+      <ul class="periods">${fc.slice(0, 8).map((x) => { const v = temp(x); return `<li>${v != null ? `<span class="t">${cF(v)}° <span class="small muted cdup">${v}°C</span></span>` : ''}<b>${esc(en(x.period?.textForecastName) || '')}</b>${x.abbreviatedForecast ? ` · ${esc(en(x.abbreviatedForecast.textSummary) || '')}` : ''}<br><span class="small">${esc(en(x.textSummary) || '')}</span></li>`; }).join('')}</ul>
       <p class="small"><a href="${esc(en(pr.url) || 'https://weather.gc.ca/')}" target="_blank" rel="noopener">Full forecast on weather.gc.ca</a></p>`);
   })().catch(() => set('s-fcst', fail('the Environment Canada forecast', 'https://weather.gc.ca/')));
   await Promise.allSettled([aP, fP]);
@@ -641,7 +683,7 @@ async function loadNWS(p, t) {
     F.periods = d.properties.periods;
     srcNote('NWS forecast text', new Date(d.properties.updateTime || d.properties.generatedAt).getTime());
     set('s-fcst', `<p class="small muted">For the ${esc(el ? `${ft(el).toLocaleString()} ft` : '')} forecast grid near ${esc(pr.relativeLocation?.properties?.city || '')}, issued ${esc(fmtTime(d.properties.updateTime || d.properties.generatedAt))}</p>
-      <ul class="periods">${ps.map((x) => `<li><span class="t">${esc(x.temperature)}°</span><b>${esc(x.name)}</b> · ${esc(x.shortForecast)}<br><span class="small">${esc(x.detailedForecast)}</span></li>`).join('')}</ul>`);
+      <ul class="periods">${ps.map((x) => `<li><span class="t">${esc(x.temperature)}°</span><b>${esc(x.name)}</b> · ${esc(x.shortForecast)}<br><span class="small nounits">${esc(x.detailedForecast)}</span></li>`).join('')}</ul>`);
   }).catch(() => set('s-fcst', fail('the NWS forecast', nwsLink)));
 
   const a3 = getJSON(`https://api.weather.gov/products/types/AFD/locations/${pr.gridId}`).then(async (d) => {
@@ -2806,6 +2848,8 @@ function settingsHTML() {
       ${tog('chips', 'Show my saved places under the search bar', '', 'show', 'hide')}
       ${tog('motion', 'Less motion', 'No smooth scrolling, spinning or fades.', 'less', 'auto')}</div></section>
     <section><h3>Clock</h3><div class="sseg">${opt('clock', '12', '12-hour (3:45 PM)')}${opt('clock', '24', '24-hour (15:45)')}</div></section>
+    <section><h3>Units</h3><div class="sseg">${opt('units', 'us', 'US', '°F, inches, mph, feet, miles')}${opt('units', 'metric', 'Metric', '°C, cm and mm, km/h, metres, km')}</div><p class="small muted">Quoted official text (NWS alerts, forecasts and the forecaster discussion) stays as published.</p></section>
+    <section><h3>Ski-area snow height</h3><div class="sseg">${opt('skiH', 'base', 'Base')}${opt('skiH', 'mid', 'Mid-mountain')}${opt('skiH', 'top', 'Top of the lifts')}</div><p class="small muted">Where Snow coming counts the snow at ski areas. By elevation always shows all three.</p></section>
     <section><h3>Maps start on</h3><div class="sseg">${opt('map', 'topo', 'Topo map')}${opt('map', 'sat', 'Satellite')}</div><p class="small muted">You can still switch with the layer button on each map.</p></section>
     <section><h3>Cards to show</h3><p class="small muted">Turn off cards you never use. Each page's main card always stays.</p>
       ${CARDS.map(([pg, list]) => `<p class="small"><b>${pg}</b></p><div class="schecks">${list.map(([id, n]) => `<label class="scheck"><input type="checkbox" data-card="${id}"${(SET.hide || []).includes(id) ? '' : ' checked'}> ${esc(n)}</label>`).join('')}</div>`).join('')}</section>
@@ -2815,7 +2859,7 @@ function settingsHTML() {
       <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['avalanche', 'Avalanche'], ['trip', 'Backpacking']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
     <section><h3>Phone alerts</h3><p class="small">Alerts come through the free <b>ntfy</b> app: a message when a chain rule, closure, road rating band or black-ice risk changes on Willamette, Santiam, Mt Bachelor road, Government Camp, US 97 south of Bend or Snoqualmie. Subscribe in ntfy to your alert topic, the same name saved as the NTFY_TOPIC secret on GitHub. The topic is not shown here because this page is public.</p></section>
     <section><h3>Your data on this device</h3><div class="sbtns"><button type="button" class="sbtn" data-set="clearchecks"${checks ? '' : ' disabled'}>Clear my rating checks (${checks})</button><button type="button" class="sbtn" data-set="clearcache">Clear saved offline data</button><button type="button" class="sbtn" data-set="reset">Reset all settings</button></div>
-      <p class="small muted">Saved places, settings and your rating checks stay in this browser only. Units are US (°F, inches, mph, feet).</p></section>`;
+      <p class="small muted">Saved places, settings and your rating checks stay in this browser only.</p></section>`;
 }
 function openSettings() {
   let d = $('#settings');
@@ -2835,6 +2879,8 @@ document.addEventListener('change', (e) => {
   if (t.dataset.tog) { SET[t.dataset.tog] = t.checked ? t.dataset.on : t.dataset.off; saveSettings(t.dataset.tog === 'black'); }
   if (t.dataset.card) { const h = new Set(SET.hide || []); if (t.checked) h.delete(t.dataset.card); else h.add(t.dataset.card); SET.hide = [...h]; saveSettings(); if (typeof fitWx === 'function') fitWx(); }
   if (t.name === 'clock' && current) show(current);
+  if (t.name === 'units') { if (SET.units === 'us') location.reload(); else watchUnits(); }
+  if (t.name === 'skiH') { powderCache = null; if (current) loadPowder().catch(() => {}); }
   if (t.name === 'map' && current) { if (AVY) drawAvyMap(current, AVY).catch(() => {}); drawRoute(); }
   if (t.name === 'text' || t.name === 'density' || t.name === 'nav') setTimeout(() => { dispatchEvent(new Event('resize')); if (typeof fitWx === 'function') fitWx(); }, 50);
   if (t.id === 'setstart') { SET.start = t.value; saveSettings(); }
@@ -2973,7 +3019,7 @@ let powderCache = null;
 async function loadPowder() {
   const list = [...(current && !saved.includes(current.id) ? [current] : []), ...allPlaces()];
   if (!list.length) { set('s-powder', '<p class="muted">Save a few places (the ☆ Save button) and they show up here, ranked by the snow coming.</p>'); return; }
-  const at = list.map((p) => { const r = SUMMITS.find(([re]) => re.test(p.name)); return { p, z: r ? Math.round((r[2] + r[3]) / 200) * 100 : p.elevFt, mid: !!r }; });
+  const at = list.map((p) => { const r = SUMMITS.find(([re]) => re.test(p.name)); return { p, z: r ? (SET.skiH === 'base' ? r[2] : SET.skiH === 'top' ? r[3] : Math.round((r[2] + r[3]) / 200) * 100) : p.elevFt, mid: !!r }; });
   const key = at.map((x) => `${x.p.id}:${x.z}`).join('|');
   try {
     if (!powderCache || powderCache.key !== key || Date.now() - powderCache.t > 30 * 60e3) {
@@ -3004,7 +3050,7 @@ async function loadPowder() {
     }).filter(Boolean).sort((a, b) => b.s[48] - a.s[48] || b.s[168] - a.s[168]);
     // inches of snow per inch of its water: light and dry above about 13, heavy and wet below 9
     const kind = (sn, w) => (sn < 1 || w <= 0 ? '' : sn / w >= 13 ? 'light, dry' : sn / w < 9 ? 'heavy, wet' : ''); // only worth a word when it is unusual
-    const row = (r) => `<tr><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? 'mid-mountain, ' : ''}${r.elev.toLocaleString()} ft${kind(r.s[48], r.wat.n48) ? ` · ${kind(r.s[48], r.wat.n48)} snow coming` : ''}</span></th>
+    const row = (r) => `<tr><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? `${{ base: 'base', top: 'top of the lifts', mid: 'mid-mountain' }[SET.skiH] || 'mid-mountain'}, ` : ''}${r.elev.toLocaleString()} ft${kind(r.s[48], r.wat.n48) ? ` · ${kind(r.s[48], r.wat.n48)} snow coming` : ''}</span></th>
         <td class="was">${inch(r.past[168])}″</td><td class="was">${inch(r.past[48])}″</td><td class="was">${inch(r.past[24])}″</td><td class="now">${inch(r.s[24])}″</td><td><b>${inch(r.s[48])}″</b></td><td>${inch(r.s[168])}″</td><td>${r.next ? esc(fmtDay(r.next)) : '<span class="muted">none</span>'}</td></tr>`;
     const head = '<thead><tr class="grp"><th></th><th class="was" colspan="3">Snowfall, past</th><th class="now" colspan="3">Snow coming, next</th><th></th></tr><tr><th>Place</th><th class="was">7 days</th><th class="was">48 h</th><th class="was">24 h</th><th class="now">24 h</th><th>48 h</th><th>7 days</th><th>First day with 1″+</th></tr></thead>';
     const cur = rows.find((r) => r.p.id === current?.id), others = rows.filter((r) => r !== cur), top = others[0];
@@ -3414,5 +3460,6 @@ document.addEventListener('click', (e) => { if (e.target.id === 'triphere' && cu
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
 if (ios && !navigator.standalone) $('#install').hidden = false;
 
+watchUnits();
 route();
 }
