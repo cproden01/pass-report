@@ -2961,8 +2961,8 @@ async function loadPowder() {
       return { ...x, s, next: next ? next[0] : null, elev: x.z || ft(d.elevation || 0) };
     }).filter(Boolean).sort((a, b) => b.s[48] - a.s[48] || b.s[168] - a.s[168]);
     const top = rows[0];
-    set('s-powder', `${top && top.s[48] >= 3 ? `<p class="pwin">Most snow in 48 hours: <b>${esc(top.p.name)}</b>, about ${inch(top.s[48])} in.</p>` : top && top.s[168] >= 3 ? `<p class="pwin">Most snow this week: <b>${esc([...rows].sort((a, b) => b.s[168] - a.s[168])[0].p.name)}</b>.</p>` : '<p class="pwin">No big snow in the next 48 hours at your places.</p>'}
-      <div class="scroll"><table class="ptab"><thead><tr><th>Place</th><th>24 h</th><th>48 h</th><th>7 days</th><th>Next 1″+ day</th></tr></thead><tbody>
+    set('s-powder', `${top && top.s[48] >= 3 ? `<p class="pwin">Most snow coming in the next 48 hours: <b>${esc(top.p.name)}</b>, about ${inch(top.s[48])} in.</p>` : top && top.s[168] >= 3 ? `<p class="pwin">Most snow coming this week: <b>${esc([...rows].sort((a, b) => b.s[168] - a.s[168])[0].p.name)}</b>.</p>` : '<p class="pwin">No big snow in the next 48 hours at your places.</p>'}
+      <div class="scroll"><table class="ptab"><thead><tr><th>Place</th><th>Next 24 h</th><th>Next 48 h</th><th>Next 7 days</th><th>First day with 1″+</th></tr></thead><tbody>
       ${rows.map((r) => `<tr${current?.id === r.p.id ? ' class="cur"' : ''}><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? 'mid-mountain, ' : ''}${r.elev.toLocaleString()} ft</span></th>
         <td>${inch(r.s[24])}″</td><td><b>${inch(r.s[48])}″</b></td><td>${inch(r.s[168])}″</td><td>${r.next ? esc(fmtDay(r.next)) : '<span class="muted">none</span>'}</td></tr>`).join('')}
       </tbody></table></div>
