@@ -64,7 +64,8 @@ for (const [label, src, hwy, name, place] of WATCH) {
       // black ice: a road sensor within 10 km reads the road surface at or below freezing while the road is wet
       const st = (roads.stations || []).filter((s) => s.road != null && s.lat != null && km(r.lat, r.lon, s.lat, s.lon) < 10)
         .sort((a, b) => km(r.lat, r.lon, a.lat, a.lon) - km(r.lat, r.lon, b.lat, b.lon))[0];
-      const wet = /wet|slush|rain|snow|shower|drizzle|sleet|fog/i.test(`${r.pavement} ${r.weather}`);
+      // liquid water only: snow on a cold road makes a snowy road, not black ice (freezing fog does glaze)
+      const wet = /wet|slush|breaking up|rain|drizzle|sleet|freezing|fog/i.test(`${r.pavement} ${r.weather}`);
       x = { pave: noRep(r.pavement), rule: r.chains || '', weather: r.weather || '', temp: r.temp, roadT: st?.road ?? null,
         ice: !!(st && st.road <= 32 && wet && !/ice|icy/i.test(r.pavement || '')) };
     }
