@@ -2940,8 +2940,8 @@ async function loadPowder() {
   try {
     if (!powderCache || powderCache.key !== key || Date.now() - powderCache.t > 30 * 60e3) {
       const q = (f) => at.map(f).join(',');
-      const r = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => skiSpot(x.p).lat.toFixed(4))}&longitude=${q((x) => skiSpot(x.p).lon.toFixed(4))}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}&forecast_days=7&${OM_UNITS}`);
-      const m = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => skiSpot(x.p).lat.toFixed(4))}&longitude=${q((x) => skiSpot(x.p).lon.toFixed(4))}&hourly=precipitation&models=${MEAN_MODELS}&forecast_days=7&${OM_UNITS}`).catch(() => null);
+      const r = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => skiSpot(x.p).lat.toFixed(4))}&longitude=${q((x) => skiSpot(x.p).lon.toFixed(4))}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}&forecast_days=7&past_days=7&${OM_UNITS}`);
+      const m = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => skiSpot(x.p).lat.toFixed(4))}&longitude=${q((x) => skiSpot(x.p).lon.toFixed(4))}&hourly=precipitation&models=${MEAN_MODELS}&forecast_days=7&past_days=7&${OM_UNITS}`).catch(() => null);
       const dd = Array.isArray(r) ? r : [r], mm = Array.isArray(m) ? m : [m];
       dd.forEach((d, k) => meanPrecip(d, mm[k]));
       powderCache = { key, t: Date.now(), d: dd };
@@ -2950,25 +2950,27 @@ async function loadPowder() {
     const rows = at.map((x, k) => {
       const d = powderCache.d[k], h = d?.hourly;
       if (!h) return null;
-      const s = { 24: 0, 48: 0, 168: 0 }, days = {};
+      const s = { 24: 0, 48: 0, 168: 0 }, past = { 24: 0, 48: 0, 168: 0 }, days = {};
       h.time.forEach((tm, i) => {
         const t = tm * 1000, at = atHeight(d, i, x.z || ft(d.elevation || 0)), v = at ? (h.precipitation[i] || 0) * snowShare(at.t) * snowRatio(at.t) : 0; // same method as By elevation
+        if (t < now) { for (const w of [24, 48, 168]) if (t >= now - w * H) past[w] += v; }
         if (t < now - H) return;
         for (const w of [24, 48, 168]) if (t < now + w * H) s[w] += v;
         const dk = dayKey(t, d.timezone); days[dk] = (days[dk] || 0) + v;
       });
       const next = Object.entries(days).sort().find(([, v]) => v >= 1);
-      return { ...x, s, next: next ? next[0] : null, elev: x.z || ft(d.elevation || 0) };
+      return { ...x, s, past, next: next ? next[0] : null, elev: x.z || ft(d.elevation || 0) };
     }).filter(Boolean).sort((a, b) => b.s[48] - a.s[48] || b.s[168] - a.s[168]);
     const row = (r) => `<tr><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? 'mid-mountain, ' : ''}${r.elev.toLocaleString()} ft</span></th>
-        <td>${inch(r.s[24])}″</td><td><b>${inch(r.s[48])}″</b></td><td>${inch(r.s[168])}″</td><td>${r.next ? esc(fmtDay(r.next)) : '<span class="muted">none</span>'}</td></tr>`;
-    const head = '<thead><tr><th>Place</th><th>Next 24 h</th><th>Next 48 h</th><th>Next 7 days</th><th>First day with 1″+</th></tr></thead>';
+        <td class="was">${inch(r.past[168])}″</td><td class="was">${inch(r.past[48])}″</td><td class="was">${inch(r.past[24])}″</td><td class="now">${inch(r.s[24])}″</td><td><b>${inch(r.s[48])}″</b></td><td>${inch(r.s[168])}″</td><td>${r.next ? esc(fmtDay(r.next)) : '<span class="muted">none</span>'}</td></tr>`;
+    const head = '<thead><tr><th>Place</th><th class="was">Past 7 days</th><th class="was">Past 48 h</th><th class="was">Past 24 h</th><th class="now">Next 24 h</th><th>Next 48 h</th><th>Next 7 days</th><th>First day with 1″+</th></tr></thead>';
     const cur = rows.find((r) => r.p.id === current?.id), others = rows.filter((r) => r !== cur), top = others[0];
     set('s-powder', `${cur ? `<p class="pwin">${cur.s[48] >= 1 ? `About <b>${inch(cur.s[48])} in</b> coming in the next 48 hours` : cur.s[168] >= 1 ? `Little in the next 48 hours, about <b>${inch(cur.s[168])} in</b> this week` : 'No real snow coming this week'}${cur.next ? `; first 1″+ day ${esc(fmtDay(cur.next))}` : ''}.</p>
-      <div class="scroll"><table class="ptab">${head}<tbody>${row(cur)}</tbody></table></div>` : ''}
+      <div class="scroll"><table class="ptab">${head}<tbody>${row(cur)}</tbody></table></div>
+      ${F.snotel && !F.snotel.far && F.snotel.d24 != null ? `<p class="small">Measured: the snow depth at ${esc(F.snotel.name)} (${F.snotel.elev.toLocaleString()} ft) changed ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h${F.snotel.d72 != null ? ` and ${F.snotel.d72 > 0 ? '+' : ''}${F.snotel.d72} in in 3 days` : ''}. New snow settles, so this reads lower than what fell.</p>` : ''}` : ''}
       ${others.length ? `<details class="more"><summary>Compare your other places (${others.length})${top && top.s[48] >= 3 ? `: most coming at ${esc(top.p.name)}, about ${inch(top.s[48])} in over 48 h` : ''}</summary>
       <div class="scroll"><table class="ptab">${head}<tbody>${others.map(row).join('')}</tbody></table></div></details>` : ''}
-      <p class="small muted">The average of four models (GFS, ECMWF, GEM, ICON) at each place's elevation (mid-mountain for ski areas), worked out the same way as By elevation: the air temperature at that height decides snow or rain, then the same snow-to-water table as the rest of the page. For a closer look, open a place and check Snow report. Phone alerts for a big snow at the watched passes and ski areas come through ntfy.</p>`);
+      <p class="small muted">Past columns: what the same models put down over the last 7 days (their own first hours, not a measurement). Next columns: the forecast. The average of four models (GFS, ECMWF, GEM, ICON) at each place's elevation (mid-mountain for ski areas), worked out the same way as By elevation: the air temperature at that height decides snow or rain, then the same snow-to-water table as the rest of the page. For a closer look, open a place and check Snow report. Phone alerts for a big snow at the watched passes and ski areas come through ntfy.</p>`);
   } catch { set('s-powder', fail('the powder board', 'https://open-meteo.com/')); }
 }
 
