@@ -2831,40 +2831,53 @@ const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'
   ['Road', [['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
   ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion'], ['s-spread', 'Every model, 10 days'], ['s-map', 'Map']]],
   ['Snow report', [['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
+const SET_GROUPS = [['look', 'Look', 'Color, dark mode, text size, contrast'], ['layout', 'Layout', 'Page menu, saved places, where the app opens'],
+  ['units', 'Units and clock', '°F or °C, 12- or 24-hour time'], ['drive', 'Driving', 'Your vehicle and speed, used in the ratings'],
+  ['snow', 'Snow and maps', 'Ski-area snow height, map style'], ['cards', 'Cards', 'Hide cards you never use'], ['data', 'Alerts and data', 'Phone alerts, clearing saved data']];
+function showSetTab(k) {
+  const d = $('#settings'); if (!d) return;
+  d.querySelectorAll('[data-stab]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.stab === k)));
+  d.querySelectorAll('.spane > section').forEach((x) => { x.hidden = x.dataset.g !== k; });
+  const g = SET_GROUPS.find(([x]) => x === k); const pane = d.querySelector('.spane'); if (pane) pane.scrollTop = 0;
+  store.set('rw.settab', k); void g;
+}
 function settingsHTML() {
   const tog = (k, label, sub, on = 'yes', off = 'no') => `<label class="sopt stog"><input type="checkbox" data-tog="${k}" data-on="${on}" data-off="${off}"${SET[k] === on ? ' checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
   const opt = (k, v, label, sub) => `<label class="sopt"><input type="radio" name="${k}" value="${v}"${String(SET[k]) === String(v) ? ' checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
   const places = allPlaces();
   const checks = store.get('rw.checks', []).length;
+  const tab = store.get('rw.settab', 'look');
   return `<div class="shead"><h2>Settings</h2><button type="button" class="icon" id="setclose" aria-label="Close settings">✕</button></div>
-    <section><h3>Color</h3><div class="swatches">${THEMES.map(([k, n, c]) => `<label class="sw"><input type="radio" name="theme" value="${k}"${SET.theme === k ? ' checked' : ''}><i style="background:${c}"></i><span>${n}</span></label>`).join('')}</div></section>
-    <section><h3>Appearance</h3><div class="sseg">${opt('mode', 'auto', 'Match my device')}${opt('mode', 'light', 'Light')}${opt('mode', 'dark', 'Dark')}</div>
+    <div class="sgrid"><nav class="snav" aria-label="Settings groups">${SET_GROUPS.map(([k, n, d]) => `<button type="button" data-stab="${k}" aria-current="${k === tab}"><b>${esc(n)}</b><small>${esc(d)}</small></button>`).join('')}</nav><div class="spane">
+    <section data-g="look"><h3>Color</h3><div class="swatches">${THEMES.map(([k, n, c]) => `<label class="sw"><input type="radio" name="theme" value="${k}"${SET.theme === k ? ' checked' : ''}><i style="background:${c}"></i><span>${n}</span></label>`).join('')}</div></section>
+    <section data-g="look"><h3>Appearance</h3><div class="sseg">${opt('mode', 'auto', 'Match my device')}${opt('mode', 'light', 'Light')}${opt('mode', 'dark', 'Dark')}</div>
       ${tog('black', 'Pure black in dark mode', 'Black background instead of dark green-gray. Easier on the eyes at night and on OLED screens.')}</section>
-    <section><h3>Text size</h3><div class="sseg">${opt('text', '90', 'Smaller')}${opt('text', '100', 'Normal')}${opt('text', '112', 'Larger')}${opt('text', '125', 'Largest')}</div></section>
-    <section><h3>Spacing</h3><div class="sseg">${opt('density', 'comfy', 'Comfortable')}${opt('density', 'compact', 'Compact: more on screen')}</div></section>
-    <section><h3>Contrast</h3><div class="sseg">${opt('contrast', 'normal', 'Normal')}${opt('contrast', 'high', 'High: darker gray text, stronger lines')}</div></section>
-    <section><h3>Layout</h3><div class="srow2">
+    <section data-g="look"><h3>Text size</h3><div class="sseg">${opt('text', '90', 'Smaller')}${opt('text', '100', 'Normal')}${opt('text', '112', 'Larger')}${opt('text', '125', 'Largest')}</div></section>
+    <section data-g="look"><h3>Spacing</h3><div class="sseg">${opt('density', 'comfy', 'Comfortable')}${opt('density', 'compact', 'Compact: more on screen')}</div></section>
+    <section data-g="look"><h3>Contrast</h3><div class="sseg">${opt('contrast', 'normal', 'Normal')}${opt('contrast', 'high', 'High: darker gray text, stronger lines')}</div></section>
+    <section data-g="layout"><h3>Layout</h3><div class="srow2">
       <p class="small"><b>Page menu on a computer</b></p><div class="sseg">${opt('nav', 'side', 'Left side')}${opt('nav', 'top', 'Across the top')}</div>
       ${tog('chips', 'Show my saved places under the search bar', '', 'show', 'hide')}
       ${tog('motion', 'Less motion', 'No smooth scrolling, spinning or fades.', 'less', 'auto')}</div></section>
-    <section><h3>Clock</h3><div class="sseg">${opt('clock', '12', '12-hour (3:45 PM)')}${opt('clock', '24', '24-hour (15:45)')}</div></section>
-    <section><h3>Units</h3><div class="sseg">${opt('units', 'us', 'US', '°F, inches, mph, feet, miles')}${opt('units', 'metric', 'Metric', '°C, cm and mm, km/h, metres, km')}</div><p class="small muted">Quoted official text (NWS alerts, forecasts and the forecaster discussion) stays as published.</p></section>
-    <section><h3>Ski-area snow height</h3><div class="sseg">${opt('skiH', 'base', 'Base')}${opt('skiH', 'mid', 'Mid-mountain')}${opt('skiH', 'top', 'Top of the lifts')}</div><p class="small muted">Where Snow coming counts the snow at ski areas. By elevation always shows all three.</p></section>
-    <section><h3>Maps start on</h3><div class="sseg">${opt('map', 'topo', 'Topo map')}${opt('map', 'sat', 'Satellite')}</div><p class="small muted">You can still switch with the layer button on each map.</p></section>
-    <section><h3>Cards to show</h3><p class="small muted">Turn off cards you never use. Each page's main card always stays.</p>
+    <section data-g="units"><h3>Units</h3><div class="sseg">${opt('units', 'us', 'US', '°F, inches, mph, feet, miles')}${opt('units', 'metric', 'Metric', '°C, cm and mm, km/h, metres, km')}</div><p class="small muted">Quoted official text (NWS alerts, forecasts and the forecaster discussion) stays as published.</p></section>
+    <section data-g="units"><h3>Clock</h3><div class="sseg">${opt('clock', '12', '12-hour (3:45 PM)')}${opt('clock', '24', '24-hour (15:45)')}</div></section>
+    <section data-g="snow"><h3>Ski-area snow height</h3><div class="sseg">${opt('skiH', 'base', 'Base')}${opt('skiH', 'mid', 'Mid-mountain')}${opt('skiH', 'top', 'Top of the lifts')}</div><p class="small muted">Where Snow coming counts the snow at ski areas. By elevation always shows all three.</p></section>
+    <section data-g="snow"><h3>Maps start on</h3><div class="sseg">${opt('map', 'topo', 'Topo map')}${opt('map', 'sat', 'Satellite')}</div><p class="small muted">You can still switch with the layer button on each map.</p></section>
+    <section data-g="cards"><h3>Cards to show</h3><p class="small muted">Turn off cards you never use. Each page's main card always stays.</p>
       ${CARDS.map(([pg, list]) => `<p class="small"><b>${pg}</b></p><div class="schecks">${list.map(([id, n]) => `<label class="scheck"><input type="checkbox" data-card="${id}"${(SET.hide || []).includes(id) ? '' : ' checked'}> ${esc(n)}</label>`).join('')}</div>`).join('')}</section>
-    <section><h3>Your vehicle</h3><div class="slist">${opt('vehicle', 'std', 'Standard', 'Ratings assume chains when a rule requires them.')}${opt('vehicle', 'traction', 'AWD or 4WD with traction tires', 'Mountain-snowflake or M+S tires. Where a chain rule accepts traction tires or AWD in place of chains, the rating counts that (it is still a snowy road).')}</div></section>
-    <section><h3>Driving speed for "when you get there"</h3><div class="sseg">${opt('mph', 45, 'Careful, 45 mph')}${opt('mph', 55, 'Normal, 55 mph')}${opt('mph', 65, 'Freeway, 65 mph')}</div></section>
-    <section><h3>Open the app on</h3><div class="srow"><label>Place <select id="setstart"><option value="last"${SET.start === 'last' ? ' selected' : ''}>The last place I looked at</option>${places.map((p) => `<option value="${esc(p.id)}"${SET.start === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <section data-g="drive"><h3>Your vehicle</h3><div class="slist">${opt('vehicle', 'std', 'Standard', 'Ratings assume chains when a rule requires them.')}${opt('vehicle', 'traction', 'AWD or 4WD with traction tires', 'Mountain-snowflake or M+S tires. Where a chain rule accepts traction tires or AWD in place of chains, the rating counts that (it is still a snowy road).')}</div></section>
+    <section data-g="drive"><h3>Driving speed for "when you get there"</h3><div class="sseg">${opt('mph', 45, 'Careful, 45 mph')}${opt('mph', 55, 'Normal, 55 mph')}${opt('mph', 65, 'Freeway, 65 mph')}</div></section>
+    <section data-g="layout"><h3>Open the app on</h3><div class="srow"><label>Place <select id="setstart"><option value="last"${SET.start === 'last' ? ' selected' : ''}>The last place I looked at</option>${places.map((p) => `<option value="${esc(p.id)}"${SET.start === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['avalanche', 'Avalanche'], ['trip', 'Backpacking']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
-    <section><h3>Phone alerts</h3><p class="small">Alerts come through the free <b>ntfy</b> app: a message when a chain rule, closure, road rating band or black-ice risk changes on Willamette, Santiam, Mt Bachelor road, Government Camp, US 97 south of Bend or Snoqualmie. Subscribe in ntfy to your alert topic, the same name saved as the NTFY_TOPIC secret on GitHub. The topic is not shown here because this page is public.</p></section>
-    <section><h3>Your data on this device</h3><div class="sbtns"><button type="button" class="sbtn" data-set="clearchecks"${checks ? '' : ' disabled'}>Clear my rating checks (${checks})</button><button type="button" class="sbtn" data-set="clearcache">Clear saved offline data</button><button type="button" class="sbtn" data-set="reset">Reset all settings</button></div>
-      <p class="small muted">Saved places, settings and your rating checks stay in this browser only.</p></section>`;
+    <section data-g="data"><h3>Phone alerts</h3><p class="small">Alerts come through the free <b>ntfy</b> app: a message when a chain rule, closure, road rating band or black-ice risk changes on Willamette, Santiam, Mt Bachelor road, Government Camp, US 97 south of Bend or Snoqualmie. Subscribe in ntfy to your alert topic, the same name saved as the NTFY_TOPIC secret on GitHub. The topic is not shown here because this page is public.</p></section>
+    <section data-g="data"><h3>Your data on this device</h3><div class="sbtns"><button type="button" class="sbtn" data-set="clearchecks"${checks ? '' : ' disabled'}>Clear my rating checks (${checks})</button><button type="button" class="sbtn" data-set="clearcache">Clear saved offline data</button><button type="button" class="sbtn" data-set="reset">Reset all settings</button></div>
+      <p class="small muted">Saved places, settings and your rating checks stay in this browser only.</p></section></div></div>`;
 }
 function openSettings() {
   let d = $('#settings');
   if (!d) { d = document.createElement('dialog'); d.id = 'settings'; d.className = 'settings'; document.body.append(d); }
   d.innerHTML = settingsHTML();
+  showSetTab(store.get('rw.settab', 'look'));
   if (!d.open) d.showModal();
 }
 function saveSettings(redraw) {
@@ -2891,6 +2904,7 @@ document.addEventListener('click', async (e) => {
   if (!e.target.closest('#settings')) return;
   const dr = $('#settings').getBoundingClientRect(), out = e.target.id === 'settings' && (e.clientX < dr.left || e.clientX > dr.right || e.clientY < dr.top || e.clientY > dr.bottom);
   if (e.target.closest('#setclose') || out) { $('#settings').close(); return; }
+  const tb = e.target.closest('[data-stab]'); if (tb) { showSetTab(tb.dataset.stab); return; }
   const a = e.target.closest('[data-set]')?.dataset.set;
   if (a === 'clearchecks' && confirm('Delete all your rating checks on this device?')) { store.set('rw.checks', []); openSettings(); if (current && F.allHours) summarize(current); }
   if (a === 'clearcache') { for (const k of await caches.keys()) if (k.startsWith('data')) await caches.delete(k); e.target.textContent = 'Cleared'; }
