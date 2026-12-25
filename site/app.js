@@ -14,7 +14,7 @@ const store = {
 // ---------- settings (kept on this device) ----------
 const SET_DEF = { theme: 'forest', mode: 'auto', vehicle: 'std', mph: 55, start: 'last', page: 'last', text: '100', density: 'comfy', contrast: 'normal', black: 'no', nav: 'side', chips: 'show', clock: '12', map: 'topo', motion: 'auto', units: 'us', skiH: 'mid', hide: [] };
 const SET = { ...SET_DEF, ...store.get('rw.settings', {}) };
-const THEMES = [['forest', 'Forest', '#0f3b29'], ['lake', 'Lake', '#123a66'], ['glacier', 'Glacier', '#0d4a4f'], ['dusk', 'Dusk', '#3a2163'], ['graphite', 'Graphite', '#2a2f36'], ['ember', 'Ember', '#5c2412'], ['midnight', 'Midnight', '#141c38']];
+const THEMES = [['forest', 'Forest', '#0f3b29'], ['lake', 'Lake', '#123a66'], ['glacier', 'Glacier', '#0d4a4f'], ['dusk', 'Dusk', '#3a2163'], ['graphite', 'Graphite', '#2a2f36'], ['ember', 'Ember', '#5c2412'], ['midnight', 'Midnight', '#141c38'], ['basalt', 'Basalt', '#3b3129'], ['moss', 'Moss', '#353d1c'], ['plum', 'Plum', '#4a1d3a'], ['fjord', 'Fjord', '#1f3a4a'], ['sandstone', 'Sandstone', '#5a4220']];
 function applySettings() {
   const h = document.documentElement;
   h.dataset.theme = SET.theme;
