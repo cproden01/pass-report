@@ -1,5 +1,5 @@
 {
- "at": 1798157212620,
+ "at": 1798157644088,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -54,7 +54,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 32,
-   "roadT": 31.6,
+   "roadT": 31.5,
    "ice": true,
    "s": 5,
    "band": "fair",
