@@ -2750,7 +2750,7 @@ $('#star').addEventListener('click', () => {
 const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'], ['s-days', 'Day by day'], ['s-cam1', 'Nearest road camera'], ['s-plan', 'When are you crossing?'], ['s-ask', 'Ask Claude (on Today and its own page)']]],
   ['Road', [['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
   ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion'], ['s-spread', 'Every model, 10 days'], ['s-map', 'Map']]],
-  ['Snow report', [['s-powder', 'Powder board'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
+  ['Snow report', [['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 function settingsHTML() {
   const tog = (k, label, sub, on = 'yes', off = 'no') => `<label class="sopt stog"><input type="checkbox" data-tog="${k}" data-on="${on}" data-off="${off}"${SET[k] === on ? ' checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
   const opt = (k, v, label, sub) => `<label class="sopt"><input type="radio" name="${k}" value="${v}"${String(SET[k]) === String(v) ? ' checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
@@ -2933,7 +2933,7 @@ async function loadBands(p, t) {
 // ---------- powder board: every saved place, ranked by snow coming ----------
 let powderCache = null;
 async function loadPowder() {
-  const list = allPlaces();
+  const list = [...(current && !saved.includes(current.id) ? [current] : []), ...allPlaces()];
   if (!list.length) { set('s-powder', '<p class="muted">Save a few places (the ☆ Save button) and they show up here, ranked by the snow coming.</p>'); return; }
   const at = list.map((p) => { const r = SUMMITS.find(([re]) => re.test(p.name)); return { p, z: r ? Math.round((r[2] + r[3]) / 200) * 100 : p.elevFt, mid: !!r }; });
   const key = at.map((x) => `${x.p.id}:${x.z}`).join('|');
@@ -2960,12 +2960,14 @@ async function loadPowder() {
       const next = Object.entries(days).sort().find(([, v]) => v >= 1);
       return { ...x, s, next: next ? next[0] : null, elev: x.z || ft(d.elevation || 0) };
     }).filter(Boolean).sort((a, b) => b.s[48] - a.s[48] || b.s[168] - a.s[168]);
-    const top = rows[0];
-    set('s-powder', `${top && top.s[48] >= 3 ? `<p class="pwin">Most snow coming in the next 48 hours: <b>${esc(top.p.name)}</b>, about ${inch(top.s[48])} in.</p>` : top && top.s[168] >= 3 ? `<p class="pwin">Most snow coming this week: <b>${esc([...rows].sort((a, b) => b.s[168] - a.s[168])[0].p.name)}</b>.</p>` : '<p class="pwin">No big snow in the next 48 hours at your places.</p>'}
-      <div class="scroll"><table class="ptab"><thead><tr><th>Place</th><th>Next 24 h</th><th>Next 48 h</th><th>Next 7 days</th><th>First day with 1″+</th></tr></thead><tbody>
-      ${rows.map((r) => `<tr${current?.id === r.p.id ? ' class="cur"' : ''}><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? 'mid-mountain, ' : ''}${r.elev.toLocaleString()} ft</span></th>
-        <td>${inch(r.s[24])}″</td><td><b>${inch(r.s[48])}″</b></td><td>${inch(r.s[168])}″</td><td>${r.next ? esc(fmtDay(r.next)) : '<span class="muted">none</span>'}</td></tr>`).join('')}
-      </tbody></table></div>
+    const row = (r) => `<tr><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? 'mid-mountain, ' : ''}${r.elev.toLocaleString()} ft</span></th>
+        <td>${inch(r.s[24])}″</td><td><b>${inch(r.s[48])}″</b></td><td>${inch(r.s[168])}″</td><td>${r.next ? esc(fmtDay(r.next)) : '<span class="muted">none</span>'}</td></tr>`;
+    const head = '<thead><tr><th>Place</th><th>Next 24 h</th><th>Next 48 h</th><th>Next 7 days</th><th>First day with 1″+</th></tr></thead>';
+    const cur = rows.find((r) => r.p.id === current?.id), others = rows.filter((r) => r !== cur), top = others[0];
+    set('s-powder', `${cur ? `<p class="pwin">${cur.s[48] >= 1 ? `About <b>${inch(cur.s[48])} in</b> coming in the next 48 hours` : cur.s[168] >= 1 ? `Little in the next 48 hours, about <b>${inch(cur.s[168])} in</b> this week` : 'No real snow coming this week'}${cur.next ? `; first 1″+ day ${esc(fmtDay(cur.next))}` : ''}.</p>
+      <div class="scroll"><table class="ptab">${head}<tbody>${row(cur)}</tbody></table></div>` : ''}
+      ${others.length ? `<details class="more"><summary>Compare your other places (${others.length})${top && top.s[48] >= 3 ? `: most coming at ${esc(top.p.name)}, about ${inch(top.s[48])} in over 48 h` : ''}</summary>
+      <div class="scroll"><table class="ptab">${head}<tbody>${others.map(row).join('')}</tbody></table></div></details>` : ''}
       <p class="small muted">The average of four models (GFS, ECMWF, GEM, ICON) at each place's elevation (mid-mountain for ski areas), worked out the same way as By elevation: the air temperature at that height decides snow or rain, then the same snow-to-water table as the rest of the page. For a closer look, open a place and check Snow report. Phone alerts for a big snow at the watched passes and ski areas come through ntfy.</p>`);
   } catch { set('s-powder', fail('the powder board', 'https://open-meteo.com/')); }
 }
