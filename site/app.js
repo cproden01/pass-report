@@ -388,6 +388,72 @@ function setTemp(v, src, rank, at) {
 // ---------- road conditions ----------
 // ODOT fills an empty pavement field with "No Report": treat that as no pavement information
 const noRep = (x) => (!x || /^\s*(no report|n\/a|none|unknown)\s*$/i.test(x) ? '' : x);
+// ---------- crashes, closures, hazards and road work from ODOT, WSDOT and DriveBC, in one list ----------
+const incRoad = (x) => (x.route || String(x.where || '').split(',')[0]).replace(/^HWY372$/, 'Century Dr').replace(/^ORE(\d)/, 'OR $1').replace(/^US(\d)/, 'US $1').replace(/^(OR|US|I)-(\d)/, '$1 $2');
+function addInc(x) { (F.inc ||= []).push({ ...x, route: incRoad(x) }); }
+// ODOT's types: chain notices are covered by the pass report; agency assists and long-term notes are background, not hazards
+const odotKind = (x) => (x.seasonal ? 'season' : x.closed ? 'closed' : /crash/i.test(x.sub) ? 'crash' : /Weather Event/.test(x.type) ? null
+  : /Road Work|Other Agency|Miscellaneous/.test(x.type) ? 'work' : 'hazard');
+const wsdotInc = (f, untag) => {
+  const a = f.attributes, cat = `${a.EventCategoryDescription || ''} ${a.EventCategoryTypeDescription || ''}`, h = untag(a.HeadlineMessage);
+  if (!h || /rest area|road report|pass report/i.test(cat)) return null;
+  const g = f.geometry || {}, pt0 = g.paths?.[0]?.[0] || (g.x != null ? [g.x, g.y] : null);
+  const kind = /for the season|seasonal|winter closure/i.test(h) ? 'season' : a.RoadClosedFlag ? 'closed' : /collision|crash/i.test(cat) ? 'crash' : /construction|maintenance/i.test(cat) ? 'work' : 'hazard';
+  return { kind, route: `${a.Road || ''} ${a.RoadDirection || ''}`.trim(), title: a.EventCategoryDescription || 'Alert', where: '', text: h, at: a.LastModifiedDate || null, lat: pt0?.[1], lon: pt0?.[0], src: 'WSDOT' };
+};
+function segKm(p, a, b) { // distance from a point to a line segment, in km
+  const kx = 111.32 * Math.cos(p.lat * Math.PI / 180), ky = 110.57;
+  const ax = (a[1] - p.lon) * kx, ay = (a[0] - p.lat) * ky, dx = (b[1] - a[1]) * kx, dy = (b[0] - a[0]) * ky, L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+function offRoute(p, runs) { let m = Infinity; for (const r of runs) for (let i = 1; i < r.pts.length; i++) m = Math.min(m, segKm(p, r.pts[i - 1], r.pts[i])); return m; }
+const INC_KIND = { closed: ['Closed', 'closed'], crash: ['Crash', 'crash'], hazard: ['Hazard', 'hazard'], work: ['Road work', 'work'], season: ['Seasonal closure', 'season'] };
+const INC_ORDER = ['closed', 'crash', 'hazard', 'work', 'season'];
+function incList(list, from) {
+  const seen = new Set();
+  return list.filter((x) => { const k = `${x.title}|${x.where}|${x.text}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .map((x) => ({ ...x, d: from && x.lat != null ? km(from.lat, from.lon, x.lat, x.lon) : null }))
+    .sort((a, b) => INC_ORDER.indexOf(a.kind) - INC_ORDER.indexOf(b.kind) || (a.d ?? 99) - (b.d ?? 99));
+}
+function incLi(x) {
+  const [lbl, cls] = INC_KIND[x.kind];
+  const delay = x.delay && !/informational|no to minimum/i.test(x.delay) ? x.delay.replace(/^Estimated delay/i, 'Delay') : '';
+  return `<li class="inc ${cls}"><span class="ikind">${lbl}</span><div><b>${esc(x.route ? `${x.route}: ` : '')}${esc(x.title)}</b>${x.where ? ` <span class="muted">· ${esc(x.where)}</span>` : ''}
+    ${x.text ? `<br><span class="small">${esc(String(x.text).slice(0, 240))}</span>` : ''}
+    <br><span class="small muted">${[delay && `<b>${esc(delay)}</b>`, x.d != null ? `${esc(Math.round(x.d * 0.621))} mi away` : '', x.at ? `updated ${esc(ago(x.at))}` : '', esc(x.src)].filter(Boolean).join(' · ')}</span></div></li>`;
+}
+async function drawIncidents() {
+  if (!current) return;
+  // ODOT incidents for anywhere in or near Oregon, whether or not a pass report is close
+  if (!F.odotIncDone && current.lat > 41.5 && current.lat < 46.6 && current.lon > -125 && current.lon < -116.2) {
+    F.odotIncDone = true;
+    const at = current;
+    const d = await oregonRoads().catch(() => null);
+    if (at !== current) return;
+    for (const x of d?.incidents || []) {
+      const kind = odotKind(x);
+      if (kind && x.lat != null) addInc({ kind, route: x.route, title: x.sub, where: x.where, text: x.text, delay: x.severity, at: new Date(x.updated).getTime(), lat: x.lat, lon: x.lon, src: 'ODOT' });
+    }
+  }
+  const here = incList((F.inc || []).filter((x) => x.lat == null || km(current.lat, current.lon, x.lat, x.lon) < (x.kind === 'work' ? 15 : 40)), current);
+  const rt = F.routeInc ? incList(F.routeInc.list.map((x) => ({ ...x, route: incRoad(x) })), current) : [];
+  const onRoute = new Set(rt.map((x) => `${x.title}|${x.where}|${x.text}`));
+  const hereOnly = here.filter((x) => !onRoute.has(`${x.title}|${x.where}|${x.text}`));
+  const urgent = (l) => l.filter((x) => x.kind === 'closed' || x.kind === 'crash' || x.kind === 'hazard');
+  const minor = (l) => l.filter((x) => x.kind === 'work' || x.kind === 'season');
+  F.incWatch = [...urgent(rt), ...urgent(here)].find((x) => x.kind === 'closed' || x.kind === 'crash') || null;
+  const block = (title, l) => {
+    const u = urgent(l), m = minor(l);
+    return `<h3>${esc(title)}</h3>${u.length ? `<ul class="inclist">${u.slice(0, 8).map(incLi).join('')}</ul>` : '<p class="muted">No crashes, closures or hazards reported.</p>'}
+      ${m.length ? `<details class="more"><summary>Road work and seasonal closures (${m.length})</summary><ul class="inclist">${m.slice(0, 15).map(incLi).join('')}</ul></details>` : ''}`;
+  };
+  const traffic = `https://www.google.com/maps/@${current.lat.toFixed(4)},${current.lon.toFixed(4)},11z/data=!5m1!1e1`;
+  set('s-inc', `${F.routeInc ? block(`Along your drive: ${F.routeInc.name}`, rt) : ''}${block(F.routeInc ? `Also within about 25 miles of ${current.name}` : `Within about 25 miles of ${current.name}`, F.routeInc ? hereOnly : here)}
+    <p class="small">Live traffic speeds and slowdowns aren't in any free DOT feed. <a href="${esc(traffic)}" target="_blank" rel="noopener">Open the traffic map</a> (Google Maps).</p>
+    <p class="small muted">From ODOT TripCheck, WSDOT and DriveBC. Crews add a crash when they hear of it, so a fresh one can take a few minutes to show, and the site's ODOT copy updates about every 40 minutes.</p>`);
+  if (typeof summarize === 'function' && F.allHours && F.incWatchShown !== (F.incWatch?.text || '')) { F.incWatchShown = F.incWatch?.text || ''; summarize(current); }
+}
 async function loadRoads(p, t) {
   const out = [];
   let verdict = null;
@@ -487,9 +553,6 @@ async function loadRoads(p, t) {
         .filter((x, i, all) => all.findIndex((y) => y.sub === x.sub && y.where === x.where && y.text === x.text) === i).slice(0, 6);
       const closure = inc.find((x) => x.closed && !x.seasonal && dist(x) < 15);
       if (closure) F.closureNearby = `${closure.route} ${closure.where}: ${closure.sub}. ${closure.text}`.trim();
-      if (inc.length) out.push(`<h3 class="small muted">ODOT incidents within about 15 miles</h3><ul class="list">${inc.map((x) =>
-        `<li>${x.closed && !x.seasonal ? '<span class="tag closed">Closed</span>' : x.seasonal ? '<span class="tag">Seasonal closure</span>' : ''}<span class="tag">${esc(x.route)}</span><b>${esc(x.sub)}</b> ${esc(x.where)}${x.text ? `<br><span class="small">${esc(x.text.slice(0, 220))}</span>` : ''}
-        <span class="small muted"> · ${esc(Math.round(dist(x) * 0.621))} mi away, updated ${esc(fmtTime(x.updated))}</span></li>`).join('')}</ul>`);
       if (!links.some(([, u]) => /tripcheck/.test(u))) links.push(['TripCheck map', `https://tripcheck.com/?lat=${p.lat}&lon=${p.lon}`]);
     } catch {}
   }
@@ -543,9 +606,7 @@ async function loadRoads(p, t) {
       F.roadAlerts = alerts.length;
       const realClosure = alerts.find((a) => a.RoadClosedFlag && !/for the season|seasonal|winter closure/i.test(a.HeadlineMessage));
       if (realClosure) F.closureNearby = realClosure.HeadlineMessage;
-      if (alerts.length) out.push(`<h3 class="small muted">WSDOT alerts within about 20 miles</h3><ul class="list">${alerts.map((a) =>
-        `<li>${a.RoadClosedFlag ? '<span class="tag closed">Closed</span>' : ''}<span class="tag">${esc(a.Road || '')} ${esc(a.RoadDirection || '')}</span>${esc(a.HeadlineMessage)}
-        ${a.LastModifiedDate ? `<span class="small muted"> · ${esc(fmtTime(a.LastModifiedDate))}</span>` : ''}</li>`).join('')}</ul>`);
+      for (const f of [...cl.features, ...pt.features]) { const x = wsdotInc(f, untag); if (x) addInc(x); }
       cm.features.slice(0, 8).forEach((f) => cams.push({ title: f.attributes.CameraTitle, url: f.attributes.ImageURL, src: 'WSDOT', page: p.wsdotUrl || 'https://wsdot.com/travel/real-time/mountainpasses', pageName: 'WSDOT' }));
       const wst = await pickSensor(ws.features.filter((f) => f.attributes.TemperatureFarhenheit && !isNaN(+f.attributes.TemperatureFarhenheit)).map((f) => ({ ...f, lat: f.geometry.y, lon: f.geometry.x })), p, 10);
       if (wst && t === token) {
@@ -567,8 +628,12 @@ async function loadRoads(p, t) {
       if (closed && (!verdict || verdict.g < 4)) verdict = { g: 4, text: 'Road closure nearby', sub: `${closed.roads[0].name} · DriveBC`, src: 'DriveBC' };
       else if (!verdict) verdict = { g: 0, text: ev.length ? `${ev.length} DriveBC event${ev.length > 1 ? 's' : ''} nearby` : 'No DriveBC events nearby', sub: 'No closures reported within about 40 miles · DriveBC', src: 'DriveBC' };
       srcNote('DriveBC events', Date.now());
-      out.push(`<h3 class="small muted">DriveBC events within about 40 miles</h3>${ev.length ? `<ul class="list">${ev.map((e) =>
-        `<li><span class="tag ${/CLOSED/.test((e.roads || [])[0]?.state || '') ? 'closed' : ''}">${esc(e.event_type)}</span><b>${esc((e.roads || []).map((x) => x.name).join(', '))}</b>${esc(e.description)}</li>`).join('')}</ul>` : '<p class="muted">No active DriveBC events nearby.</p>'}`);
+      for (const e of r.events) {
+        const c = e.geography?.type === 'Point' ? e.geography.coordinates : e.geography?.coordinates?.[0];
+        const closed = (e.roads || []).some((x) => /CLOSED/.test(x.state || ''));
+        const kind = closed ? 'closed' : /CONSTRUCTION/.test(e.event_type) ? 'work' : /INCIDENT/.test(e.event_type) && /collision|crash|vehicle incident|accident/i.test(e.description || '') ? 'crash' : /WEATHER|ROAD_CONDITION/.test(e.event_type) ? null : 'hazard';
+        if (kind) addInc({ kind, route: (e.roads || []).map((x) => x.name).join(', '), title: String(e.event_type || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (x) => x.toUpperCase()), where: '', text: e.description, delay: e.severity, at: e.updated ? new Date(e.updated).getTime() : null, lat: c?.[1], lon: c?.[0], src: 'DriveBC' });
+      }
     } catch { out.push(fail('DriveBC', 'https://www.drivebc.ca/')); }
   }
 
@@ -587,6 +652,7 @@ async function loadRoads(p, t) {
     .replace('__PASSOPEN__', F.nearShown ? '<details class="more"><summary>All crew reports on the TripCheck pass page</summary>' : '').replace('__PASSCLOSE__', F.nearShown ? '</details>' : '');
   if (!out.length) out.push(`<p>No state DOT pass report is wired up for this spot. ${st && ROADS_511[st] ? `Check <a href="${esc(ROADS_511[st][1])}" target="_blank" rel="noopener">${esc(ROADS_511[st][0])}</a>.` : 'Use the official road links below.'}</p>`);
   set('s-road', out.join(''));
+  drawIncidents().catch(() => {});
   camList = cams.slice(0, 9); placeCams = camList;
   set('s-cams', cams.length ? `<div class="cams">${camList.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
     <p class="small muted">Tap a camera to watch it: the newest photo loads every 30 seconds. These are still cameras that the DOT updates about once a minute, not video.</p>` : '<p class="muted">No DOT cameras found near this spot.</p>');
@@ -1901,6 +1967,19 @@ async function drawRoute() {
     const R = ROUTES.find((r) => r.id === pick.id);
     const leave = routeLeave && routeLeave > Date.now() ? routeLeave : Date.now();
     const { wa, d, pd, segs, ok, lm, fcErr } = await computeRoute(R, pick.rev, leave);
+    // crashes and closures anywhere along the drive's line, not only near the pass reports
+    const runs = routeGeo?.[R.id];
+    F.routeInc = runs ? { name: `${pick.rev ? R.b : R.a} → ${pick.rev ? R.a : R.b}`, list: (d.incidents || []).filter((x) => x.lat != null && odotKind(x) && offRoute(x, runs) < 1.5)
+      .map((x) => ({ kind: odotKind(x), route: incRoad(x), title: x.sub, where: x.where, text: x.text, delay: x.severity, at: new Date(x.updated).getTime(), lat: x.lat, lon: x.lon, src: 'ODOT' })) } : null;
+    if (F.routeInc && R.legs.some(([h]) => h === 'WSDOT')) {
+      const all = runs.flatMap((x) => x.pts), la = all.map((q) => q[0]), lo = all.map((q) => q[1]);
+      const box = `geometry=${Math.min(...lo) - 0.05},${Math.min(...la) - 0.05},${Math.max(...lo) + 0.05},${Math.max(...la) + 0.05}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects`;
+      const base = 'https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer';
+      const got = await Promise.all([0, 2].map((n) => getJSON(`${base}/${n}/query?where=1%3D1&outFields=*&outSR=4326&f=json&${box}`).catch(() => ({ features: [] }))));
+      const untag = (x) => String(x || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+      for (const f of got.flatMap((g) => g.features || [])) { const x = wsdotInc(f, untag); if (x && x.lat != null && offRoute(x, runs) < 1.5) F.routeInc.list.push(x); }
+    }
+    drawIncidents().catch(() => {});
     const legs = pick.rev ? R.legs.slice().reverse() : R.legs;
     const nm = (s) => (/[a-z]/.test(s) ? s : s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bSmt\b/, 'Summit'));
     const hw = (h) => String(h).replace(/^ORE/, 'OR ').replace(/^US(\d)/, 'US $1').replace(/^HWY372$/, 'Century Dr');
@@ -2493,6 +2572,7 @@ function bottomThree(sc, road, nowH, bi, wintry, gust24) {
   rows.push(['Next change', next]);
   const watch = [];
   if (F.closureNearby) watch.push('closure nearby');
+  else if (F.incWatch) watch.push(`${F.incWatch.kind === 'closed' ? 'closure' : 'crash'} on ${F.incWatch.route || 'the road'}${F.incWatch.d != null ? `, ${Math.round(F.incWatch.d * 0.621)} mi away` : ''}`);
   const fz = (F.allHours || []).find((h) => h.fzra && h.t >= Date.now() - 3600e3 && h.t < Date.now() + 24 * 3600e3);
   if (fz) watch.push(`freezing rain ${fz.t <= Date.now() ? 'now' : `around ${hourOnly(fz.t, tz)}`}`);
   if (wintry?.length) watch.push(`${wintry[0].event}${wintry[0].ends ? ` until ${fmtTime(wintry[0].ends)}` : ''}`);
@@ -2829,7 +2909,7 @@ $('#star').addEventListener('click', () => {
 // ---------- the settings panel ----------
 // cards a person can turn off, by page (the main card of each page is not in the list)
 const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'], ['s-days', 'Day by day'], ['s-cam1', 'Nearest road camera'], ['s-plan', 'When are you crossing?'], ['s-ask', 'Ask Claude (on Today and its own page)']]],
-  ['Road', [['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
+  ['Road', [['s-inc', 'Crashes and closures'], ['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
   ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion'], ['s-spread', 'Every model, 10 days'], ['s-map', 'Map']]],
   ['Snow report', [['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 const SET_GROUPS = [['look', 'Look', 'Color, dark mode, text size, contrast'], ['layout', 'Layout', 'Page menu, saved places, where the app opens'],

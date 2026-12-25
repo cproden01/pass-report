@@ -651,3 +651,13 @@ dl.three dd{margin:0}
 .sopt:has(input:checked)>span{font-weight:650}
 .sopt:has(input:checked) small{color:var(--ink);opacity:.8}
 .settings .snav button[aria-current="true"]{border-width:2px;background:color-mix(in srgb,var(--brandlt) 14%,var(--card))}
+
+/* crashes and closures */
+#s-inc h3{margin:4px 0 8px;font-size:15px}
+#s-inc h3:not(:first-child){margin-top:16px}
+.inclist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.inc{display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:start}
+.ikind{display:inline-block;padding:3px 8px;border-radius:6px;font-weight:800;font-size:12.5px;text-align:center;color:#fff;background:#6b7280}
+.inc.closed .ikind{background:#b3261e}.inc.crash .ikind{background:#c2410c}.inc.hazard .ikind{background:#a16207}
+.inc.work .ikind{background:light-dark(#e5e7eb,#374151);color:var(--ink)}.inc.season .ikind{background:light-dark(#e5e7eb,#374151);color:var(--ink)}
+@media (max-width:700px){.inc{grid-template-columns:1fr;gap:4px}.ikind{justify-self:start}}
