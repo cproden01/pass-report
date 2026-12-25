@@ -2002,6 +2002,20 @@ function crossScore(h) {
   }
   return { s: Math.min(9, s), why, est: true };
 }
+// every hour of the chosen day as a colored chip, so the best and worst times show at a glance; tap one to pick it
+function hourStrip(hrs, cur, tz) {
+  if (hrs.length < 2) return '';
+  const r = hrs.map((x) => ({ x, s: crossScore(x).s }));
+  const lo = Math.min(...r.map((o) => o.s)), hi = Math.max(...r.map((o) => o.s));
+  const best = r.filter((o) => o.s === lo), fmt = (t) => hourOnly(t, tz);
+  // the longest run of hours at the lowest rating
+  let run = [], top = [];
+  for (const o of r) { if (o.s === lo && (!run.length || o.x.t - run[run.length - 1].x.t <= 3600e3)) run.push(o); else run = o.s === lo ? [o] : []; if (run.length > top.length) top = [...run]; }
+  const say = lo === hi ? `Same all day: ${lo}/10.` : `Best: ${fmt(top[0].x.t)}${top.length > 1 ? `–${fmt(top[top.length - 1].x.t + 3600e3)}` : ''} (${lo}/10). Worst: ${hi}/10.`;
+  return `<p class="small hsay"><b>${esc(say)}</b> Tap an hour.</p>
+    <div class="hstrip" role="group" aria-label="Rating by hour">${r.map((o) => `<button type="button" data-ph="${o.x.t}" aria-pressed="${o.x.t === cur.t}" style="--sc:${SCORE_COL[o.s]}" title="${esc(fmt(o.x.t))}: ${o.s}/10"><span>${esc(fmt(o.x.t).replace(/:00/, '').replace(' ', ''))}</span><b>${o.s}</b></button>`).join('')}</div>`;
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-ph]'); if (b) { planT = +b.dataset.ph; drawPlan(); } });
 function drawPlan() {
   const all = F.allHours || [], tz = F.tz;
   const future = all.filter((h) => h.t >= Date.now() - 3600e3);
@@ -2027,7 +2041,8 @@ function drawPlan() {
       <label>Day <select id="planday">${days.map((d) => `<option value="${d}"${d === h.day ? ' selected' : ''}>${esc(d === dayKey(Date.now(), tz) ? 'Today' : fmtDay(d))}</option>`).join('')}</select></label>
       <label>Time <select id="planhour">${future.filter((x) => x.day === h.day).map((x) => `<option value="${x.t}"${x.t === h.t ? ' selected' : ''}>${esc(hourOnly(x.t, tz))}</option>`).join('')}</select></label>
     </form>
-    <div class="ratehead">${scoreBadge(sc, true)}<div><p class="rw">${esc(SCORE_WORD(sc.s))}${sc.now ? ' <span class="small muted">(that is now: the current rating)</span>' : ' <span class="small muted">(forecast estimate)</span>'}</p>
+    ${hourStrip(future.filter((x) => x.day === h.day), h, tz)}
+    <div class="ratehead">${scoreBadge(sc, true)}<div><p class="rw">${esc(SCORE_WORD(sc.s))}${sc.now ? ` <span class="small muted rwnote">${lead < 1 ? 'Now: the current rating' : 'From the current crew report (next 3 hours)'}</span>` : ' <span class="small muted rwnote">Forecast estimate</span>'}</p>
       <p class="small">${esc(facts.join(' · '))}</p></div></div>
     ${sc.now ? '' : `<ul class="why small">${sc.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`}
     ${sc.now ? '' : badCase(h, sc)}

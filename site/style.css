@@ -344,7 +344,15 @@ body.noscroll { overflow: hidden; }
 /* white form controls keep black text, also in dark mode */
 /* form controls: explicit text color (iOS Safari otherwise fades select text), following light and dark mode */
 :root { --field: light-dark(#ffffff, #1c2521); --fline: light-dark(#cdd5d0, #3a4741); }
-.plan select, .logf select, .logf input, .pick button { color: var(--ink) !important; -webkit-text-fill-color: var(--ink); background: var(--field) !important; opacity: 1; }
+.plan select, .logf select, .logf input, .pick button { color: var(--ink) !important; -webkit-text-fill-color: var(--ink); background-color: var(--field) !important; opacity: 1; }
+/* Safari draws native dropdowns white whatever the colors say: draw them ourselves */
+.plan select, .logf select, .rpick select, .rleave select, .srow select { -webkit-appearance: none; appearance: none; padding-right: 30px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238a958f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 10px center !important; }
+.hsay { margin: 4px 0 6px; }
+.hstrip { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; margin: 0 0 14px; }
+.hstrip button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 4px; border: 1px solid var(--line); border-bottom: 4px solid var(--sc); border-radius: 7px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+.hstrip button span { font-size: 11px; color: var(--muted); }
+.hstrip button b { font-size: 15px; }
+.hstrip button[aria-pressed="true"] { outline: 2px solid var(--brandlt); outline-offset: 1px; }
 .logf input::placeholder { color: var(--muted) !important; -webkit-text-fill-color: var(--muted); opacity: 1; }
 .pick button[aria-pressed="true"] { color: #fff !important; -webkit-text-fill-color: #fff; background: var(--brand) !important; border-color: light-dark(var(--brand), var(--brandlt)) !important; box-shadow: 0 0 0 1px light-dark(transparent, var(--brandlt)); font-weight: 700; }
 /* snow odds: cell shading grows with the chance */
@@ -376,7 +384,7 @@ button.hr[aria-selected="true"]{border-color:var(--accent,#2f6fdf);background:li
 .hrd .per{display:block;font-size:12px;font-weight:400;color:var(--muted)}
 /* your drive */
 .rpick{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:8px}
-.rpick select{color:var(--ink) !important;-webkit-text-fill-color:var(--ink);background:var(--field) !important;border:1px solid var(--fline);border-radius:8px;padding:6px 8px;font:inherit;max-width:100%}
+.rpick select{color:var(--ink) !important;-webkit-text-fill-color:var(--ink);background-color:var(--field) !important;border:1px solid var(--fline);border-radius:8px;padding:6px 8px;font:inherit;max-width:100%}
 .rhead{margin:6px 0 10px}
 .route{list-style:none;margin:0;padding:0;counter-reset:seg}
 .rseg{position:relative;padding:10px 0 10px 18px;border-left:3px solid var(--line);margin-left:6px}
@@ -413,7 +421,7 @@ button.hr[aria-selected="true"]{border-color:var(--accent,#2f6fdf);background:li
 .rtown span{position:absolute;transform:translate(-50%,-140%);white-space:nowrap;font:600 11px/1 system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000,0 0 1px #000}
 #routemap .leaflet-control-layers{font:13px system-ui,sans-serif}
 .rleave{display:inline-flex;align-items:center;gap:6px;font-size:14px}
-.rleave select{color:var(--ink) !important;-webkit-text-fill-color:var(--ink);background:var(--field) !important;border:1px solid var(--fline);border-radius:8px;padding:5px 6px;font:inherit}
+.rleave select{color:var(--ink) !important;-webkit-text-fill-color:var(--ink);background-color:var(--field) !important;border:1px solid var(--fline);border-radius:8px;padding:5px 6px;font:inherit}
 .reta{display:flex;align-items:flex-start;gap:10px;margin:8px 0 4px !important;padding:8px 10px;border-radius:10px;background:light-dark(#f2f5f3,#121a16)}
 .reta .score{transform:scale(.9);transform-origin:left top}
 .rmapnote{margin:2px 0 0}
@@ -453,7 +461,7 @@ dialog.settings::backdrop{background:#0008}
 .sopt small{display:block;color:var(--muted);font-size:13px;line-height:1.35;margin-top:2px}
 .srow{display:flex;flex-wrap:wrap;gap:10px 18px}
 .srow label{display:flex;align-items:center;gap:8px}
-.srow select{color:var(--ink) !important;-webkit-text-fill-color:var(--ink);background:var(--field) !important;border:1px solid var(--fline);border-radius:8px;padding:6px 8px;font:inherit;max-width:100%}
+.srow select{color:var(--ink) !important;-webkit-text-fill-color:var(--ink);background-color:var(--field) !important;border:1px solid var(--fline);border-radius:8px;padding:6px 8px;font:inherit;max-width:100%}
 .sbtns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .sbtn{min-height:38px;padding:6px 14px;border:1px solid var(--line);border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer}
 .sbtn:disabled{opacity:.5;cursor:default}
@@ -581,3 +589,4 @@ body[data-view=today] .askmore,body[data-view=today] .ask .asklab{display:none}
 .warnt{color:light-dark(#b42318,#ff8a7a);font-weight:700}
 .ttab td,.ttab th{min-width:110px}
 .wssi{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--wc);border:1px solid var(--line);margin-right:6px;vertical-align:-1px}
+.rw .rwnote{display:block;font-weight:400;margin-top:2px}
