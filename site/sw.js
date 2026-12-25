@@ -1,6 +1,6 @@
 // Pass Report offline copy. Pages and data come from the network first; with no signal
 // (a dead zone on the pass) the last good copy is served, marked with the time it was saved.
-const SHELL = 'shell-v41', DATA = 'data-v1';
+const SHELL = 'shell-v42', DATA = 'data-v1';
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'mountains.js', 'data/snotel-stations.json', 'data/oregon-roads.json', 'data/oregon-passes.json', 'data/routes.json', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
 const KEEP_DAYS = 4;
 
@@ -41,7 +41,7 @@ self.addEventListener('fetch', (e) => {
   const key = same ? new Request(url.origin + url.pathname) : req; // our own files: ignore ?t= cache busters
   e.respondWith((async () => {
     try {
-      const res = await withTimeout(fetch(req), same && !isData ? 6000 : 9000);
+      const res = await withTimeout(fetch(req), same && !isData ? 6000 : 14000);
       if (res.ok && (res.type === 'basic' || res.type === 'cors')) {
         const ct = res.headers.get('content-type') || '';
         if (!isData || /json|text|xml/.test(ct)) { const copy = await stamp(res.clone()); (await caches.open(cacheName)).put(key, copy); }

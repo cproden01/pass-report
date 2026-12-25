@@ -89,11 +89,15 @@ const WMO = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 
   81: 'Rain showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Heavy snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm, hail', 99: 'Thunderstorm, hail' };
 
 // ---------- helpers ----------
+function srcName(u) { const h = new URL(u, location.href).hostname; return /weather\.gov/.test(h) ? 'NWS' : /open-meteo/.test(h) ? 'Open-Meteo' : /wsdot/.test(h) ? 'WSDOT' : /avalanche/.test(h) ? 'avalanche center' : /usda/.test(h) ? 'SNOTEL' : h === location.hostname ? 'ODOT copy' : h; }
 async function getJSON(url, opts = {}) {
   const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(opts.timeout || 15000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const saved = +r.headers.get('x-saved-at');
-  if (saved && typeof F === 'object' && F) F.offline = Math.min(F.offline || Infinity, saved);
+  // a saved copy comes back when one source was too slow or down; that alone is not "no connection"
+  if (typeof F === 'object' && F) {
+    if (saved) { F.offline = Math.min(F.offline || Infinity, saved); (F.oldSrc ||= new Set()).add(srcName(url)); } else F.freshN = (F.freshN || 0) + 1;
+  }
   return r.json();
 }
 const km = (a, b, c, d) => {
@@ -2370,7 +2374,7 @@ function summarize(p) {
   if (sc && sc.est) pts.unshift(['Road rating', `${sc.s}/10, ${SCORE_WORD(sc.s).toLowerCase()}${sc.est ? ' (estimated from the forecast)' : ''} (0 dry, 10 closed).`]);
   $('#s-sum').dataset.lvl = lvl;
   const three = bottomThree(sc, road, nowH, bi, wintry, gust24);
-  set('s-sum', `${F.offline ? `<p class="offline">No connection. Showing what was saved ${esc(ago(F.offline))} (${esc(fmtTime(F.offline))}). Road reports may have changed since.</p>` : ''}<p class="bl">${esc(head)}</p>
+  set('s-sum', `${F.offline ? (!navigator.onLine || !F.freshN ? `<p class="offline">No connection. Showing what was saved ${esc(ago(F.offline))} (${esc(fmtTime(F.offline))}). Road reports may have changed since.</p>` : `<p class="offline soft">${esc([...(F.oldSrc || [])].join(', '))} did not answer in time, so its part uses the copy saved ${esc(ago(F.offline))}. The rest is current.</p>`) : ''}<p class="bl">${esc(head)}</p>
     <dl class="three">${three.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>
     <details class="more"><summary>More detail</summary><dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>
     <p class="small muted">A guide, not a guarantee. Check the official road report before you leave. <button type="button" class="linkish" data-goto-nav="snow">Snow in detail</button></p>`);

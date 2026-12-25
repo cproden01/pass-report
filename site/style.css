@@ -299,7 +299,8 @@ section.card,details.card{scroll-margin-top:120px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* offline banner */
-.offline { background: #fff4d6; border-left: 4px solid #e0a100; padding: 8px 12px; border-radius: 8px; font-size: 14px; margin: 0 0 10px; }
+.offline { background: #fff4d6; color: #3a2a00; border-left: 4px solid #e0a100; padding: 8px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; margin: 0 0 10px; }
+.offline.soft { background: light-dark(#f3f5f4, #1f2824); color: var(--ink); border-left-color: var(--muted); font-weight: 400; }
 /* nearest camera on Today */
 .cam1 { margin: 0; }
 .cam1 img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #e6ebe8; display: block; }
