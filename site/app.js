@@ -3089,7 +3089,7 @@ function drawSpread() {
       <text x="${L}" y="302" class="sh">Wind gusts, mph</text>${G.s}${days}
       <line class="scur" x1="0" x2="0" y1="22" y2="374" visibility="hidden"/>
     </svg>
-    <p class="small">Shaded band: lowest to highest model. Line: the middle model. Bars: dark is the middle model, light is the wettest.</p>
+    <p class="small">Shaded band: lowest to highest model. Line: the middle model. Bars: the bright bar is the middle model, the faint taller bar behind it is the wettest model.</p>
     <p class="small muted">Models: ${esc(S.names.join(', '))}, from Open-Meteo at this spot's elevation. Shorter-range models drop out after about 7 days, so the band can narrow late in the chart only because fewer models are left.</p>`;
   const svg = box.querySelector('svg'), cur = svg.querySelector('.scur'), read = box.querySelector('.sread');
   const move = (ev) => {
@@ -3097,7 +3097,7 @@ function drawSpread() {
     const i = Math.max(0, Math.min(n - 1, Math.round(((px - L) / iw) * (n - 1))));
     cur.setAttribute('x1', x(i)); cur.setAttribute('x2', x(i)); cur.setAttribute('visibility', 'visible');
     const tp = S.temp[i], g = S.gust[i], pr = S.p6[Math.floor(i / 6)];
-    read.textContent = `${fmtIn(S.tt[i], S.tz, { weekday: 'short', hour: 'numeric' })}: ${tp ? `${Math.round(tp.lo)}–${Math.round(tp.hi)}°F (middle ${Math.round(tp.med)}°F)` : ''}${pr ? ` · ${Math.round(pr.med * 100) / 100}–${Math.round(pr.hi * 100) / 100} in in that 6 h` : ''}${g ? ` · gusts ${Math.round(g.lo)}–${Math.round(g.hi)} mph` : ''}`;
+    read.textContent = `${fmtIn(S.tt[i], S.tz, { weekday: 'short', hour: 'numeric' })}: ${tp ? `${Math.round(tp.lo)}–${Math.round(tp.hi)}°F (middle ${Math.round(tp.med)}°F)` : ''}${pr ? ` · rain or melted snow in those 6 h: ${Math.round(pr.med * 100) / 100} in (wettest model ${Math.round(pr.hi * 100) / 100} in)` : ''}${g ? ` · gusts ${Math.round(g.lo)}–${Math.round(g.hi)} mph` : ''}`;
   };
   svg.addEventListener('mousemove', move); svg.addEventListener('touchmove', move, { passive: true }); svg.addEventListener('click', move);
 }
