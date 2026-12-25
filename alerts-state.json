@@ -1,5 +1,5 @@
 {
- "at": 1798216150058,
+ "at": 1798218392698,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -75,7 +75,7 @@
   },
   "Snoqualmie Pass": {
    "pave": "Compact snow and ice",
-   "rule": "Chains required on all vehicles except all wheel drive, Oversize Vehicles Prohibited.",
+   "rule": "Traction Tires Required, Chains required on Vehicles over 10,000 gross vehicle weight.  Oversize Vehicles Prohibited.",
    "weather": "Snowing",
    "temp": null,
    "roadT": null,
