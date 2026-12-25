@@ -709,13 +709,13 @@ async function buildHours(p) {
     const sn = hourly(g.snowfallAmount, true), q = hourly(g.quantitativePrecipitation, true), lv = hourly(g.snowLevel), tp = hourly(g.temperature),
       gu = hourly(g.windGust), pp = hourly(g.probabilityOfPrecipitation),
       ws = hourly(g.windSpeed), wd = hourly(g.windDirection), rh = hourly(g.relativeHumidity), dp = hourly(g.dewpoint), sk = hourly(g.skyCover),
-      bs = blocks(g.snowfallAmount), bq = blocks(g.quantitativePrecipitation);
+      bs = blocks(g.snowfallAmount), bq = blocks(g.quantitativePrecipitation), ic = hourly(g.iceAccumulation, true);
     for (let t = start; t < start + 7 * 864e5; t += 3600e3) {
       if (!tp.has(t)) { if (t > now) break; continue; }
       hrs.push({ t, snow: (sn.get(t) || 0) / 25.4, qpf: (q.get(t) || 0) / 25.4, level: lv.has(t) ? ft(lv.get(t)) : null,
         temp: tp.get(t) * 9 / 5 + 32, gust: gu.has(t) ? gu.get(t) / 1.609 : null, pop: pp.get(t) ?? null, code: code.get(t),
         wind: ws.has(t) ? ws.get(t) / 1.609 : null, dir: wd.get(t) ?? null, rh: rh.get(t) ?? null, dew: dp.has(t) ? dp.get(t) * 9 / 5 + 32 : null,
-        sky: sk.get(t) ?? null, bSnow: bs.get(t), bQpf: bq.get(t) });
+        sky: sk.get(t) ?? null, bSnow: bs.get(t), bQpf: bq.get(t), ice: (ic.get(t) || 0) / 25.4 });
     }
     // The NWS grid cell (about 1.5 miles across) has its own average elevation, often a few hundred feet off the pass.
     // Shift its temperature to the pass with a typical stormy lapse rate (3.3°F per 1,000 ft).
@@ -735,7 +735,8 @@ async function buildHours(p) {
       if (t < start) return;
       hrs.push({ t, snow: h.snowfall[i] || 0, qpf: (h.rain[i] || 0) + (h.snowfall[i] || 0) / 10, level: h.freezing_level_height[i] != null ? hFt(om, 'freezing_level_height', h.freezing_level_height[i]) - 1000 : null,
         temp: h.temperature_2m[i], gust: h.wind_gusts_10m[i], pop: h.precipitation_probability?.[i] ?? null, code: h.weather_code?.[i],
-        wind: h.wind_speed_10m?.[i] ?? null, dir: h.wind_direction_10m?.[i] ?? null, rh: h.relative_humidity_2m?.[i] ?? null, dew: h.dew_point_2m?.[i] ?? null, sky: h.cloud_cover?.[i] ?? null });
+        wind: h.wind_speed_10m?.[i] ?? null, dir: h.wind_direction_10m?.[i] ?? null, rh: h.relative_humidity_2m?.[i] ?? null, dew: h.dew_point_2m?.[i] ?? null, sky: h.cloud_cover?.[i] ?? null,
+        ice: [66, 67].includes(h.weather_code?.[i]) ? h.rain[i] || 0 : 0 });
     });
     F.hoursSrc = "Open-Meteo (its best model for this area)";
   }
@@ -754,6 +755,8 @@ async function buildHours(p) {
     h.type = !wet ? 'dry'
       : cold || (lvlOk && h.level <= elev) || (!lvlOk && h.snow > 0.05) ? 'snow'
       : (lvlOk && h.level <= elev + 1000) || (h.temp != null && h.temp <= 35) || h.snow > 0.05 ? 'mix' : 'rain';
+    // freezing rain or drizzle: NWS forecasters' ice accumulation in the US, the model's weather code elsewhere
+    h.fzra = (h.ice || 0) >= 0.01 || ([56, 57, 66, 67].includes(h.code) && (h.qpf > 0.005 || h.pop >= 40));
     h.day = dayKey(h.t, tz);
   }
   return { all: hrs, hrs: hrs.filter((h) => h.t >= now), tz, elev };
@@ -1177,7 +1180,8 @@ async function loadSnotel(p, t) {
     const sign = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${v} in`);
     const dE = st.e - (current.elevFt || hero.elevFt || st.e);
     const far = st.d > 8 || Math.abs(dE) > 600 ? `${Math.round(st.d * 0.621)} mi away and ${Math.abs(dE).toLocaleString()} ft ${dE > 0 ? 'higher' : 'lower'} than this spot, so it is only a rough guide` : '';
-    F.snotel = { far, name: st.n, elev: st.e, depth: last.value, d24: ch(d24), d72: ch(d72), temp: tb.length ? tb[tb.length - 1].value : null, at: last.date };
+    const wch = (h) => { const a = we.length ? back(we, h) : null; return a ? Math.round((we[we.length - 1].value - a.value) * 10) / 10 : null; };
+    F.snotel = { far, name: st.n, elev: st.e, depth: last.value, d24: ch(d24), d72: ch(d72), w24: wch(24), w72: wch(72), temp: tb.length ? tb[tb.length - 1].value : null, at: last.date };
     // What is falling, measured: the gauge's water over the last 6 hours plus the change in snow depth
     const pr = el('PREC');
     if (pr.length > 6 && st.d < 10 && Math.abs(st.e - (current.elevFt || hero.elevFt || st.e)) <= 600) {
@@ -1492,6 +1496,9 @@ function roadScore() {
   const snow3 = hrs.reduce((a, h) => a + h.snow, 0);
   if (snow3 >= 1) { s += 2; why.push(`Heavy snow in the next 3 hours (${inch(snow3)} in): +2.`); }
   else if (snow3 >= 0.3) { s += 1; why.push(`Snow falling in the next 3 hours (${inch(snow3)} in): +1.`); }
+  const ice3 = hrs.reduce((a, h) => a + (h.ice || 0), 0);
+  if (ice3 >= 0.05 && s < 8) { s = 8; why.push(`Freezing rain in the next 3 hours (about ${ice3.toFixed(2)} in of ice): at least 8.`); }
+  else if (hrs.some((h) => h.fzra) && s < 7) { s = 7; why.push('Freezing rain or drizzle in the next 3 hours: at least 7.'); }
   if (F.obsNow?.type === 'snow' && snow3 < 0.3 && F.obsNow.dep >= 1) { s += 1; why.push(`The ${F.obsNow.station} sensor measured ${F.obsNow.dep} in of new snow in 6 hours: +1.`); }
   if (F.surface != null && F.surface <= 32 && hrs.some((h) => h.type !== 'dry')) { s += 1; why.push(`Road surface ${Math.round(F.surface)}°F with precipitation: ice risk, +1.`); }
   else if (F.surface == null && F.obsTemp && !F.obsTemp.model && F.obsTemp.v <= 32 && (/wet/i.test(r?.pave || '') || hrs.some((h) => h.type !== 'dry'))) {
@@ -2011,6 +2018,12 @@ function fcRate(all, i) {
   else if (h.type === 'rain') { s = 1; why.push('Rain, wet road: 1.'); }
   else if (T <= 31 && wet12) { s = 2; why.push('Dry but below freezing after wet weather (black ice risk): 2.'); }
   else { s = 0; why.push('Dry: 0.'); }
+  // freezing rain glazes the road: at least 7, at least 8 with a tenth of an inch of ice; it lingers while it stays below freezing
+  const win6 = all.slice(Math.max(0, i - 6), i + 1), ice6 = win6.reduce((a, x) => a + (x.ice || 0), 0);
+  const ice24 = all.slice(Math.max(0, i - 24), i + 1).reduce((a, x) => a + (x.ice || 0), 0);
+  if (ice6 >= 0.1 && s < 8) { s = 8; why.push(`Freezing rain: about ${ice6.toFixed(2)} in of ice in the 6 hours before: at least 8.`); }
+  else if (win6.some((x) => x.fzra) && s < 7) { s = 7; why.push('Freezing rain or drizzle forecast: at least 7.'); }
+  else if (ice24 >= 0.05 && T <= 32 && s < 6) { s = 6; why.push(`${ice24.toFixed(2)} in of ice earlier and still below freezing: at least 6.`); }
   if ((h.gust || 0) >= 45) { s += 1; why.push(`Gusts to ${Math.round(h.gust)} mph: +1.`); }
   return { s, why };
 }
@@ -2072,7 +2085,7 @@ function drawPlan() {
   const h = future.find((x) => x.t === planT);
   const sc = crossScore(h);
   const elev = F.elev;
-  const typ = { snow: 'snow', rain: 'rain', mix: 'rain and snow', dry: 'dry' }[h.type];
+  const typ = h.fzra ? 'freezing rain' : { snow: 'snow', rain: 'rain', mix: 'rain and snow', dry: 'dry' }[h.type];
   const i = all.indexOf(h), snow6 = all.slice(Math.max(0, i - 6), i + 1).reduce((s, x) => s + x.snow, 0);
   const sun = F.om?.daily?.sunrise ? F.om.daily.sunrise.map((r, k) => [r * 1000, F.om.daily.sunset[k] * 1000]).find(([r]) => dayKey(r, tz) === h.day) : null;
   const dark = sun && (h.t < sun[0] || h.t > sun[1]);
@@ -2244,7 +2257,8 @@ async function loadVerify(p, t) {
       ${rows.map((r, i) => `<tr${i === 0 ? ' class="best"' : ''}><td><b>${esc(r.src === 'NWS' ? 'NWS forecasters' : r.src)}</b></td><td>${r.days}</td><td>${r.mae.toFixed(2)} in</td>
         <td>${Math.abs(r.bias) < 0.05 ? 'About right' : r.bias > 0 ? `Too wet by ${r.bias.toFixed(2)}` : `Too dry by ${Math.abs(r.bias).toFixed(2)}`}</td><td>${r.within}%</td><td>${r.snowMae != null ? `${r.snowMae} in` : '–'}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="small muted">For the next day's forecast. "Avg miss" is the average gap between forecast and measured precipitation (as water, which the gauge measures reliably). "Close calls" are days within 0.1 in or 25%. "Snow miss" compares with the measured rise in snow depth, which settling throws off, so treat it as rough.</p>`);
+      ${(() => { const p0 = st.scores.find((x) => x.lead === 0); return p0 ? `<p class="small"><b>Snowfall, past (what the app says already fell):</b> over ${p0.days} day${p0.days > 1 ? 's' : ''} it missed the sensor's measured water by ${p0.mae.toFixed(2)} in a day on average, ${Math.abs(p0.bias) < 0.05 ? 'about right overall' : p0.bias > 0 ? `too wet by ${p0.bias.toFixed(2)} in` : `too dry by ${Math.abs(p0.bias).toFixed(2)} in`}.</p>` : '<p class="small muted">The past-snowfall estimate is checked here too, starting tomorrow.</p>'; })()}
+      <p class="small muted">"App (4-model average)" is the number the Snow coming card uses. For the next day's forecast. "Avg miss" is the average gap between forecast and measured precipitation (as water, which the gauge measures reliably). "Close calls" are days within 0.1 in or 25%. "Snow miss" compares with the measured rise in snow depth, which settling throws off, so treat it as rough.</p>`);
   } catch {
     if (t === token) set('s-verify', '<p class="muted">The scorecard is not available yet.</p>');
   }
@@ -2401,7 +2415,7 @@ function bottomThree(sc, road, nowH, bi, wintry, gust24) {
   const tz = F.tz, rows = [];
   const badge = (n) => `<span class="mini" style="--sc:${SCORE_COL[n]}">${n}/10</span>`;
   const rule = road ? String(road.text || '').split(/\.\s+/)[0].replace(/\.$/, '') : '';
-  const wx = nowH ? { snow: 'snowing', rain: 'raining', mix: 'rain and snow', dry: 'dry' }[nowH.type] : '';
+  const wx = nowH ? (nowH.fzra ? 'freezing rain' : { snow: 'snowing', rain: 'raining', mix: 'rain and snow', dry: 'dry' }[nowH.type]) : '';
   const t = F.obsTemp ? Math.round(F.obsTemp.v) : nowH?.temp != null ? Math.round(nowH.temp) : null;
   rows.push(['Now', `${sc ? `${badge(sc.s)} ` : ''}${esc([rule, [wx, t != null ? `${t}°F` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}`]);
   const hs = (F.allHours || []).filter((h) => h.t >= Date.now() - 3600e3 && h.t < Date.now() + 24 * 3600e3);
@@ -2414,6 +2428,8 @@ function bottomThree(sc, road, nowH, bi, wintry, gust24) {
   rows.push(['Next change', next]);
   const watch = [];
   if (F.closureNearby) watch.push('closure nearby');
+  const fz = (F.allHours || []).find((h) => h.fzra && h.t >= Date.now() - 3600e3 && h.t < Date.now() + 24 * 3600e3);
+  if (fz) watch.push(`freezing rain ${fz.t <= Date.now() ? 'now' : `around ${hourOnly(fz.t, tz)}`}`);
   if (wintry?.length) watch.push(`${wintry[0].event}${wintry[0].ends ? ` until ${fmtTime(wintry[0].ends)}` : ''}`);
   if (bi && bi.lvl !== 'Low') watch.push(`${bi.lvl.toLowerCase()} black ice risk`);
   else if (bi?.later) watch.push('black ice after dark');
@@ -2950,27 +2966,32 @@ async function loadPowder() {
     const rows = at.map((x, k) => {
       const d = powderCache.d[k], h = d?.hourly;
       if (!h) return null;
-      const s = { 24: 0, 48: 0, 168: 0 }, past = { 24: 0, 48: 0, 168: 0 }, days = {};
+      const s = { 24: 0, 48: 0, 168: 0 }, past = { 24: 0, 48: 0, 168: 0 }, days = {}, wat = { n48: 0, p168: 0, p72: 0, sn48: 0, sp168: 0 };
       h.time.forEach((tm, i) => {
-        const t = tm * 1000, at = atHeight(d, i, x.z || ft(d.elevation || 0)), v = at ? (h.precipitation[i] || 0) * snowShare(at.t) * snowRatio(at.t) : 0; // same method as By elevation
+        const t = tm * 1000, at = atHeight(d, i, x.z || ft(d.elevation || 0)), q = h.precipitation[i] || 0, sw = at ? q * snowShare(at.t) : 0, v = at ? sw * snowRatio(at.t) : 0; // same method as By elevation
+        if (t < now && t >= now - 72 * H) wat.p72 += q;
+        if (t < now && t >= now - 168 * H) { wat.p168 += sw; }
+        if (t >= now - H && t < now + 48 * H) wat.n48 += sw;
         if (t < now) { for (const w of [24, 48, 168]) if (t >= now - w * H) past[w] += v; }
         if (t < now - H) return;
         for (const w of [24, 48, 168]) if (t < now + w * H) s[w] += v;
         const dk = dayKey(t, d.timezone); days[dk] = (days[dk] || 0) + v;
       });
       const next = Object.entries(days).sort().find(([, v]) => v >= 1);
-      return { ...x, s, past, next: next ? next[0] : null, elev: x.z || ft(d.elevation || 0) };
+      return { ...x, s, past, wat, next: next ? next[0] : null, elev: x.z || ft(d.elevation || 0) };
     }).filter(Boolean).sort((a, b) => b.s[48] - a.s[48] || b.s[168] - a.s[168]);
-    const row = (r) => `<tr><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? 'mid-mountain, ' : ''}${r.elev.toLocaleString()} ft</span></th>
+    // inches of snow per inch of its water: light and dry above about 13, heavy and wet below 9
+    const kind = (sn, w) => (sn < 1 || w <= 0 ? '' : sn / w >= 13 ? 'light, dry' : sn / w < 9 ? 'heavy, wet' : ''); // only worth a word when it is unusual
+    const row = (r) => `<tr><th><a href="#${esc(r.p.id)}">${esc(r.p.name)}</a><br><span class="small muted">${r.mid ? 'mid-mountain, ' : ''}${r.elev.toLocaleString()} ft${kind(r.s[48], r.wat.n48) ? ` · ${kind(r.s[48], r.wat.n48)} snow coming` : ''}</span></th>
         <td class="was">${inch(r.past[168])}″</td><td class="was">${inch(r.past[48])}″</td><td class="was">${inch(r.past[24])}″</td><td class="now">${inch(r.s[24])}″</td><td><b>${inch(r.s[48])}″</b></td><td>${inch(r.s[168])}″</td><td>${r.next ? esc(fmtDay(r.next)) : '<span class="muted">none</span>'}</td></tr>`;
-    const head = '<thead><tr><th>Place</th><th class="was">Past 7 days</th><th class="was">Past 48 h</th><th class="was">Past 24 h</th><th class="now">Next 24 h</th><th>Next 48 h</th><th>Next 7 days</th><th>First day with 1″+</th></tr></thead>';
+    const head = '<thead><tr class="grp"><th></th><th class="was" colspan="3">Snowfall, past</th><th class="now" colspan="3">Snow coming, next</th><th></th></tr><tr><th>Place</th><th class="was">7 days</th><th class="was">48 h</th><th class="was">24 h</th><th class="now">24 h</th><th>48 h</th><th>7 days</th><th>First day with 1″+</th></tr></thead>';
     const cur = rows.find((r) => r.p.id === current?.id), others = rows.filter((r) => r !== cur), top = others[0];
-    set('s-powder', `${cur ? `<p class="pwin">${cur.s[48] >= 1 ? `About <b>${inch(cur.s[48])} in</b> coming in the next 48 hours` : cur.s[168] >= 1 ? `Little in the next 48 hours, about <b>${inch(cur.s[168])} in</b> this week` : 'No real snow coming this week'}${cur.next ? `; first 1″+ day ${esc(fmtDay(cur.next))}` : ''}.</p>
+    set('s-powder', `${cur ? `<p class="pwin">${cur.s[48] >= 1 ? `About <b>${inch(cur.s[48])} in</b> coming in the next 48 hours` : cur.s[168] >= 1 ? `Little in the next 48 hours, about <b>${inch(cur.s[168])} in</b> this week` : 'No real snow coming this week'}${kind(cur.s[48], cur.wat.n48) ? ` (${kind(cur.s[48], cur.wat.n48)} snow)` : ''}${cur.next ? `; first 1″+ day ${esc(fmtDay(cur.next))}` : ''}.</p>
       <div class="scroll"><table class="ptab">${head}<tbody>${row(cur)}</tbody></table></div>
-      ${F.snotel && !F.snotel.far && F.snotel.d24 != null ? `<p class="small">Measured: the snow depth at ${esc(F.snotel.name)} (${F.snotel.elev.toLocaleString()} ft) changed ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h${F.snotel.d72 != null ? ` and ${F.snotel.d72 > 0 ? '+' : ''}${F.snotel.d72} in in 3 days` : ''}. New snow settles, so this reads lower than what fell.</p>` : ''}` : ''}
+      ${F.snotel && !F.snotel.far && F.snotel.w72 != null ? `<p class="small"><b>Measured check, last 3 days:</b> the ${esc(F.snotel.name)} sensor (${F.snotel.elev.toLocaleString()} ft) gained ${F.snotel.w72 > 0 ? '+' : ''}${F.snotel.w72} in of water in its snowpack; the models put ${inch(cur.wat.p72)} in of rain and melted snow here. Water is what the sensor measures well. Its snow depth changed ${F.snotel.d72 > 0 ? '+' : ''}${F.snotel.d72} in, less than what fell, because new snow settles.</p>` : ''}` : ''}
       ${others.length ? `<details class="more"><summary>Compare your other places (${others.length})${top && top.s[48] >= 3 ? `: most coming at ${esc(top.p.name)}, about ${inch(top.s[48])} in over 48 h` : ''}</summary>
       <div class="scroll"><table class="ptab">${head}<tbody>${others.map(row).join('')}</tbody></table></div></details>` : ''}
-      <p class="small muted">Past columns: what the same models put down over the last 7 days (their own first hours, not a measurement). Next columns: the forecast. The average of four models (GFS, ECMWF, GEM, ICON) at each place's elevation (mid-mountain for ski areas), worked out the same way as By elevation: the air temperature at that height decides snow or rain, then the same snow-to-water table as the rest of the page. For a closer look, open a place and check Snow report. Phone alerts for a big snow at the watched passes and ski areas come through ntfy.</p>`);
+      <p class="small muted">Snowfall, past: what the same models put down over the last 7 days (their own first hours, not a measurement), before it settles. Snow type: inches of snow per inch of water, shown only when unusual: light and dry above about 13, heavy and wet below 9. Next columns: the forecast. The average of four models (GFS, ECMWF, GEM, ICON) at each place's elevation (mid-mountain for ski areas), worked out the same way as By elevation: the air temperature at that height decides snow or rain, then the same snow-to-water table as the rest of the page. For a closer look, open a place and check Snow report. Phone alerts for a big snow at the watched passes and ski areas come through ntfy.</p>`);
   } catch { set('s-powder', fail('the powder board', 'https://open-meteo.com/')); }
 }
 

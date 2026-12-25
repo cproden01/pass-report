@@ -609,6 +609,7 @@ dl.three dd{margin:0}
 .afdlead{margin:6px 0 8px}
 
 #s-powder .ptab{table-layout:fixed;width:100%}
-#s-powder .ptab th:first-child{width:24%}
+#s-powder .ptab th:first-child{width:30%}
 #s-powder .ptab .was{color:var(--muted)}
 #s-powder .ptab .now{border-left:2px solid var(--fline);padding-left:10px}
+#s-powder .ptab tr.grp th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding-bottom:0;border:0}

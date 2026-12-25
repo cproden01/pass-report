@@ -64,7 +64,23 @@ async function forecastsFor(st, days) {
       }
     } catch (e) { console.log('Open-Meteo', st.name, Object.keys(set).join(','), e.message); }
   }
+  // The number the app shows: the plain average of the four global models (not NBM)
+  const APP = 'App (4-model average)', four = ['GFS', 'ECMWF', 'GEM', 'ICON'];
+  for (const k of days) {
+    const m = rows.filter((x) => x.day === k && four.includes(x.src));
+    if (m.length < 3) continue;
+    const sn = m.filter((x) => x.snow != null);
+    rows.push({ src: APP, day: k, prec: +(m.reduce((a, x) => a + x.prec, 0) / m.length).toFixed(2), snow: sn.length >= 3 ? +(sn.reduce((a, x) => a + x.snow, 0) / sn.length).toFixed(1) : null });
+  }
   return rows;
+}
+
+// What the app says already fell yesterday (the "Snowfall, past" columns): the four models' own first hours
+async function pastFor(st, day) {
+  const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${st.lat}&longitude=${st.lon}&elevation=${Math.round(st.ft / 3.28084)}&timezone=${TZ}&precipitation_unit=inch&past_days=2&forecast_days=1&daily=precipitation_sum&models=gfs_seamless,ecmwf_ifs025,gem_seamless,icon_seamless`);
+  const i = d.daily.time.indexOf(day);
+  const v = ['gfs_seamless', 'ecmwf_ifs025', 'gem_seamless', 'icon_seamless'].map((m) => d.daily[`precipitation_sum_${m}`]?.[i]).filter((x) => x != null);
+  return i < 0 || v.length < 3 ? null : { src: 'App (4-model average)', day, prec: +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(2), snow: null };
 }
 
 async function observed(st, from, to) {
@@ -92,7 +108,10 @@ const hourPT = +new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric'
 if (hourPT >= 5 && !log.some((r) => r.made === today)) {
   const days = [1, 2, 3].map((n) => addDays(today, n));
   const add = [];
-  for (const st of STATIONS) for (const r of await forecastsFor(st, days)) add.push({ made: today, st: st.id, lead: days.indexOf(r.day) + 1, ...r });
+  for (const st of STATIONS) {
+    for (const r of await forecastsFor(st, days)) add.push({ made: today, st: st.id, lead: days.indexOf(r.day) + 1, ...r });
+    try { const r = await pastFor(st, addDays(today, -1)); if (r) add.push({ made: today, st: st.id, lead: 0, ...r }); } catch (e) { console.log('past', st.name, e.message); }
+  }
   if (add.length) { await appendFile(LOG, add.map((r) => JSON.stringify(r)).join('\n') + '\n'); log.push(...add); }
   console.log(`Saved ${add.length} forecasts for ${days.join(', ')}`);
 }
