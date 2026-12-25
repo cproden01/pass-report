@@ -1488,7 +1488,8 @@ function drawRate0(sc) {
       <p>It turns the DOT crews' words into a number: dry 0, wet 1, slush 5, packed snow 6, ice 8, closed 10. A chain rule sets a floor: carry chains 1 (it is a standing winter rule on most passes, so a dry road under it is still a 1), traction tires advised 3, chains required 7 (8 for all vehicles). Heavy snow in the next 3 hours, a road surface at or below freezing while it is wet, very strong gusts, or an old report while it snows each add a point.</p>
       <p>Future days have no DOT report, so their rating comes only from the forecast snow, rain, temperature and wind. No DOT publishes a numeric rating: this is this app's scale, a guide rather than a measurement.</p></details>
     <div id="rverify"></div>
-    ${sc ? checkBox(sc) : ''}`);
+    `);
+  F.checkSc = sc; const lc = document.getElementById('logchk'); if (lc) lc.innerHTML = sc ? checkBox(sc) : '';
   drawRoadVerify();
 }
 // how the "when you get there" ratings have done against the crew reports that came in later (checked every hour
@@ -2056,7 +2057,8 @@ function drawLog() {
   const pairs = log.filter((x) => x.app != null);
   const diff = pairs.length ? pairs.reduce((s, x) => s + (x.app - x.you), 0) / pairs.length : 0;
   const SURF = ['Dry', 'Wet', 'Slush', 'Packed snow', 'Ice'];
-  set('s-log', `<p class="small">Drove it? Rate the road yourself. It is saved on this device next to what the app said at that time, so we can see if the rating runs high or low.</p>
+  set('s-log', `<div id="logchk">${F.checkSc ? checkBox(F.checkSc) : ''}</div>
+    <p class="small">Want more detail? Give your own 0–10 and what the surface was. It is saved on this device next to what the app said at that time.</p>
     <form class="logf" onsubmit="return false">
       <label>When <select id="logwhen">${[[0, 'Just now'], [1, '1 hour ago'], [2, '2 hours ago'], [3, '3 hours ago'], [5, '5 hours ago']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
       <div class="pick" role="group" aria-label="Your rating, 0 dry to 10 closed">${[...Array(11).keys()].map((n) => `<button type="button" data-you="${n}" aria-pressed="${logPick.you === n}" style="--sc:${SCORE_COL[n]}">${n}</button>`).join('')}</div>
