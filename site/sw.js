@@ -1,6 +1,6 @@
 // Pass Report offline copy. Pages and data come from the network first; with no signal
 // (a dead zone on the pass) the last good copy is served, marked with the time it was saved.
-const SHELL = 'shell-v51', DATA = 'data-v1';
+const SHELL = 'shell-v52', DATA = 'data-v1';
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'mountains.js', 'data/snotel-stations.json', 'data/oregon-roads.json', 'data/oregon-passes.json', 'data/routes.json', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
 const KEEP_DAYS = 4;
 

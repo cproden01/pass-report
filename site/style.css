@@ -639,7 +639,5 @@ dl.three dd{margin:0}
 
 /* more color themes */
 [data-theme=basalt]{--hero:light-dark(#3b3129,#2a2219);--brand:#4d4036;--sign:light-dark(#5e4b3c,#4a3b2f);--brandlt:light-dark(#7a5a3e,#d9b99a);--accent:light-dark(#7a5a3e,#d9b99a);--clear:light-dark(#f4efe9,#211c18)}
-[data-theme=moss]{--hero:light-dark(#353d1c,#232912);--brand:#4b5428;--sign:light-dark(#4f5a1f,#3f4818);--brandlt:light-dark(#5c6a1e,#c7d47a);--accent:light-dark(#5c6a1e,#c7d47a);--clear:light-dark(#f1f4e4,#1c2014)}
-[data-theme=plum]{--hero:light-dark(#4a1d3a,#2e1124);--brand:#5e2549;--sign:light-dark(#7a2558,#601d45);--brandlt:light-dark(#9c2d6c,#f29ac7);--accent:light-dark(#9c2d6c,#f29ac7);--clear:light-dark(#f8ebf2,#26141f)}
 [data-theme=fjord]{--hero:light-dark(#1f3a4a,#132630);--brand:#29495c;--sign:light-dark(#2b5670,#22465b);--brandlt:light-dark(#2c6585,#8fc4e0);--accent:light-dark(#2c6585,#8fc4e0);--clear:light-dark(#e9f2f7,#142028)}
 [data-theme=sandstone]{--hero:light-dark(#5a4220,#3a2a14);--brand:#6e5128;--sign:light-dark(#7a5418,#614314);--brandlt:light-dark(#8a5f12,#f0c27a);--accent:light-dark(#8a5f12,#f0c27a);--clear:light-dark(#f8f1e6,#251d12)}
