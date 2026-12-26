@@ -1,5 +1,5 @@
 {
- "at": 1798319181059,
+ "at": 1798320007152,
  "sources": {
   "ODOT TripCheck": {
    "fails": 0
@@ -11,9 +11,7 @@
    "fails": 0
   },
   "Open-Meteo": {
-   "fails": 1,
-   "since": 1798319181059,
-   "why": "HTTP 429"
+   "fails": 0
   },
   "Avalanche centers": {
    "fails": 0
@@ -31,7 +29,9 @@
    "fails": 0
   },
   "Willamette Pass Resort snow report": {
-   "fails": 0
+   "fails": 1,
+   "since": 1798320007152,
+   "why": "504 https://www.willamettepass.ski/weather-conditions-webcams"
   },
   "Summit at Snoqualmie snow report": {
    "fails": 0
