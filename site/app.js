@@ -170,7 +170,8 @@ function foldNotes(body) {
   notes.forEach((n) => d.appendChild(n));
   body.appendChild(d);
 }
-const fail = (what, link) => `<p class="err">Couldn't reach ${esc(what)} right now.${link ? ` <a href="${esc(link)}" target="_blank" rel="noopener">Open it directly</a>.` : ''}</p>`;
+const fail = (what, link) => { (F.fails ||= []).includes(what) || F.fails.push(what); return failHtml(what, link); };
+const failHtml = (what, link) => `<p class="err">Couldn't reach ${esc(what)} right now.${link ? ` <a href="${esc(link)}" target="_blank" rel="noopener">Open it directly</a>.` : ''}</p>`;
 
 // Grade a road phrase: 4 closed, 3 chains required, 2 carry/advised, 1 clear, 0 unknown.
 function grade(t) {
@@ -2827,10 +2828,36 @@ const SOURCES = [
   ['Everywhere', [
     ['Open-Meteo geocoding', 'the place search', 'https://open-meteo.com/en/docs/geocoding-api', null],
     ['GitHub Pages', 'hosts this app and the Oregon road copy', 'https://github.com/', null]]]];
+// ---------- is every source working? (data/health.json from scripts/source-health.mjs, run by the GitHub job) ----------
+let HEALTH = null;
+async function checkHealth() {
+  try { HEALTH = await cached('health', 5 * 60e3, () => getJSON(`data/health.json?t=${Math.floor(Date.now() / 300e3)}`)); } catch { HEALTH = { missing: true }; }
+  const r = healthState();
+  const b = document.querySelector('nav.side [data-goto-nav="sources"]');
+  if (b) { b.classList.toggle('navwarn', r.bad); b.setAttribute('aria-label', r.bad ? `${b.innerText.trim()}, a source isn't working` : b.innerText.trim()); }
+  if (view === 'sources') drawSources();
+}
+function healthState() {
+  const h = HEALTH || {}, down = (h.results || []).filter((x) => !x.ok);
+  // the job runs about every 40 minutes; 2 hours without a check means the job itself has stopped
+  const stale = h.at && Date.now() - h.at > 2 * 3600e3;
+  return { h, down, stale, bad: down.length > 0 || !!stale };
+}
+function healthHtml() {
+  const { h, down, stale } = healthState(), mine = F.fails || [];
+  if (!HEALTH) return '';
+  const rows = [];
+  if (h.missing) rows.push('<p class="small muted">The source check hasn\'t run yet.</p>');
+  else if (!down.length && !stale) rows.push(`<p class="hok"><b>✓ All ${h.results.length} sources working</b> <span class="small muted">· checked ${esc(ago(h.at))}</span></p>`);
+  if (stale) rows.push(`<p class="err"><b>The automatic data copy hasn't run for ${esc(ago(h.at).replace(/ ago$/, ''))}.</b> Oregon road reports, ski reports and this check are all frozen at that time. Usually GitHub catches up by itself; if it lasts a day, the GitHub Action needs a look.</p>`);
+  if (down.length) rows.push(`<div class="hbad"><p><b>${down.length === 1 ? '1 source isn\'t' : `${down.length} sources aren't`} working</b> <span class="small muted">· checked ${esc(ago(h.at))}</span></p><ul>${down.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.why)}${x.since ? `, since ${esc(ago(x.since))}` : ''}<br><span class="small muted">Affects ${esc(x.feeds)}. Cards that use it show the last copy or say they couldn't load.</span></li>`).join('')}</ul></div>`);
+  if (mine.length) rows.push(`<p class="small note">On this device just now, couldn't load: ${esc(mine.join(', '))}. ${down.length ? '' : 'The server check found those working, so it\'s probably this connection, or a brief blip.'}</p>`);
+  return `<div class="health">${rows.join('')}</div>`;
+}
 function drawSources() {
   const src = F.src || [];
   const used = (re) => (re ? src.filter((x) => re.test(x.name)).sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null);
-  set('s-fresh', `${SOURCES.map(([pg, list]) => `<h3>${esc(pg)}</h3><ul class="srclist">${list.map(([n, what, url, re]) => { const u = used(re);
+  set('s-fresh', `${healthHtml()}${SOURCES.map(([pg, list]) => `<h3>${esc(pg)}</h3><ul class="srclist">${list.map(([n, what, url, re]) => { const u = used(re);
     return `<li><b>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)}</b> <span class="muted">${esc(what)}</span>${u ? `<br><span class="small fresh">${esc(u.name)}${u.at ? `: updated ${esc(ago(u.at))}` : ''}${u.note ? ` ${esc(u.note)}` : ''}</span>` : ''}</li>`; }).join('')}</ul>`).join('')}
     <p class="small muted">Green lines show what ${esc(current?.name || 'this place')} used and how fresh it is. The app reloads everything every 10 minutes while it is open, and when you come back after 10 minutes away.</p>`);
 }
@@ -2960,6 +2987,7 @@ function show(p) {
   $('#refresh').classList.add('spin');
   drawRoute(); drawCompare();
   loadBands(p, t); loadSpread(p, t); loadWssi(p, t); lazyViews();
+  checkHealth();
   Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadSki(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
     if (t === token) { drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(() => {}); }
     if (t !== token) return;

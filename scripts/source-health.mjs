@@ -1,0 +1,83 @@
+// Checks that every outside source the app depends on still answers with real data, each time the GitHub job runs.
+// Writes site/data/health.json for the app's Sources page, and sends one ntfy push when a source has failed
+// two runs in a row (about 80 minutes), and one when it works again. Remembers that in the history branch.
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+
+const OUT = new URL('../site/data/health.json', import.meta.url);
+const DATA = (f) => JSON.parse(readFileSync(new URL(`../site/data/${f}`, import.meta.url), 'utf8'));
+const STATE = process.env.HEALTH_STATE || 'history/source-health.json';
+const TOPIC = process.env.NTFY_TOPIC;
+const APP = 'https://cproden01.github.io/pass-report/#sources';
+const UA = { 'User-Agent': 'PassReport (github.com/cproden01/pass-report)', Accept: 'application/json, application/geo+json' };
+const get = async (u) => { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); };
+const need = (ok, why) => { if (!ok) throw new Error(why); };
+const day = (t) => new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
+
+// [name, what it feeds in the app, check] : a check throws with a short reason when the answer is missing or empty
+const CHECKS = [
+  ['ODOT TripCheck', 'Oregon road reports, cameras and closures', () => {
+    const d = DATA('oregon-roads.json');
+    need(!d.errors?.length, d.errors?.join('; ').slice(0, 160)); need(d.reports?.length > 20, `only ${d.reports?.length || 0} road reports`);
+  }],
+  ['WSDOT pass reports', 'Snoqualmie Pass conditions', async () => {
+    const d = await get('https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoMtPassReports/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json');
+    need(d.features?.length > 3, 'no pass reports in the answer');
+  }],
+  ['National Weather Service', 'forecasts, alerts, observations', async () => {
+    const d = await get('https://api.weather.gov/points/43.5895,-122.0336');
+    need(d.properties?.forecastHourly, 'no forecast link for Willamette Pass');
+    const h = await get(d.properties.forecastHourly);
+    need(h.properties?.periods?.length > 24, 'hourly forecast is empty');
+  }],
+  ['Open-Meteo', 'weather models, snow and rain amounts', async () => {
+    const d = await get('https://api.open-meteo.com/v1/forecast?latitude=43.59&longitude=-122.03&hourly=temperature_2m,snowfall&forecast_days=2');
+    need(d.hourly?.temperature_2m?.filter((x) => x != null).length > 24, 'no hourly numbers');
+  }],
+  ['Avalanche centers', 'avalanche danger (NWAC, COAC)', async () => {
+    const d = await get('https://api.avalanche.org/v2/public/products/map-layer');
+    need(d.features?.length > 20, 'no forecast zones in the answer');
+  }],
+  ['SNOTEL (USDA)', 'measured snow depth', async () => {
+    const t = Date.now(), f = (x) => new Date(x).toISOString().slice(0, 10);
+    const d = await get(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=672:WA:SNTL&elements=SNWD&duration=DAILY&beginDate=${f(t - 4 * 864e5)}&endDate=${f(t)}`);
+    need(d?.[0]?.data?.[0]?.values?.some((v) => v.value != null), 'no readings in the last 4 days');
+  }],
+  ['NOAA tides', 'Greenbank tide table and Seattle surge', async () => {
+    const d = await get(`https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&station=9447883&begin_date=${day(Date.now())}&range=24&datum=MLLW&interval=hilo&units=english&time_zone=gmt&format=json&application=pass-report`);
+    need(d.predictions?.length >= 2, d.error?.message || 'no tide predictions');
+  }],
+  ...(() => { try { const d = DATA('ski.json'); return ['hoodoo', 'timberline', 'willamette', 'summit'].map((id) => {
+    const r = d.resorts?.find((x) => x.id === id), name = r?.name || id;
+    return [`${name} snow report`, 'Ski area snow reports card', () => {
+      const e = d.errors?.find((x) => x.startsWith(`${name}:`));
+      need(!e && r && !r.stale, e ? e.slice(name.length + 2) : 'not read');
+    }];
+  }); } catch { return [['Ski area snow reports', 'Ski area snow reports card', () => need(false, 'ski.json missing')]]; } })(),
+];
+
+const now = Date.now(), results = [];
+for (const [name, feeds, check] of CHECKS) {
+  try { await check(); results.push({ name, feeds, ok: true }); }
+  catch (e) { results.push({ name, feeds, ok: false, why: String(e.name === 'TimeoutError' ? 'no answer in 20 seconds' : e.message).slice(0, 200) }); }
+}
+
+// two failures in a row before a push (one blip is common); one push down, one push back
+const before = existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : { sources: {} };
+const st = before.sources || {}, pushes = [], downNow = [];
+for (const r of results) {
+  const s = st[r.name] || { fails: 0 };
+  if (r.ok) { if (s.sent) pushes.push(`✓ ${r.name} is working again.`); st[r.name] = { fails: 0 }; continue; }
+  s.fails += 1; s.since ||= now; s.why = r.why;
+  if (s.fails >= 2 && !s.sent) { pushes.push(`✗ ${r.name} isn't working (${r.why}). Affects: ${r.feeds}.`); downNow.push(s); }
+  st[r.name] = s; r.since = s.since;
+}
+if (pushes.length && TOPIC) {
+  try {
+    const res = await fetch(`https://ntfy.sh/${encodeURIComponent(TOPIC)}`, { method: 'POST', body: pushes.join('\n'),
+      headers: { Title: 'Pass Report: data source', Tags: pushes.some((p) => p.startsWith('✗')) ? 'warning' : 'white_check_mark', Click: APP } });
+    if (res.ok) downNow.forEach((s) => { s.sent = now; }); // otherwise it tries again next run
+  } catch (e) { console.log('ntfy failed', e.message); }
+}
+writeFileSync(OUT, JSON.stringify({ at: now, results }));
+if (existsSync('history')) writeFileSync(STATE, JSON.stringify({ at: now, sources: st }, null, 1));
+console.log('health:', results.map((r) => `${r.name} ${r.ok ? 'ok' : `FAIL (${r.why})`}`).join(' | '), pushes.length ? `pushed ${pushes.length}` : '');
