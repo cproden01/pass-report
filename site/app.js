@@ -2359,12 +2359,60 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !c
 // ---------- pages ----------
 // ---------- page menu: press and hold a page, then drag it to reorder; the order is saved ----------
 const NAV_DEFAULT = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
+// your own groups of pages: [{ name, ids }]; pages in no group sit at the top, in their saved order
+const navGroups = () => (store.get('rw.navGroups', null) || []).filter((g) => g && typeof g.name === 'string' && Array.isArray(g.ids));
+const navLabel = (id) => { const b = document.querySelector(`nav.side [data-goto-nav="${id}"]`); return (b?.querySelector('.lg')?.textContent || b?.textContent || id).trim(); };
 function applyNavOrder() {
   const n = document.querySelector('nav.side'); if (!n) return;
-  const order = store.get('rw.navOrder', null) || NAV_DEFAULT;
-  const btns = [...n.querySelectorAll('[data-goto-nav]')];
-  btns.sort((a, b) => { const ia = order.indexOf(a.dataset.gotoNav), ib = order.indexOf(b.dataset.gotoNav); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).forEach((b) => n.append(b));
+  n.querySelectorAll('.navhead').forEach((h) => h.remove());
+  const order = store.get('rw.navOrder', null) || NAV_DEFAULT, groups = navGroups();
+  const inGroup = new Set(groups.flatMap((g) => g.ids));
+  const btns = [...n.querySelectorAll('[data-goto-nav]')], by = (id) => btns.find((b) => b.dataset.gotoNav === id);
+  const rank = (b) => { const i = order.indexOf(b.dataset.gotoNav); return i < 0 ? 99 : i; };
+  btns.filter((b) => !inGroup.has(b.dataset.gotoNav)).sort((a, b) => rank(a) - rank(b)).forEach((b) => n.append(b));
+  groups.forEach((g, i) => {
+    const h = document.createElement('div'); h.className = 'navhead'; h.dataset.group = i; h.textContent = g.name || 'Group'; h.setAttribute('role', 'presentation'); n.append(h);
+    g.ids.map(by).filter(Boolean).forEach((b) => n.append(b));
+  });
 }
+// read groups and order back from the menu after a drag
+function saveNavFromMenu() {
+  const n = document.querySelector('nav.side'); if (!n) return;
+  const groups = navGroups().map((g) => ({ name: g.name, ids: [] })), top = [];
+  let cur = null;
+  for (const el of n.children) {
+    if (el.classList.contains('navhead')) cur = groups[+el.dataset.group];
+    else if (el.dataset.gotoNav) (cur ? cur.ids : top).push(el.dataset.gotoNav);
+  }
+  store.set('rw.navGroups', groups.length ? groups : null);
+  store.set('rw.navOrder', !groups.length && top.join() === NAV_DEFAULT.join() ? null : [...top, ...groups.flatMap((g) => g.ids)]);
+  drawGroupsUI();
+}
+function setGroups(groups) { store.set('rw.navGroups', groups.length ? groups : null); applyNavOrder(); navEdges(); drawGroupsUI(); }
+function drawGroupsUI() {
+  const box = document.getElementById('navgroups'); if (!box) return;
+  const groups = navGroups(), ids = [...document.querySelectorAll('nav.side [data-goto-nav]')].map((b) => b.dataset.gotoNav);
+  const gOf = (id) => groups.findIndex((g) => g.ids.includes(id));
+  box.innerHTML = `${groups.length ? `<div class="glist">${groups.map((g, i) => `<div class="grow"><input type="text" maxlength="24" value="${esc(g.name)}" data-gname="${i}" aria-label="Group name">
+      <button type="button" class="btn ghost" data-gup="${i}" aria-label="Move ${esc(g.name)} up"${i ? '' : ' disabled'}>↑</button>
+      <button type="button" class="btn ghost" data-gdel="${i}">Remove</button></div>`).join('')}</div>` : '<p class="small muted">No groups yet.</p>'}
+    <p><button type="button" class="btn" id="gadd">Add a group</button></p>
+    ${groups.length ? `<div class="gpages">${ids.map((id) => `<label class="gpage"><span>${esc(navLabel(id))}</span><select data-gpage="${esc(id)}"><option value="-1">No group (top)</option>${groups.map((g, i) => `<option value="${i}"${gOf(id) === i ? ' selected' : ''}>${esc(g.name || 'Group')}</option>`).join('')}</select></label>`).join('')}</div>` : ''}`;
+  const rb = document.getElementById('navreset'); if (rb) rb.disabled = !store.get('rw.navOrder', null) && !store.get('rw.navGroups', null);
+}
+document.addEventListener('click', (e) => {
+  const t = e.target; if (!t.closest?.('#navgroups')) return;
+  const g = navGroups();
+  if (t.id === 'gadd') { g.push({ name: `Group ${g.length + 1}`, ids: [] }); setGroups(g); document.querySelector(`[data-gname="${g.length - 1}"]`)?.select(); }
+  else if (t.dataset.gdel != null) { g.splice(+t.dataset.gdel, 1); setGroups(g); }
+  else if (t.dataset.gup != null) { const i = +t.dataset.gup; if (i > 0) { [g[i - 1], g[i]] = [g[i], g[i - 1]]; setGroups(g); } }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target; if (!t.closest?.('#navgroups')) return;
+  const g = navGroups();
+  if (t.dataset.gname != null) { g[+t.dataset.gname].name = t.value.trim() || 'Group'; setGroups(g); }
+  else if (t.dataset.gpage) { const id = t.dataset.gpage, to = +t.value; g.forEach((x) => { x.ids = x.ids.filter((y) => y !== id); }); if (to >= 0) g[to].ids.push(id); setGroups(g); }
+});
 applyNavOrder();
 (() => {
   const n = document.querySelector('nav.side'); if (!n) return;
@@ -2388,7 +2436,7 @@ applyNavOrder();
   const place = () => {
     if (!drag || !last) return;
     const h = horiz(), pos = h ? last.clientX : last.clientY;
-    const others = [...n.querySelectorAll('[data-goto-nav]')].filter((x) => x !== drag && getComputedStyle(x).display !== 'none');
+    const others = [...n.querySelectorAll('[data-goto-nav], .navhead')].filter((x) => x !== drag && getComputedStyle(x).display !== 'none');
     const before = others.find((x) => { const r = x.getBoundingClientRect(); return pos < (h ? r.left + r.width / 2 : r.top + r.height / 2); });
     if (before) { if (drag.nextElementSibling !== before) n.insertBefore(drag, before); } else if (n.lastElementChild !== drag) n.append(drag);
   };
@@ -2398,15 +2446,13 @@ applyNavOrder();
     stop();
     if (!drag) return;
     drag.classList.remove('navdrag'); n.classList.remove('navsorting'); drag = null; swallow = true; setTimeout(() => { swallow = false; }, 350); navEdges();
-    const order = [...n.querySelectorAll('[data-goto-nav]')].map((x) => x.dataset.gotoNav);
-    store.set('rw.navOrder', order.join() === NAV_DEFAULT.join() ? null : order);
-    const rb = document.getElementById('navreset'); if (rb) rb.disabled = !store.get('rw.navOrder', null);
+    saveNavFromMenu();
   };
   n.addEventListener('pointerup', end); n.addEventListener('pointercancel', end);
   n.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false }); // no page scroll while dragging
   n.addEventListener('contextmenu', (e) => { if (hold || drag) e.preventDefault(); }); // a long press must not open the phone's menu
   n.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true); // dropping is not a tap
-  document.addEventListener('click', (e) => { if (e.target.id !== 'navreset') return; store.set('rw.navOrder', null); applyNavOrder(); e.target.disabled = true; navEdges?.(); });
+  document.addEventListener('click', (e) => { if (e.target.id !== 'navreset') return; store.set('rw.navOrder', null); store.set('rw.navGroups', null); applyNavOrder(); navEdges(); drawGroupsUI(); });
 })();
 const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
 let view = SET.page !== 'last' ? SET.page : store.get('rw.view', 'today');
@@ -3056,7 +3102,9 @@ function settingsHTML() {
       ${tog('chips', 'Show my saved places under the search bar', '', 'show', 'hide')}
       ${tog('motion', 'Less motion', 'No smooth scrolling, spinning or fades.', 'less', 'auto')}</div></section>
     <section data-g="layout"><h3>Page order</h3><p class="small">Press and hold any page in the menu (Today, Road, Coast...), then drag it up or down, or sideways on a phone, to where you want it.</p>
-      <p><button type="button" class="btn" id="navreset"${store.get('rw.navOrder', null) ? '' : ' disabled'}>Back to the original order</button></p></section>
+      <p><button type="button" class="btn" id="navreset"${store.get('rw.navOrder', null) || store.get('rw.navGroups', null) ? '' : ' disabled'}>Back to the original order, no groups</button></p></section>
+    <section data-g="layout"><h3>Page groups</h3><p class="small">Make your own groups of pages, such as "Mountains" or "Beach house". The menu shows each group under its name. You can also drag a page from one group to another in the menu.</p>
+      <div id="navgroups"></div></section>
     <section data-g="units"><h3>Units</h3><div class="sseg">${opt('units', 'us', 'US', '°F, inches, mph, feet, miles')}${opt('units', 'metric', 'Metric', '°C, cm and mm, km/h, metres, km')}</div><p class="small muted">Quoted official text (NWS alerts, forecasts and the forecaster discussion) stays as published.</p></section>
     <section data-g="units"><h3>Clock</h3><div class="sseg">${opt('clock', '12', '12-hour (3:45 PM)')}${opt('clock', '24', '24-hour (15:45)')}</div></section>
     <section data-g="snow"><h3>Ski-area snow height</h3><div class="sseg">${opt('skiH', 'base', 'Base')}${opt('skiH', 'mid', 'Mid-mountain')}${opt('skiH', 'top', 'Top of the lifts')}</div><p class="small muted">Where Snow coming counts the snow at ski areas. By elevation always shows all three.</p></section>
@@ -3075,6 +3123,7 @@ function openSettings() {
   let d = $('#settings');
   if (!d) { d = document.createElement('dialog'); d.id = 'settings'; d.className = 'settings'; document.body.append(d); }
   d.innerHTML = settingsHTML();
+  drawGroupsUI();
   showSetTab(store.get('rw.settab', 'look'));
   if (!d.open) d.showModal();
 }

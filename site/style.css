@@ -767,3 +767,14 @@ body.nocoast #s-cwind,body.nocoast #s-baro,body.nocoast #s-humid,body.nocoast #s
 .side.navsorting{cursor:grabbing}
 .side button.navdrag{outline:2px dashed var(--brandlt);outline-offset:-2px;background:color-mix(in srgb,var(--brandlt) 18%,var(--card))!important;transform:scale(1.04);box-shadow:0 6px 18px #0004;z-index:2;position:relative}
 .side.navsorting{scroll-snap-type:none!important}
+
+/* page groups */
+.navhead{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:14px 12px 4px;-webkit-user-select:none;user-select:none}
+@media(max-width:760px){.navhead{flex:0 0 auto;align-self:stretch;writing-mode:vertical-rl;transform:rotate(180deg);font-size:8px;letter-spacing:.03em;padding:2px 3px;margin:0 3px;border-right:1px solid var(--line);display:block;max-height:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}}
+[data-nav=top] .navhead{align-self:center;padding:0 4px 0 10px}
+#navgroups .glist{display:grid;gap:6px;margin:6px 0}
+#navgroups .grow{display:flex;gap:6px;align-items:center}
+#navgroups .grow input{flex:1;min-width:0;font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+#navgroups .gpages{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 16px;margin-top:4px}
+#navgroups .gpage{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#navgroups .gpage select{font:inherit;font-size:14px;max-width:150px}
