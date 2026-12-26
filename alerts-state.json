@@ -1,5 +1,5 @@
 {
- "at": 1798285163595,
+ "at": 1798286959013,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -16,8 +16,8 @@
   "Willamette Pass east side": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Partly Cloudy",
-   "temp": 29,
+   "weather": "Snowing Hard and Continuously",
+   "temp": 30,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -40,8 +40,8 @@
   "Mt Bachelor road": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Overcast",
-   "temp": 23,
+   "weather": "Partly Cloudy",
+   "temp": 27,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -54,7 +54,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 32,
-   "roadT": 30,
+   "roadT": 30.9,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -65,7 +65,7 @@
    "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
-   "temp": 30,
+   "temp": 37,
    "roadT": null,
    "ice": false,
    "s": 6,
