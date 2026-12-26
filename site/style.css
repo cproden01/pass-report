@@ -853,3 +853,33 @@ details.ufold>summary:hover{background:color-mix(in srgb,var(--brandlt) 10%,tran
 #selmenu .fname .fsave{background:color-mix(in srgb,var(--brandlt) 22%,transparent)!important}
 .settings .sheadbtns{display:flex;gap:8px;align-items:center}
 .settings .shead{padding-bottom:12px}
+/* 3D map */
+.m3tools{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.m3tools button,.m3btn{font:inherit;font-size:14px;font-weight:600;min-height:36px;padding:4px 12px;border:1px solid var(--line);border-radius:18px;background:none;color:var(--ink);cursor:pointer}
+.m3tools button[aria-pressed=true]{background:color-mix(in srgb,var(--brandlt) 20%,transparent);border-color:var(--brandlt)}
+.m3wrap{position:relative;height:clamp(280px,44vh,640px);border-radius:12px;overflow:hidden;background:#5d6b62}
+#m3map{position:absolute;inset:0}
+#m3map .maplibregl-ctrl button{filter:none}#m3map .maplibregl-ctrl-attrib{color:#222;font-size:10px}#m3map .maplibregl-ctrl-attrib a{color:#222}
+.m3msg{position:absolute;left:12px;right:12px;top:12px;margin:0;padding:8px 12px;border-radius:8px;background:rgba(0,0,0,.7);color:#fff;font-size:14px;width:fit-content;max-width:80%}
+.m3mk{font-size:12px;font-weight:700;line-height:1.2;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 4px #000;text-align:center;white-space:nowrap;pointer-events:none;padding-bottom:12px;background:linear-gradient(#fff,#fff) bottom center/1.5px 11px no-repeat}
+.m3mk span{display:block;font-weight:500;font-size:11px}.m3mk.m3hide{visibility:hidden}
+.m3mk.here{font-size:14px;z-index:2}.m3mk.here b{background:var(--sign);padding:2px 8px;border-radius:7px;text-shadow:none}.m3mk.here span{font-size:13px;font-weight:700}
+.m3mk.ski{color:#ffe9a8}
+.m3bar{display:flex;align-items:center;gap:8px;margin:10px 0 6px}.m3btn{min-width:40px;min-height:40px;padding:0;border-radius:10px;flex:none}#m3when{flex:1;text-align:center;font-variant-numeric:tabular-nums}
+.m3chart{position:relative;touch-action:pan-y;cursor:ew-resize}.m3chart svg{display:block;width:100%;height:96px}
+.m3lv{fill:none;stroke:#2f8cff;stroke-width:2.5;vector-effect:non-scaling-stroke}.m3el{stroke:var(--muted);stroke-dasharray:5 4;vector-effect:non-scaling-stroke}.m3day{stroke:var(--line);vector-effect:non-scaling-stroke}.m3cur{stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}
+.m3snow{fill:#5aa9ff}.m3mix{fill:#9aa7d8}.m3rain{fill:#87928c}
+.m3days{position:relative;height:18px;font-size:12px;color:var(--muted)}.m3days span{position:absolute;transform:translateX(-50%)}
+#m3range{width:100%;margin:4px 0;accent-color:var(--brandlt);min-height:28px}
+.m3say{margin:4px 0 10px;min-height:1.5em}
+.m3read{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.m3read .k{display:block;font-size:12px;color:var(--muted);line-height:1.25}.m3read b{font-variant-numeric:tabular-nums}
+.m3key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px 0 8px;vertical-align:-1px}
+@media(max-width:760px){.m3read{grid-template-columns:repeat(3,1fr)}.m3wrap{height:46vh}}
+body.m3lock{overflow:hidden}
+#s-map3d.m3full{position:fixed;inset:0;z-index:60;margin:0;border-radius:0;display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top)) 12px max(10px,env(safe-area-inset-bottom));overflow:hidden}
+#s-map3d.m3full .m3wrap{flex:1;height:auto;min-height:0}#s-map3d.m3full>h2,#s-map3d.m3full>details,#s-map3d.m3full .m3say{display:none}
+@media(max-width:760px){.m3tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-4px;padding-inline:4px}.m3tools button{flex:none}
+#s-map3d.m3full .m3read{gap:4px 8px}#s-map3d.m3full .m3read b{font-size:14px}#s-map3d.m3full .m3read .k{font-size:11px}#s-map3d.m3full .m3long{display:none}#s-map3d.m3full .m3chart svg{height:60px}#s-map3d.m3full .m3key{margin:6px 0 0}}
+.m3mk.lift{font-size:11px;font-weight:600;color:#ffe98f;padding-bottom:3px;background:none}
+.m3rows{display:grid;gap:5px;margin:0 0 8px}.m3rows div{display:grid;grid-template-columns:minmax(120px,1fr) 1.2fr 56px;align-items:center;gap:8px;font-size:14px}.m3rows i{height:12px;border-radius:6px;min-width:2px}.m3rows>div>b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:760px){#s-map3d.m3full #m3tot .muted{display:none}#s-map3d.m3full .m3tools{margin-bottom:6px;min-height:36px;flex:none}}

@@ -1,0 +1,25 @@
+name: Refresh the ski lift map (run by hand)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lifts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/fetch-lifts.mjs
+      - run: |
+          git config user.name "Pass Report"
+          git config user.email "actions@users.noreply.github.com"
+          git add site/data/lifts.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh ski lifts from OpenStreetMap"
+          git pull --rebase -q origin main && git push -q origin HEAD:main

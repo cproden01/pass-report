@@ -915,7 +915,7 @@ async function loadHours(p, t) {
     const { all, hrs, tz, elev } = await buildHours(p);
     if (t !== token) return;
     if (!hrs.length) throw new Error('no hours');
-    F.hours = hrs; F.allHours = all; F.tz = tz; F.elev = elev;
+    F.hours = hrs; F.allHours = all; F.tz = tz; F.elev = elev; if (view === 'map3d') setTimeout(m3Hours);
     drawNext();
     const blocks = [];
     for (let i = 0; i < 48; i += 6) {
@@ -2498,7 +2498,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !c
 
 // ---------- pages ----------
 // ---------- page menu: press and hold a page, then drag it to reorder; the order is saved ----------
-const NAV_DEFAULT = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
+const NAV_DEFAULT = ['today', 'road', 'weather', 'snow', 'map3d', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
 // your own names for the pages: { id: name }; the original labels (and the phone's short ones) are kept to restore
 const NAV_LABELS = {};
 document.querySelectorAll('nav.side [data-goto-nav]').forEach((b) => { const sp = b.querySelector('svg + span'); if (!sp) return;
@@ -2531,7 +2531,9 @@ const navLabel = (id) => { const b = document.querySelector(`nav.side [data-goto
 function applyNavOrder() {
   const n = document.querySelector('nav.side'); if (!n) return;
   n.querySelectorAll('.navhead').forEach((h) => h.remove());
-  const order = store.get('rw.navOrder', null) || NAV_DEFAULT, groups = navGroups();
+  const order = [...(store.get('rw.navOrder', null) || NAV_DEFAULT)], groups = navGroups();
+  // a page added after you saved your own order goes where it sits by default, not to the end
+  NAV_DEFAULT.forEach((id, i) => { if (!order.includes(id)) order.splice(order.indexOf(NAV_DEFAULT[i - 1]) + 1, 0, id); });
   const inGroup = new Set(groups.flatMap((g) => g.ids));
   const btns = [...n.querySelectorAll('[data-goto-nav]')], by = (id) => btns.find((b) => b.dataset.gotoNav === id);
   const rank = (b) => { const i = order.indexOf(b.dataset.gotoNav); return i < 0 ? 99 : i; };
@@ -2885,7 +2887,7 @@ applyCardOrder();
   m.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
   document.addEventListener('click', (e) => { if (e.target.id !== 'cardreset') return; store.set('rw.cardOrder', null); store.set('rw.cardMoved', null); applyCardOrder(); e.target.disabled = true; });
 })();
-const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
+const VIEWS = ['today', 'road', 'weather', 'snow', 'map3d', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
 let view = SET.page !== 'last' ? SET.page : store.get('rw.view', 'today');
 // phone tab bar scrolls sideways: fade the edge that has more, and keep the current page in view
 function navEdges(center) {
@@ -2909,6 +2911,7 @@ function setView(v, scrollTo) {
   document.querySelectorAll('[data-goto-nav]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.gotoNav === v)));
   lazyViews();
   navEdges(true);
+  if (v === 'map3d' && !scrollTo && innerWidth < 760) scrollTo = 's-map3d'; // the map needs the phone's whole screen
   if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ behavior: SET.motion === 'less' ? 'auto' : 'smooth', block: 'start' });
   else window.scrollTo({ top: 0 });
 }
@@ -3115,6 +3118,11 @@ const SOURCES = [
     ['avalanche.org', 'US avalanche centers (NWAC, COAA and others): danger ratings and problems', 'https://avalanche.org/', /avalanche forecast/],
     ['Avalanche Canada', 'avalanche forecasts in Canada', 'https://avalanche.ca/', /avalanche forecast/],
     ['USGS 3DEP elevation', 'slope-angle shading on the map', 'https://www.usgs.gov/3d-elevation-program', null]]],
+  ['3D map', [
+    ['Terrain Tiles', 'the shape of the land, and the steepness and slope direction worked out from it (in the US, mostly USGS 3DEP)', 'https://registry.opendata.aws/terrain-tiles/', null],
+    ['OpenStreetMap', 'where the ski lifts are (a saved copy from December 2026)', 'https://www.openstreetmap.org/copyright', null],
+    ['USGS imagery and topo', 'the pictures on the land (US only)', 'https://www.usgs.gov/programs/national-geospatial-program/national-map', null],
+    ['NWS gridded forecast', 'the snow level, snow, rain and wind for each hour (US)', 'https://www.weather.gov/documentation/services-web-api', /NWS gridded/]]],
   ['Backpacking', [
     ['Open-Meteo', 'the forecast at your camp and high point, and air quality', 'https://open-meteo.com/', null],
     ['NIFC wildfire perimeters', 'current fire outlines near your trip', 'https://data-nifc.opendata.arcgis.com/', null],
@@ -3622,7 +3630,7 @@ function settingsHTML() {
     <section data-g="drive"><h3>Your vehicle</h3><div class="slist">${opt('vehicle', 'std', 'Standard', 'Ratings assume chains when a rule requires them.')}${opt('vehicle', 'traction', 'AWD or 4WD with traction tires', 'Mountain-snowflake or M+S tires. Where a chain rule accepts traction tires or AWD in place of chains, the rating counts that (it is still a snowy road).')}</div></section>
     <section data-g="drive"><h3>Driving speed for "when you get there"</h3><div class="sseg">${opt('mph', 45, 'Careful, 45 mph')}${opt('mph', 55, 'Normal, 55 mph')}${opt('mph', 65, 'Freeway, 65 mph')}</div></section>
     <section data-g="layout"><h3>Open the app on</h3><div class="srow"><label>Place <select id="setstart"><option value="last"${SET.start === 'last' ? ' selected' : ''}>The last place I looked at</option>${places.map((p) => `<option value="${esc(p.id)}"${SET.start === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-      <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['avalanche', 'Avalanche'], ['trip', 'Backpacking'], ['coast', 'Coast']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
+      <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['map3d', '3D map'], ['avalanche', 'Avalanche'], ['trip', 'Backpacking'], ['coast', 'Coast']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
     <section data-g="data"><h3>Phone alerts</h3><p class="small">Alerts come through the free <b>ntfy</b> app: a message when a chain rule, closure, road rating band or black-ice risk changes on Willamette, Santiam, Mt Bachelor road, Government Camp, US 97 south of Bend or Snoqualmie. Subscribe in ntfy to your alert topic, the same name saved as the NTFY_TOPIC secret on GitHub. The topic is not shown here because this page is public.</p></section>
     <section data-g="data"><h3>Your data on this device</h3><div class="sbtns"><button type="button" class="sbtn" data-set="clearchecks"${checks ? '' : ' disabled'}>Clear my rating checks (${checks})</button><button type="button" class="sbtn" data-set="clearcache">Clear saved offline data</button><button type="button" class="sbtn" data-set="reset">Reset all settings</button></div>
       <p class="small muted">Saved places, settings and your rating checks stay in this browser only.</p></section></div></div>`;
@@ -3974,8 +3982,251 @@ function lazyViews() {
   if (view === 'weather' && mapFor !== token) { mapFor = token; drawWxMap(current, token); }
   if (view === 'snow') loadPowder();
   if (view === 'trip') showTrip();
+  if (view === 'map3d') draw3d().catch(() => {});
   if (view === 'coast') loadCoast().catch(() => {});
 }
+// ---------- 3D map: real terrain with the snow level drawn on it, hour by hour ----------
+// Terrain: the open Terrain Tiles set (USGS 3DEP in the US). Peaks were checked against that same terrain: [name, lat, lon, feet]
+const PEAKS = [["Diamond Peak",43.5207,-122.1495,8744],["Maiden Peak",43.6272,-121.965,7818],["Fuji Mountain",43.6591,-122.1033,7144],["Odell Butte",43.4707,-121.864,7032],["Mt Thielsen",43.1528,-122.0664,9182],["Mt Bailey",43.1552,-122.2199,8368],["Three Fingered Jack",44.4791,-121.8431,7844],["Mt Washington",44.3321,-121.8385,7795],["Hoodoo Butte",44.4017,-121.8819,5702],["Mt Jefferson",44.6743,-121.7995,10502],["North Sister",44.1661,-121.7725,10090],["Middle Sister",44.1485,-121.784,10052],["South Sister",44.1036,-121.7695,10363],["Broken Top",44.083,-121.6994,9177],["Black Butte",44.3998,-121.6356,6436],["Belknap Crater",44.2856,-121.8414,6876],["Black Crater",44.2659,-121.7485,7257],["Mt Bachelor",43.9794,-121.6886,9068],["Mt Hood",45.3734,-121.6958,11249],["Tom Dick and Harry Mtn",45.2899,-121.7913,5066],["Mt Adams",46.2022,-121.4914,12281],["Mt St Helens",46.1913,-122.1955,8363],["Denny Mountain",47.435,-121.444,5520],["Snoqualmie Mountain",47.4587,-121.4163,6278],["Guye Peak",47.4418,-121.4088,5168],["Granite Mountain",47.4176,-121.4814,5629],["Kendall Peak",47.443,-121.3849,5784],["Kaleetan Peak",47.4624,-121.4781,6259],["Silver Peak",47.3616,-121.4613,5605],["Mt Thomson",47.4723,-121.3607,6554],["Mt Rainier",46.8529,-121.7605,14411],["Mt Baker",48.7757,-121.8203,10781],["Mt Shuksan",48.8312,-121.6028,9131],["Glacier Peak",48.112,-121.1129,10541],["Mt Stuart",47.4752,-120.9024,9415],["Mt McLoughlin",42.4446,-122.316,9495],["Mt Ashland",42.0811,-122.7174,7533],["Mt Scott",42.9229,-122.0163,8929],["Mt Shasta",41.4091,-122.1948,14179]];
+const M3_IMG = (n) => `https://basemap.nationalmap.gov/arcgis/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`;
+const M3_DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+// steepness and slope direction, worked out on this device from the terrain tiles: pixels in, colored tile out
+const M3_SCOL = [[27, 255, 230, 0], [30, 255, 150, 0], [35, 235, 40, 30], [45, 150, 40, 200]];
+const M3_ACOL = [[58, 110, 230], [60, 190, 225], [75, 195, 100], [190, 215, 50], [255, 195, 30], [255, 115, 30], [230, 45, 120], [150, 70, 210]];
+function m3Shade(kind, px, n, mpp) {
+  const z = new Float32Array(n * n), out = new Uint8ClampedArray(n * n * 4);
+  for (let i = 0; i < n * n; i++) z[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const X = Math.min(n - 2, Math.max(1, x)), Y = Math.min(n - 2, Math.max(1, y)), i = Y * n + X; // edges copy their neighbor
+    const gx = (z[i - n + 1] + 2 * z[i + 1] + z[i + n + 1] - z[i - n - 1] - 2 * z[i - 1] - z[i + n - 1]) / (8 * mpp);
+    const gs = (z[i + n - 1] + 2 * z[i + n] + z[i + n + 1] - z[i - n - 1] - 2 * z[i - n] - z[i - n + 1]) / (8 * mpp);
+    const deg = Math.atan(Math.hypot(gx, gs)) * 180 / Math.PI; let c = null;
+    if (kind === 'slope') { for (const q of M3_SCOL) if (deg >= q[0]) c = q.slice(1); }
+    else if (deg >= 5) c = M3_ACOL[Math.round(((Math.atan2(-gx, gs) * 180 / Math.PI + 360) % 360) / 45) % 8];
+    if (c) { const o = (y * n + x) * 4; out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255; }
+  }
+  return out;
+}
+function m3Protocol() {
+  if (m3Protocol.done) return; m3Protocol.done = true;
+  maplibregl.addProtocol('m3', async ({ url }, ab) => {
+    const [, kind, z, x, y] = url.match(/^m3:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/);
+    const r = await fetch(M3_DEM.replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: ab.signal }); if (!r.ok) throw new Error(`terrain ${r.status}`);
+    const im = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), n = im.width;
+    const cv = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+    const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (+y + 0.5)) / 2 ** z)));
+    const d = g.getImageData(0, 0, n, n); d.data.set(m3Shade(kind, d.data, n, (40075016.7 * Math.cos(lat)) / (n * 2 ** z))); g.putImageData(d, 0, 0);
+    return { data: await createImageBitmap(cv) };
+  });
+}
+// inches of new snow: [amount, r, g, b]
+const M3_RAMP = [[1, 205, 232, 255], [3, 130, 190, 255], [6, 70, 125, 245], [12, 105, 70, 215], [18, 165, 60, 200], [24, 225, 60, 140], [36, 255, 140, 50]];
+const M3 = { map: null, mode: 0, ready: false, place: null, hs: [], i: 0, t: null, marks: [], timer: null, base: 'sat', raf: 0 };
+let m3Lib = null;
+function loadMapLibre() {
+  if (window.maplibregl) return Promise.resolve();
+  return m3Lib ||= new Promise((ok, no) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'vendor/maplibre/maplibre-gl.css'; document.head.append(css);
+    const js = document.createElement('script'); js.src = 'vendor/maplibre/maplibre-gl.js'; js.onload = ok; js.onerror = () => { m3Lib = null; js.remove(); no(new Error('maplibre')); }; document.head.append(js);
+  });
+}
+const m3El = (id) => document.getElementById(id);
+const m3Msg = (s) => { const m = m3El('m3msg'); m.hidden = !s; m.textContent = s || ''; };
+// first look: toward the tallest named peak nearby, else north
+function m3Bearing(p) {
+  const near = PEAKS.filter((k) => { const d = km(p.lat, p.lon, k[1], k[2]); return d > 1.5 && d < 22; }).sort((a, b) => b[3] - a[3])[0];
+  if (!near) return 0;
+  const r = Math.PI / 180, dl = (near[2] - p.lon) * r;
+  return Math.atan2(Math.sin(dl) * Math.cos(near[1] * r), Math.cos(p.lat * r) * Math.sin(near[1] * r) - Math.sin(p.lat * r) * Math.cos(near[1] * r) * Math.cos(dl)) / r;
+}
+const m3Home = (p) => ({ center: [p.lon, p.lat], zoom: innerWidth < 760 ? 11.5 : 12, pitch: 73, bearing: m3Bearing(p) });
+async function draw3d() {
+  const p = current; if (!p) return;
+  m3Hours();
+  if (M3.map) { M3.map.resize(); if (M3.place !== p.id) { M3.place = p.id; m3Stop(); M3.map.jumpTo(m3Home(p)); m3Marks(); } return; }
+  if (M3.starting) return;
+  M3.starting = true; m3Msg('Loading the 3D map…');
+  try { await loadMapLibre(); } catch { M3.starting = false; m3Msg("Couldn't load the 3D map. It needs a connection: open this page again when you have signal."); return; }
+  const q = current; let map;
+  try {
+    m3Protocol(); window.__m3shade = m3Shade;
+    map = new maplibregl.Map({ container: 'm3map', ...m3Home(q), minZoom: 8, maxZoom: 16, maxPitch: 82, attributionControl: false, pixelRatio: Math.min(2, devicePixelRatio || 1),
+      style: { version: 8, sources: {
+        dem: { type: 'raster-dem', tiles: [M3_DEM], encoding: 'terrarium', tileSize: 256, maxzoom: 14, attribution: 'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a> (USGS 3DEP, SRTM and others)' },
+        shade: { type: 'raster-dem', tiles: [M3_DEM], encoding: 'terrarium', tileSize: 256, maxzoom: 14 },
+        sat: { type: 'raster', tiles: [M3_IMG('USGSImageryOnly')], tileSize: 256, maxzoom: 16, attribution: 'Imagery and topo: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS</a>' },
+        topo: { type: 'raster', tiles: [M3_IMG('USGSTopo')], tileSize: 256, maxzoom: 16 },
+        slope: { type: 'raster', tileSize: 256, minzoom: 10, maxzoom: 14, tiles: ['m3://slope/{z}/{x}/{y}'] },
+        aspect: { type: 'raster', tileSize: 256, minzoom: 10, maxzoom: 14, tiles: ['m3://aspect/{z}/{x}/{y}'] },
+        lifts: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Lifts: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' } },
+      layers: [
+        { id: 'bg', type: 'background', paint: { 'background-color': '#5d6b62' } },
+        { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': -0.15 } },
+        { id: 'topo', type: 'raster', source: 'topo', layout: { visibility: 'none' } },
+        { id: 'shade', type: 'hillshade', source: 'shade', paint: { 'hillshade-exaggeration': 0.35 } },
+        { id: 'slope', type: 'raster', source: 'slope', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.55 } },
+        { id: 'snow', type: 'color-relief', source: 'shade', layout: { visibility: 'none' }, paint: { 'color-relief-opacity': 1, 'color-relief-color': ['interpolate', ['linear'], ['elevation'], 0, 'rgba(255,255,255,0)', 9000, 'rgba(255,255,255,0)'] } },
+        { id: 'aspect', type: 'raster', source: 'aspect', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.6 } },
+        { id: 'liftcase', type: 'line', source: 'lifts', paint: { 'line-color': '#10151a', 'line-width': 5, 'line-opacity': 0.75 } },
+        { id: 'liftline', type: 'line', source: 'lifts', paint: { 'line-color': '#ffd84a', 'line-width': 2.5 } }],
+      terrain: { source: 'dem', exaggeration: 1.2 },
+      sky: { 'sky-color': '#6f9fc4', 'horizon-color': '#d5e1e8', 'fog-color': '#c9d6dd', 'fog-ground-blend': 0.75, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.7, 'atmosphere-blend': 0 } } });
+  } catch { M3.starting = false; m3Msg("This device or browser can't draw 3D maps (WebGL is off)."); return; }
+  M3.map = map; M3.place = q.id; M3.starting = false; window.__m3 = map;
+  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+  let bad = 0;
+  map.on('error', () => { if (++bad === 6 && !navigator.onLine) m3Msg('No connection: the map pictures need one. The snow level below still works.'); });
+  map.on('load', () => { M3.ready = true; m3Msg(''); if (innerWidth < 760) document.querySelector('#m3map .maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'); m3Marks(); m3Draw(); m3Lifts(); });
+  map.on('idle', m3Declutter); map.on('moveend', m3Declutter);
+  if (current !== q) draw3d();
+}
+// names: this place, peaks and ski areas within reach
+function m3Marks() {
+  const p = current; if (!M3.map || !p) return;
+  M3.marks.forEach((m) => m.mk.remove()); M3.marks = [];
+  const add = (cls, html, lat, lon, rank) => { const el = document.createElement('div'); el.className = `m3mk ${cls}`; el.innerHTML = html;
+    M3.marks.push({ rank, el, mk: new maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: cls === 'here' ? '1' : cls === 'lift' ? '0' : '0.6' }).setLngLat([lon, lat]).addTo(M3.map) }); };
+  add('here', `<b>${esc(p.name)}</b><span id="m3here"></span>`, p.lat, p.lon, 1e6);
+  for (const k of PEAKS) if (km(p.lat, p.lon, k[1], k[2]) < 45) add('peak', `▲ ${esc(k[0])}<span>${k[3].toLocaleString('en-US')} ft</span>`, k[1], k[2], k[3]);
+  for (const s of MTNS) if (s.kind === 'Ski area' && s.name !== p.name && km(p.lat, p.lon, s.lat, s.lon) < 30 && km(p.lat, p.lon, s.lat, s.lon) > 0.6) add('ski', esc(s.name), s.lat, s.lon, 20000);
+  for (const [n, , g] of M3.lifts || []) if (n && km(p.lat, p.lon, g[0][1], g[0][0]) < 7) { const mid = g.length > 2 ? g[g.length >> 1] : [(g[0][0] + g[1][0]) / 2, (g[0][1] + g[1][1]) / 2]; add('lift', esc(n), mid[1], mid[0], 1); }
+  m3Now(); m3Declutter();
+}
+async function m3Lifts() {
+  try { M3.lifts = (await cached('lifts', 864e5, () => getJSON('data/lifts.json'))).lifts; } catch { return; }
+  M3.map.getSource('lifts').setData({ type: 'FeatureCollection', features: M3.lifts.map(([name, , g]) => ({ type: 'Feature', properties: { name }, geometry: { type: 'LineString', coordinates: g } })) });
+  m3Marks();
+}
+// new snow at any height over the coming days, from the same hours: at this place's own height it is exactly the Weather page's number.
+// Higher up, hours when the snow level is below that height count the NWS amount for the area (or 8:1 snow from its water).
+function m3SnowAt(ft, hs) {
+  const el = F.elev;
+  return hs.reduce((a, h) => { const s = h.snow || 0; if (el == null || Math.abs(ft - el) < 1) return a + s;
+    const above = h.level != null && h.level <= ft;
+    return a + (ft > el ? Math.max(s, above ? h.snowAll || (h.type === 'dry' ? 0 : (h.qpf || 0) * 8) : 0) : above ? s : 0); }, 0);
+}
+const m3Col = (v) => { if (v < 0.1) return [205, 232, 255, 0]; const R = M3_RAMP; if (v <= R[0][0]) return [...R[0].slice(1), 0.25 + 0.4 * (v / R[0][0])];
+  let k = R.findIndex((x) => x[0] >= v); if (k < 0) return [...R[R.length - 1].slice(1), 0.72]; const a = R[k - 1], b = R[k], f = (v - a[0]) / (b[0] - a[0]); return [1, 2, 3].map((j) => Math.round(a[j] + (b[j] - a[j]) * f)).concat(0.68); };
+function m3Totals() {
+  const box = m3El('m3tot'), on = M3.mode > 0; box.hidden = !on; m3El('m3hourly').hidden = on; if (!on) return null;
+  const end = Date.now() + M3.mode * 864e5, hs = M3.hs.filter((h) => h.t < end); if (!hs.length) { box.textContent = 'Reading the forecast…'; return null; }
+  const el = F.elev, short = hs[hs.length - 1].t < end - 5 * 3600e3, rows = [];
+  const base = el != null ? Math.round(el / 1000) * 1000 : 4000;
+  for (const e of [base - 1000, base, base + 1000, base + 2000, base + 4000]) if (e > 0 && (el == null || Math.abs(e - el) > 250)) rows.push([e, `${e.toLocaleString('en-US')} ft`]);
+  if (el != null) rows.push([el, `<b>${esc(current.name)}</b>, ${Math.round(el).toLocaleString('en-US')} ft`]);
+  rows.sort((a, b) => a[0] - b[0]);
+  while (rows.length > 1 && inch(m3SnowAt(rows.at(-1)[0], hs)) === inch(m3SnowAt(rows.at(-2)[0], hs))) { rows.pop(); rows.top = true; }
+  if (rows.top) rows.at(-1)[1] += ' and up';
+  rows.reverse(); const most = Math.max(6, ...rows.map(([e]) => m3SnowAt(e, hs)));
+  box.innerHTML = `<p class="m3say"><b>New snow, next ${M3.mode} days</b>${short ? ` <span class="muted">(the forecast reaches ${esc(fmtIn(hs[hs.length - 1].t, F.tz, { weekday: 'long', hour: 'numeric' }))})</span>` : ''}</p>
+    <div class="m3rows">${rows.map(([e, n]) => { const v = m3SnowAt(e, hs), c = m3Col(v); return `<div><span>${n}</span><i style="width:${Math.min(100, (v / most) * 100).toFixed(1)}%;background:rgb(${c.slice(0, 3)})"></i><b>${inch(v)} in</b></div>`; }).join('')}</div>
+    <p class="small m3key">${M3_RAMP.map(([v, ...c], i) => `<i style="background:rgb(${c})"></i>${v}${i === M3_RAMP.length - 1 ? '+ in' : ''}`).join(' ')}</p>
+    <p class="small muted">Snow that falls, not depth on the ground. Higher ground often gets more than this: the forecast gives one amount for the area, and only the snow level changes with height here.</p>`;
+  return hs;
+}
+// the sky follows the hour: night, day, or overcast
+function m3Sky(h) {
+  const p = current; if (!p || !h) return;
+  const d = new Date(h.t), r = Math.PI / 180, doy = (d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5, dec = -23.44 * Math.cos((2 * Math.PI * (doy + 10)) / 365), ha = 15 * (d.getUTCHours() + d.getUTCMinutes() / 60 - 12) + p.lon;
+  const alt = Math.asin(Math.sin(p.lat * r) * Math.sin(dec * r) + Math.cos(p.lat * r) * Math.cos(dec * r) * Math.cos(ha * r)) / r;
+  const st = `${alt < -6 ? 'n' : alt < 4 ? 'd' : 'c'}${h.sky != null && h.sky >= 70 ? 'o' : ''}`; if (M3.sky === st) return; M3.sky = st;
+  const C = { n: ['#0b1730', '#2a3a58', '#243149'], no: ['#1a2029', '#343c47', '#2d343e'], d: ['#4a6a9a', '#f0b98a', '#b9a6a0'], do: ['#66707c', '#a3a4a6', '#92969a'], c: ['#4d8cc4', '#d5e6f0', '#c9d6dd'], co: ['#8d99a3', '#c6ccd0', '#bcc3c7'] }[st];
+  M3.map.setSky({ 'sky-color': C[0], 'horizon-color': C[1], 'fog-color': C[2], 'fog-ground-blend': 0.75, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.7, 'atmosphere-blend': 0 });
+}
+// labels that would sit on top of each other: the more important one stays
+function m3Declutter() {
+  if (!M3.map) return;
+  const kept = [];
+  for (const m of [...M3.marks].sort((a, b) => b.rank - a.rank)) {
+    m.el.classList.remove('m3hide');
+    const r = m.el.getBoundingClientRect(), hidden = +getComputedStyle(m.el).opacity < 0.1;
+    if (!hidden && kept.some((k) => r.left < k.right + 4 && r.right > k.left - 4 && r.top < k.bottom + 2 && r.bottom > k.top - 2)) m.el.classList.add('m3hide');
+    else if (!hidden) kept.push(r);
+  }
+}
+// the hours, from the same forecast as the Weather page
+function m3Hours() {
+  const all = F.allHours;
+  if (!all?.length) { M3.hs = []; m3El('m3when').textContent = 'Reading the forecast…'; m3El('m3read').innerHTML = ''; m3El('m3chart').innerHTML = ''; m3El('m3say').textContent = ''; m3Now(); return; }
+  M3.hs = all.filter((h) => h.t >= Date.now() - 3600e3);
+  // later hours can lack a snow level: stop where it ends
+  let last = M3.hs.length - 1; while (last > 0 && M3.hs[last].level == null) last--;
+  if (last > 5) M3.hs = M3.hs.slice(0, last + 1);
+  const k = M3.t == null ? 0 : M3.hs.findIndex((h) => h.t >= M3.t);
+  M3.i = Math.max(0, k);
+  const r = m3El('m3range'); r.max = M3.hs.length - 1; r.value = M3.i;
+  m3Chart(); m3Now();
+}
+function m3Chart() {
+  const hs = M3.hs, W = 1000, H = 110, n = hs.length, lv = hs.map((h) => h.level).filter((v) => v != null), el = F.elev;
+  if (n < 2) { m3El('m3chart').innerHTML = ''; return; }
+  const lo = Math.min(...lv, el ?? Infinity) - 300, hi = Math.max(...lv, el ?? -Infinity) + 300, x = (i) => (i / (n - 1)) * W, y = (v) => 6 + (1 - (v - lo) / (hi - lo)) * 62;
+  let d = '', pen = false; hs.forEach((h, i) => { if (h.level == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(h.level).toFixed(1)}`; pen = true; });
+  const mx = Math.max(0.05, ...hs.map((h) => h.qpf || 0));
+  const bars = hs.map((h, i) => (h.type === 'dry' ? '' : `<rect x="${(x(i) - W / n / 2).toFixed(1)}" width="${(W / n + 0.5).toFixed(1)}" y="${(H - Math.max(2, (h.qpf / mx) * 32)).toFixed(1)}" height="${Math.max(2, (h.qpf / mx) * 32).toFixed(1)}" class="m3${h.type}"/>`)).join('');
+  const days = hs.map((h, i) => (i && localHour(h.t, F.tz) === 0 ? `<line x1="${x(i)}" x2="${x(i)}" y1="0" y2="${H}" class="m3day"/>` : '')).join('');
+  const names = hs.map((h, i) => (localHour(h.t, F.tz) === 12 && x(i) > 30 && x(i) < 970 ? `<span style="left:${x(i) / 10}%">${esc(fmtIn(h.t, F.tz, { weekday: 'short' }))}</span>` : '')).join('');
+  m3El('m3chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${days}${bars}${el != null && lv.length ? `<line x1="0" x2="${W}" y1="${y(el)}" y2="${y(el)}" class="m3el"/>` : ''}<path d="${d}" class="m3lv"/><line id="m3cur" y1="0" y2="${H}" class="m3cur"/></svg><div class="m3days">${names}</div>`;
+}
+function m3Now() {
+  const h = M3.hs[M3.i]; if (!h) { if (M3.ready) M3.map.setLayoutProperty('snow', 'visibility', 'none'); return; }
+  const n = M3.hs.length, el = F.elev, us = !!h.grid, pre = us ? '' : 'about ';
+  m3El('m3when').textContent = fmtIn(h.t, F.tz, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric' });
+  const c = m3El('m3cur'); if (c) { const x = (M3.i / Math.max(1, n - 1)) * 1000; c.setAttribute('x1', x); c.setAttribute('x2', x); }
+  const sofar = M3.hs.slice(0, M3.i + 1).reduce((a, q) => a + (q.snow || 0), 0), rain = h.type === 'dry' || h.type === 'snow' ? 0 : h.qpf || 0;
+  const cell = (k, v) => `<div><span class="k">${k}</span><b>${v}</b></div>`;
+  m3El('m3read').innerHTML = cell('Temperature', h.temp != null ? `${Math.round(h.temp)}°F` : '–') + cell('Snow level', h.level != null ? `${pre}${(Math.round(h.level / 100) * 100).toLocaleString('en-US')} ft` : '–')
+    + cell('Snow this hour', `${inch(h.snow || 0)} in`) + cell('Rain this hour', `${rain >= 0.005 ? rain.toFixed(2) : 0} in`)
+    + cell('Gusts', h.gust != null ? `${Math.round(h.gust)} mph` : '–') + cell('Snow from now to then', `${inch(sofar)} in`);
+  let say = '';
+  if (h.level != null && el != null) { const g = Math.round((el - h.level) / 100) * 100, at = esc(current.name);
+    say = Math.abs(g) < 200 ? `The snow level is right around ${at}${h.type === 'dry' ? '' : ': expect a mix, and it can switch quickly'}.` : g > 0 ? `The snow level is ${g.toLocaleString('en-US')} ft below ${at}${h.type === 'dry' ? '' : ', so it falls as snow there'}.` : `The snow level is ${(-g).toLocaleString('en-US')} ft above ${at}${h.type === 'dry' ? '' : h.type === 'snow' ? ', but it is cold enough for snow there' : ', so mostly rain there'}.`; }
+  m3El('m3say').innerHTML = `${h.type === 'dry' ? 'Dry this hour. ' : ''}${say}`;
+  const tot = m3Totals(), hr = m3El('m3here'); if (hr) hr.textContent = tot ? `${inch(m3SnowAt(F.elev, tot))} in new` : h.temp != null ? `${Math.round(h.temp)}°F` : '';
+  const r = m3El('m3range'); r.value = M3.i; r.setAttribute('aria-valuetext', m3El('m3when').textContent);
+  cancelAnimationFrame(M3.raf); M3.raf = requestAnimationFrame(m3Draw);
+}
+// white above the snow level (stronger while it is snowing), a blue line at it
+function m3Draw() {
+  if (!M3.ready) return;
+  const h = M3.hs[M3.i], v = h?.level;
+  if (M3.mode) {
+    const hs = M3.hs.filter((q) => q.t < Date.now() + M3.mode * 864e5), st = [];
+    if (!hs.length) { M3.map.setLayoutProperty('snow', 'visibility', 'none'); return; }
+    for (let e = 0; e <= 14500; e += 250) { const c = m3Col(m3SnowAt(e, hs)); st.push(e / 3.28084 + 0.01, `rgba(${c.slice(0, 3)},${c[3].toFixed(2)})`); }
+    M3.map.setLayoutProperty('snow', 'visibility', 'visible'); M3.map.setPaintProperty('snow', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...st]); m3Sky(M3.hs[0]); return;
+  }
+  m3Sky(h);
+  if (v == null) { M3.map.setLayoutProperty('snow', 'visibility', 'none'); return; }
+  const m = Math.max(40, v / 3.28084), a = h.type === 'dry' ? 0.28 : 0.55, no = 'rgba(60,150,255,0)', ln = 'rgba(40,140,255,0.95)';
+  M3.map.setLayoutProperty('snow', 'visibility', 'visible');
+  M3.map.setPaintProperty('snow', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], m - 14, no, m - 9, ln, m + 9, ln, m + 14, `rgba(240,248,255,${a * 0.75})`, m + 500, `rgba(255,255,255,${a})`]);
+}
+function m3Go(i) { if (!M3.hs.length) return; M3.i = Math.max(0, Math.min(M3.hs.length - 1, i)); M3.t = M3.i ? M3.hs[M3.i].t : null; m3Now(); }
+function m3Stop() { clearInterval(M3.timer); M3.timer = null; const b = m3El('m3play'); b.textContent = '▶'; b.setAttribute('aria-label', 'Play the hours'); }
+m3El('m3range').addEventListener('input', (e) => { m3Stop(); m3Go(+e.target.value); });
+m3El('m3play').addEventListener('click', () => {
+  if (M3.timer) { m3Stop(); return; }
+  if (M3.i >= M3.hs.length - 1) m3Go(0);
+  const b = m3El('m3play'); b.textContent = '❚❚'; b.setAttribute('aria-label', 'Pause');
+  M3.timer = setInterval(() => { if (view !== 'map3d' || document.hidden || M3.i >= M3.hs.length - 1) { m3Stop(); return; } m3Go(M3.i + 1); }, 260);
+});
+m3El('m3prev').addEventListener('click', () => { m3Stop(); m3Go(M3.i - 1); });
+m3El('m3next').addEventListener('click', () => { m3Stop(); m3Go(M3.i + 1); });
+{ const ch = m3El('m3chart'), at = (e) => { const r = ch.getBoundingClientRect(); m3Stop(); m3Go(Math.round(((e.clientX - r.left) / r.width) * (M3.hs.length - 1))); };
+  ch.addEventListener('pointerdown', (e) => { at(e); ch.setPointerCapture?.(e.pointerId); }); ch.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') at(e); }); }
+m3El('m3tools').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.m3 === 'full') { const on = m3El('s-map3d').classList.toggle('m3full'); document.body.classList.toggle('m3lock', on); b.textContent = on ? 'Exit full screen' : 'Full screen'; M3.map?.resize(); return; }
+  if (!M3.ready) return;
+  if (b.dataset.m3 === 'home') M3.map.easeTo({ ...m3Home(current), duration: SET.motion === 'less' ? 0 : 900 });
+  if (b.dataset.m3 === 'sat' || b.dataset.m3 === 'topo') { M3.base = b.dataset.m3; for (const k of ['sat', 'topo']) { M3.map.setLayoutProperty(k, 'visibility', k === M3.base ? 'visible' : 'none'); m3El('m3tools').querySelector(`[data-m3="${k}"]`).setAttribute('aria-pressed', String(k === M3.base)); } M3.map.setLayoutProperty('shade', 'visibility', M3.base === 'sat' ? 'visible' : 'none'); }
+  if (b.dataset.m3 === 'slope' || b.dataset.m3 === 'aspect') { const on = b.getAttribute('aria-pressed') !== 'true';
+    for (const k of ['slope', 'aspect']) { const v = on && k === b.dataset.m3; m3El('m3tools').querySelector(`[data-m3="${k}"]`).setAttribute('aria-pressed', String(v)); M3.map.setLayoutProperty(k, 'visibility', v ? 'visible' : 'none'); m3El(`m3${k}key`).hidden = !v; } }
+});
+m3El('m3modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; m3Stop(); M3.mode = +b.dataset.days; m3El('m3modes').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); m3Totals(); m3Now(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('m3lock')) m3El('m3tools').querySelector('[data-m3="full"]').click(); });
 // ---------- map: NWS warnings, and a quick forecast for any point you tap ----------
 let wmap = null;
 const zoneGeo = {};
