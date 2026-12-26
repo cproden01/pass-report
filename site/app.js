@@ -2445,7 +2445,7 @@ applyNavOrder();
   const end = () => {
     stop();
     if (!drag) return;
-    drag.classList.remove('navdrag'); n.classList.remove('navsorting'); drag = null; swallow = true; setTimeout(() => { swallow = false; }, 350); navEdges();
+    drag.classList.remove('navdrag'); n.classList.remove('navsorting'); drag = null; swallow = true; setTimeout(() => { swallow = false; }, 120); navEdges();
     saveNavFromMenu();
   };
   n.addEventListener('pointerup', end); n.addEventListener('pointercancel', end);
