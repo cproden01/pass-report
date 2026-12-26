@@ -3354,7 +3354,7 @@ document.addEventListener('click', async (e) => {
     <button type="button" role="menuitem" data-s="copy"><b>Copy link</b></button>
     <a role="menuitem" href="sms:?&body=${enc(`${APP_TEXT} ${APP_URL}`)}"><b>Text message</b></a>
     <a role="menuitem" href="mailto:?subject=${enc('Pass Report')}&body=${enc(`${APP_TEXT}\n\n${APP_URL}`)}"><b>Email</b></a>`;
-  document.body.append(m);
+  (b.closest('dialog') || document.body).append(m); // inside Settings, so it shows above it
   const r = b.getBoundingClientRect();
   m.style.top = `${r.bottom + 8}px`; m.style.left = `${Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
   m.addEventListener('click', async (ev) => {
@@ -3584,7 +3584,7 @@ function settingsHTML() {
   const places = allPlaces();
   const checks = store.get('rw.checks', []).length;
   const tab = store.get('rw.settab', 'look');
-  return `<div class="shead"><h2>Settings</h2><button type="button" class="icon" id="setclose" aria-label="Close settings">✕</button></div>
+  return `<div class="shead"><h2>Settings</h2><div class="sheadbtns"><button id="shareapp" class="icon" type="button" aria-label="Share this app" title="Share this app"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button><button type="button" class="icon" id="setclose" aria-label="Close settings">✕</button></div></div>
     <div class="sgrid"><nav class="snav" aria-label="Settings groups">${SET_GROUPS.map(([k, n, d]) => `<button type="button" data-stab="${k}" aria-current="${k === tab}"><b>${esc(n)}</b><small>${esc(d)}</small></button>`).join('')}</nav><div class="spane">
     <section data-g="look"><h3>Color</h3><div class="swatches">${THEMES.map(([k, n, c]) => `<label class="sw"><input type="radio" name="theme" value="${k}"${SET.theme === k ? ' checked' : ''}><i style="background:${c}"></i><span>${n}</span></label>`).join('')}</div></section>
     <section data-g="look"><h3>Appearance</h3><div class="sseg">${opt('mode', 'auto', 'Match my device')}${opt('mode', 'light', 'Light')}${opt('mode', 'dark', 'Dark')}</div>

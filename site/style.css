@@ -851,3 +851,5 @@ details.ufold>summary:hover{background:color-mix(in srgb,var(--brandlt) 10%,tran
 #selmenu .fname .fbtns{display:flex;gap:6px}
 #selmenu .fname .fbtns button{padding:8px 14px;border:1px solid var(--line)}
 #selmenu .fname .fsave{background:color-mix(in srgb,var(--brandlt) 22%,transparent)!important}
+.settings .sheadbtns{display:flex;gap:8px;align-items:center}
+.settings .shead{padding-bottom:12px}
