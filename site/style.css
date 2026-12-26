@@ -845,3 +845,9 @@ details.ufold>summary:hover{background:color-mix(in srgb,var(--brandlt) 10%,tran
   .bar>.icon{width:38px;height:38px;border-radius:9px}
   .bar>.icon svg{width:19px;height:19px}
 }
+#selmenu .fname{display:flex;flex-direction:column;gap:8px;padding:8px 10px}
+#selmenu .fname label{display:flex;flex-direction:column;gap:6px;font-size:15px}
+#selmenu .fname input{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+#selmenu .fname .fbtns{display:flex;gap:6px}
+#selmenu .fname .fbtns button{padding:8px 14px;border:1px solid var(--line)}
+#selmenu .fname .fsave{background:color-mix(in srgb,var(--brandlt) 22%,transparent)!important}

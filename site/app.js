@@ -2678,7 +2678,7 @@ function applyFolds(card) {
     for (const g of groups) {
       const d = document.createElement('details');
       d.className = `more ${FOLD_SKIP}`; d.dataset.fold = r.id; if (foldOpen.has(r.id)) d.open = true;
-      d.innerHTML = '<summary>More detail</summary>';
+      d.innerHTML = `<summary>${esc(r.name || 'More detail')}</summary>`;
       g[0].before(d); g.forEach((e) => d.append(e));
     }
   }
@@ -2696,6 +2696,7 @@ const applyAllFolds = () => { const ids = new Set(foldRules().map((r) => r.card)
   foldObs.observe(document.querySelector('main.grid') || document.body, { childList: true, subtree: true });
 }
 document.addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset?.fold) return; if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold); }, true);
+function setFoldName(id, name) { store.set('rw.folds', foldRules().map((r) => (r.id === id ? { ...r, name: name || undefined } : r))); }
 function unfold(d) { const card = d.closest('.card'); store.set('rw.folds', foldRules().filter((r) => r.id !== d.dataset.fold)); foldOpen.delete(d.dataset.fold); applyFolds(card); drawFoldCount(); }
 // what the highlight covers: whole paragraphs, lines, tables or lists (never half a table)
 function selBlocks(range) {
@@ -2732,11 +2733,26 @@ document.addEventListener('click', (e) => { if (e.target.id !== 'foldreset') ret
   const pill = document.createElement('button'); pill.id = 'selpill'; pill.type = 'button'; pill.textContent = 'Options'; pill.hidden = true; document.body.append(pill);
   let cur = null;
   const hide = () => { menu.hidden = true; cur = null; };
-  const place = (x, y) => { menu.hidden = false; const w = menu.offsetWidth, h = menu.offsetHeight; menu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`; menu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`; };
+  let lastXY = [0, 0];
+  const place = (x, y) => { lastXY = [x, y]; menu.hidden = false; const w = menu.offsetWidth, h = menu.offsetHeight; menu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`; menu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`; };
   // the menu for one of your folds: the only way to remove it, so it can't be hit by accident
+  var renameFold = (d, b) => {
+    const rule = foldRules().find((x) => x.id === d.dataset.fold); if (!rule) return;
+    menu.innerHTML = `<form class="fname"><label><b>Name for this fold</b><input type="text" maxlength="40" value="${esc(rule.name || '')}" placeholder="More detail" autocomplete="off" spellcheck="false"></label>
+      <div class="fbtns"><button type="submit" class="fsave"><b>Save</b></button><button type="button" data-m="cancel"><b>Cancel</b></button></div><span class="small muted">Leave it empty for "More detail".</span></form>`;
+    place(...lastXY); cur = { fold: d, renaming: true };
+    const inp = menu.querySelector('input'); inp.focus(); inp.select();
+    menu.querySelector('form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const nm = inp.value.trim(), card = d.closest('.card');
+      setFoldName(rule.id, nm === 'More detail' ? '' : nm); hide(); applyFolds(card);
+    });
+  };
   const foldMenu = (d, x, y) => {
     cur = { fold: d };
-    menu.innerHTML = `<button type="button" role="menuitem" data-m="unfold"><b>Stop folding this</b><span>Show it always, without the "More detail" link</span></button>
+    const rule = foldRules().find((x) => x.id === d.dataset.fold);
+    menu.innerHTML = `<button type="button" role="menuitem" data-m="rename"><b>Rename</b><span>Now: "${esc(rule?.name || 'More detail')}"</span></button>
+      <button type="button" role="menuitem" data-m="unfold"><b>Stop folding this</b><span>Show it always, without the "More detail" link</span></button>
       <button type="button" role="menuitem" data-m="cancel"><b>Cancel</b></button>`;
     place(x, y);
   };
@@ -2764,13 +2780,14 @@ document.addEventListener('click', (e) => { if (e.target.id !== 'foldreset') ret
   menu.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-m]'); if (!b || !cur) return;
     const c = cur; hide(); pill.hidden = true;
+    if (b.dataset.m === 'rename' && c.fold) { renameFold(c.fold, b); return; }
     if (b.dataset.m === 'unfold' && c.fold) unfold(c.fold);
     else if (b.dataset.m === 'fold' && c.blocks) { addFold(c.blocks); getSelection()?.removeAllRanges(); }
     else if (b.dataset.m === 'copy') { try { await navigator.clipboard.writeText(c.txt); } catch {} }
     else if (b.dataset.m === 'ask') askClaude(`About this part of the page: "${c.txt.slice(0, 600)}". What does it mean for me, and how sure is it?`, 'From a highlight');
   });
   document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target)) hide(); if (e.target !== pill) pill.hidden = true; }, true);
-  addEventListener('scroll', () => { hide(); pill.hidden = true; }, { passive: true });
+  addEventListener('scroll', () => { if (cur?.renaming) return; hide(); pill.hidden = true; }, { passive: true }); // the phone keyboard scrolls the page while you type a name
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
   // phones have no right-click: after you finish a highlight, an Options button appears under it
   let t = 0;
