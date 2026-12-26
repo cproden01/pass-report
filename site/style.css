@@ -759,3 +759,5 @@ body.nocoast #s-cwind,body.nocoast #s-baro,body.nocoast #s-humid,body.nocoast #s
 #s-fresh h3{font-size:15px;margin:16px 0 6px}#s-fresh h3:first-child{margin-top:4px}
 .srclist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .srclist .fresh{color:light-dark(#1e6b3a,#7fd49b)}
+
+.surge{margin:8px 0}.surge p{margin:4px 0}.stab{max-width:520px;margin:6px 0}.stab td,.stab th{white-space:nowrap}

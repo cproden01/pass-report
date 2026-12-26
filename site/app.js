@@ -3698,6 +3698,51 @@ const surgeAt = (id) => cached(`surge${id}`, 15 * 60e3, async () => {
   const hr = pairs.filter((x) => x.t > last.t - 3600e3);
   return { r: hr.reduce((a, x) => a + x.r, 0) / hr.length, t: last.t };
 });
+// recent high tides at the live gauge: what the table said and what the water actually did
+const gaugeHighs = (id) => cached(`gh${id}`, 15 * 60e3, async () => {
+  const now = Date.now(), from = now - 60 * 3600e3;
+  const [pr, ob] = await Promise.all([getJSON(tideUrl(`product=predictions&station=${id}&begin_date=${gmtStr(from)}&end_date=${gmtStr(now + 40 * 3600e3)}&datum=MLLW&interval=hilo`)),
+    getJSON(tideUrl(`product=water_level&station=${id}&begin_date=${gmtStr(from)}&end_date=${gmtStr(now)}&datum=MLLW`))]);
+  const obs = (ob.data || []).filter((x) => x.v !== '').map((x) => [gmtParse(x.t), +x.v]);
+  const lastObs = obs.at(-1)?.[0] || 0;
+  const hs = (pr.predictions || []).filter((x) => x.type === 'H').map((x) => ({ t: gmtParse(x.t), pred: +x.v }));
+  const past = hs.filter((h) => h.t + 90 * 60e3 <= lastObs).map((h) => {
+    const w = obs.filter(([t]) => Math.abs(t - h.t) <= 90 * 60e3);
+    if (w.length < 20) return null; // too many gaps to trust the peak
+    const m = w.reduce((a, b) => (b[1] > a[1] ? b : a));
+    return { ...h, obs: m[1], obsT: m[0], diff: m[1] - h.pred };
+  }).filter(Boolean);
+  return { past, next: hs.filter((h) => h.t > now) };
+});
+function surgeHtml(gh, sg, surgeNow, gauge, ex, now, when) {
+  if (!gauge) return '';
+  const g = gauge[1], recent = (gh?.past || []).slice(-3);
+  const avg = recent.length ? recent.reduce((a, h) => a + h.diff, 0) / recent.length : null;
+  const off = avg ?? surgeNow; // a typical miss over the last few highs is steadier than the last hour alone
+  // keep our own estimate for the gauge's next highs, to check the method once the water comes in
+  if (gh && avg != null) {
+    const log = store.get('rw.surgeLog', {});
+    for (const h of gh.next) if (h.t - now > 2 * 3600e3 && h.t - now < 30 * 3600e3 && !log[`${gauge[0]}:${h.t}`]) log[`${gauge[0]}:${h.t}`] = { pred: h.pred, est: h.pred + avg, made: now };
+    for (const k of Object.keys(log)) if (now - +k.split(':')[1] > 10 * 864e5) delete log[k];
+    store.set('rw.surgeLog', log);
+  }
+  const log = store.get('rw.surgeLog', {});
+  const checked = (gh?.past || []).map((h) => ({ h, e: log[`${gauge[0]}:${h.t}`] })).filter((x) => x.e).slice(-3);
+  const soon = ex.filter((e) => e.hi && e.t > now && e.t < now + 36 * 3600e3).slice(0, 3);
+  const big = off != null && Math.abs(off) >= 0.25;
+  const fmtD = (d) => `${d > 0 ? '+' : d < 0 ? '−' : ''}${tideFt(Math.abs(d))}`;
+  return `<div class="surge${off != null && off >= 0.5 ? ' warnline' : ''}">
+    ${recent.length ? `<p><b>${big ? `The last ${recent.length} high tides at ${esc(g)} came in ${off > 0 ? 'above' : 'below'} the table` : `The last ${recent.length} high tides at ${esc(g)} matched the table`}</b>${big ? `, by ${fmtD(off)} on average` : ` within ${tideFt(0.25)}`}${big && off > 0 ? ': low pressure and wind are piling water up' : ''}.
+      ${surgeNow != null ? `<span class="small muted">Right now it is running ${fmtD(surgeNow)}.</span>` : ''}</p>`
+    : surgeNow != null ? `<p><b>The sea is running ${fmtD(surgeNow)} ${surgeNow > 0 ? 'above' : 'below'} the tide table</b> at ${esc(g)} right now.</p>` : ''}
+    ${soon.length && off != null ? `<table class="ptab ctab stab"><thead><tr><th>High tide here</th><th>Table</th><th>Likely</th></tr></thead><tbody>${soon.map((e) => `<tr><th>${esc(when(e.t))}</th><td>${tideFt(e.v)}</td><td><b>${big ? tideFt(e.v + off) : tideFt(e.v)}</b></td></tr>`).join('')}</tbody></table>
+      <p class="small muted">"Likely" adds ${esc(g)}'s recent difference to this station's table. No gauge measures the water here, so this is an estimate: surge is usually close across Puget Sound, a strong onshore wind can add a few inches at the beach, and waves run up higher than the still-water level.</p>` : ''}
+    ${recent.length ? `<details class="more"><summary>Predicted vs measured at ${esc(g)}${checked.length ? ', and how the estimates did' : ''}</summary>
+      <table class="ptab ctab stab"><thead><tr><th>High tide at ${esc(g)}</th><th>Table</th><th>Measured</th><th>Difference</th>${checked.length ? '<th>We estimated</th>' : ''}</tr></thead><tbody>
+      ${(gh.past || []).slice(-6).reverse().map((h) => { const e = log[`${gauge[0]}:${h.t}`]; return `<tr><th>${esc(when(h.obsT))}</th><td>${tideFt(h.pred)}</td><td>${tideFt(h.obs)}</td><td><b>${fmtD(h.diff)}</b></td>${checked.length ? `<td>${e ? `${tideFt(e.est)} <span class="small muted">(off ${tideFt(Math.abs(e.est - h.obs))})</span>` : '–'}</td>` : ''}</tr>`; }).join('')}</tbody></table>
+      <p class="small muted">NOAA's live ${esc(g)} gauge (6-minute readings); "measured" is the highest reading within 90 minutes of the predicted high. ${checked.length ? '"We estimated" is what this page predicted for that high, at least 2 hours ahead, using the same method.' : 'From the next high on, this also shows how close the estimate came, once the water is measured.'}</p></details>` : ''}
+  </div>`;
+}
 // smooth curve between NOAA's highs and lows (half a cosine wave, the usual way to fill in between them)
 const tideAt = (td, t) => {
   const c = td.curve;
@@ -3837,7 +3882,7 @@ async function loadCoast() {
   set('s-tide', '<p class="loading">Reading NOAA tide tables</p>');
   const gauge = p.coast?.gauge ? GAUGES.find((g) => g[0] === p.coast.gauge) : GAUGES.slice().sort((a, b) => km(p.lat, p.lon, a[2], a[3]) - km(p.lat, p.lon, b[2], b[3]))[0];
   const gaugeNear = gauge && km(p.lat, p.lon, gauge[2], gauge[3]) < 120;
-  const [td, sg, alerts, marine] = await Promise.all([tideData(st.id).catch(() => null), gaugeNear ? surgeAt(gauge[0]).catch(() => null) : null,
+  const [td, sg, gh, alerts, marine] = await Promise.all([tideData(st.id).catch(() => null), gaugeNear ? surgeAt(gauge[0]).catch(() => null) : null, gaugeNear ? gaugeHighs(gauge[0]).catch(() => null) : null,
     getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).catch(() => null), marineZone(p).catch(() => null)]);
   if (t !== token) return;
   F.marine = marine;
@@ -3854,7 +3899,6 @@ async function loadCoast() {
   const inH = (ms) => { const m = Math.round((ms - now) / 60e3); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
   const nextHi = ex.find((e) => e.t > now && e.hi), nextLo = ex.find((e) => e.t > now && !e.hi);
   const surgeNow = sg && Math.abs(sg.r) >= 0.25 ? sg.r : null;
-  const soonHi = ex.filter((e) => e.hi && e.t > now && e.t < now + 18 * 3600e3);
   const days = [];
   for (const e of ex.filter((e) => e.t > now - 12 * 3600e3)) { const k = dayKey(e.t, tz); let d = days.find((x) => x.k === k); if (!d) days.push(d = { k, t: e.t, ex: [] }); d.ex.push(e); }
   const big = ex.filter((e) => e.t > now && e.t < now + 7 * 864e5 && e.hi && mh != null && e.v >= mh + 1);
@@ -3864,10 +3908,7 @@ async function loadCoast() {
       ${nextHi ? `<div><span class="k">Next high</span><b>${esc(fmtIn(nextHi.t, tz, { hour: 'numeric', minute: '2-digit' }))}</b><span class="small">${tideFt(nextHi.v)} · in ${esc(inH(nextHi.t))}</span>${king(nextHi.v)}</div>` : ''}
       ${nextLo ? `<div><span class="k">Next low</span><b>${esc(fmtIn(nextLo.t, tz, { hour: 'numeric', minute: '2-digit' }))}</b><span class="small">${tideFt(nextLo.v)} · in ${esc(inH(nextLo.t))}</span></div>` : ''}
     </div>
-    ${surgeNow != null ? `<p class="${surgeNow >= 0.5 ? 'warnline' : ''}"><b>The sea is running ${tideFt(Math.abs(surgeNow))} ${surgeNow > 0 ? 'above' : 'below'} the tide table</b> right now at ${esc(gauge[1])} (NOAA live gauge)${surgeNow > 0 ? ', from low pressure and wind piling water up' : ''}.
-      ${soonHi.length ? `If it holds, the high${soonHi.length > 1 ? 's' : ''} here could reach about ${soonHi.map((e) => `<b>${tideFt(e.v + surgeNow)}</b> at ${esc(when(e.t))} (table: ${tideFt(e.v)})`).join(', and ')}.` : ''}
-      <span class="small muted">Saratoga Passage usually runs close to Seattle; this is an estimate, not a measurement at the beach.</span></p>`
-    : sg ? `<p class="small">The live gauge at ${esc(gauge[1])} matches the tide table within ${tideFt(0.25)} right now, so the times and heights below should hold.</p>` : ''}
+    ${surgeHtml(gh, sg, surgeNow, gauge, ex, now, when)}
     ${tideSvg(td, mh, tz, now - 4 * 3600e3, now + 44 * 3600e3)}
     <div class="tdays">${days.slice(0, 4).map((d) => `<div><h3>${esc(fmtIn(d.t, tz, { weekday: 'long', month: 'short', day: 'numeric' }))}</h3><ul>${d.ex.map((e) =>
       `<li class="${e.t < now ? 'past' : ''}"><span class="hl ${e.hi ? 'h' : 'l'}">${e.hi ? 'High' : 'Low'}</span><b>${esc(fmtIn(e.t, tz, { hour: 'numeric', minute: '2-digit' }))}</b> ${tideFt(e.v)} ${e.hi ? king(e.v) : e.v < 0 ? '<span class="tag">Minus tide</span>' : ''}</li>`).join('')}</ul></div>`).join('')}</div>
