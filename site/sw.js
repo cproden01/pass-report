@@ -1,6 +1,6 @@
 // Pass Report offline copy. Pages and data come from the network first; with no signal
 // (a dead zone on the pass) the last good copy is served, marked with the time it was saved.
-const SHELL = 'shell-v82', DATA = 'data-v1';
+const SHELL = 'shell-v83', DATA = 'data-v1';
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'mountains.js', 'data/snotel-stations.json', 'data/oregon-roads.json', 'data/oregon-passes.json', 'data/routes.json', 'data/tide-stations.json', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
 const KEEP_DAYS = 4;
 
@@ -20,6 +20,14 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+// outside requests that carry the time in the address (observations since 27 h ago, SNOTEL from 4 days ago…) are saved
+// without it, so the newest copy is what comes back offline, whatever time it is now
+const TIME_PARAMS = ['start', 'end', 'sdate', 'edate', 'beginDate', 'endDate', 'start_date', 'end_date', 'begin_date', 't'];
+function dataKey(url) {
+  const u = new URL(url); let cut = false;
+  for (const k of TIME_PARAMS) if (u.searchParams.has(k)) { u.searchParams.delete(k); cut = true; }
+  return cut ? new Request(u.href) : null;
+}
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function stamp(res) {
   const h = new Headers(res.headers); h.set('x-saved-at', String(Date.now()));
@@ -38,7 +46,7 @@ self.addEventListener('fetch', (e) => {
   const same = url.origin === location.origin;
   const isData = same ? url.pathname.includes('/data/') : true;
   const cacheName = same && !isData ? SHELL : DATA;
-  const key = same ? new Request(url.origin + url.pathname) : req; // our own files: ignore ?t= cache busters
+  const key = same ? new Request(url.origin + url.pathname) : dataKey(req.url) || req; // our own files: ignore ?t= cache busters
   e.respondWith((async () => {
     try {
       const res = await withTimeout(fetch(req), same && !isData ? 6000 : 14000);
@@ -50,7 +58,7 @@ self.addEventListener('fetch', (e) => {
     } catch (err) {
       // the page files themselves aren't "saved data": serve them without the offline mark
       if (same && !isData) { const hit = await caches.match(key, { cacheName: SHELL }) || await caches.match(new Request(url.origin + url.pathname.replace(/[^/]*$/, 'index.html')), { cacheName: SHELL }); if (hit) return hit; }
-      const old = await fromCache(DATA, key);
+      const old = await fromCache(DATA, key, { ignoreVary: true });
       if (old) return old;
       throw err;
     }
