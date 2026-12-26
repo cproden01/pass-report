@@ -61,7 +61,7 @@ const PRESETS = [
   { id: 'mthood', name: 'Mt Hood / Government Camp', sub: 'US 26 · Oregon', lat: 45.3018, lon: -121.7537, elevFt: 4000,
     tc: 'mt-hood', state: 'OR' },
   { id: 'bellsbeach', name: 'Bells Beach', sub: 'Whidbey Island · Washington', lat: 48.0768, lon: -122.469, elevFt: 20, state: 'WA',
-    coast: { tide: '9447856', face: 45, gauge: '9447130',
+    coast: { tide: '9447883', compare: '9447856', face: 45, gauge: '9447130',
       marks: [[131, 'toward Langley', 'from the Langley side'], [50, 'across the water toward Camano Island', 'from across the water (Camano Island)'], [212, 'over the island toward Freeland', 'off the island (Freeland side)'], [292, 'toward Greenbank', 'from the Greenbank side'], [325, 'up Saratoga Passage', 'down the Passage from the north'], [118, 'toward Everett', 'from Everett and Possession Sound']] } }
 ];
 
@@ -2546,9 +2546,57 @@ function summarize(p) {
     <details class="more"><summary>More detail</summary><dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>
     <p class="small muted">A guide, not a guarantee. Check the official road report before you leave. <button type="button" class="linkish" data-goto-nav="snow">Snow in detail</button></p>`);
   // freshness
-  const src = (F.src || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
-  set('s-fresh', `<ul class="list small">${src.map((s) => `<li><b>${esc(s.name)}</b>${s.at ? `Updated ${esc(ago(s.at))} (${esc(fmtTime(s.at))})` : ''}${s.note ? ` ${esc(s.note)}` : ''}</li>`).join('')}</ul>
-    <p class="small muted">This page reloads everything every 10 minutes while it is open, and whenever you come back to it after 10 minutes away. The Oregon copy is refreshed by GitHub about every 30 minutes (later when GitHub is busy).</p>`);
+  drawSources();
+}
+// every source the app reads, grouped by the page that shows it; "loaded" times come from what this place actually used
+const SOURCES = [
+  ['Today', [
+    ['NWS gridded forecast', 'hourly temperature, wind, gusts, humidity, snow and snow level (US)', 'https://www.weather.gov/documentation/services-web-api', /NWS gridded/],
+    ['Open-Meteo weather models', 'GFS, ECMWF, Canadian GEM, German ICON and the NBM blend; the forecast outside the US', 'https://open-meteo.com/', /Open-Meteo models/],
+    ['NWS alerts', 'warnings, watches and advisories for the spot', 'https://alerts.weather.gov/', /^NWS alerts/],
+    ['Road rating', "this app's own 0 to 10 score from the crew report, chain rules and the next 3 hours of snow", null, null]]],
+  ['Road', [
+    ['ODOT TripCheck', 'Oregon crew reports, chain rules, road sensors, cameras, crashes and closures (copied by GitHub about every 40 minutes)', 'https://tripcheck.com/', /ODOT/],
+    ['WSDOT', 'Washington pass reports, road alerts and crashes, road sensors and cameras', 'https://wsdot.com/travel/real-time/mountainpasses', /WSDOT/],
+    ['DriveBC (Open511)', 'British Columbia road events and closures', 'https://www.drivebc.ca/', /DriveBC/],
+    ['Google Maps traffic', 'live traffic speeds (a link only; no free DOT feed has them)', 'https://www.google.com/maps', null]]],
+  ['Weather', [
+    ['NWS forecast text and forecaster discussion', 'the forecasters\' words for the spot and their reasoning', 'https://forecast.weather.gov/', /NWS forecast text|discussion/],
+    ['NWS radar', 'the radar loop', 'https://radar.weather.gov/', null],
+    ['NWS Winter Storm Severity Index (WPC)', 'how disruptive a winter storm will be', 'https://www.wpc.ncep.noaa.gov/wwd/wssi/wssi.php', /Severity/],
+    ['Open-Meteo, every model', 'the 10-day model spread', 'https://open-meteo.com/', /Open-Meteo models/],
+    ['Environment Canada', 'forecasts and alerts in Canada', 'https://weather.gc.ca/', /Environment Canada/]]],
+  ['Snow report', [
+    ['Open-Meteo models', 'snow coming and past snow at each place, by elevation, snow level', 'https://open-meteo.com/', /Open-Meteo models/],
+    ['GEFS and ECMWF ensembles (Open-Meteo)', 'the odds of different snow amounts', 'https://open-meteo.com/en/docs/ensemble-api', /Ensembles/],
+    ['NRCS SNOTEL', 'measured snow depth and snow water at mountain sensors', 'https://www.nrcs.usda.gov/resources/data-and-reports/snow-and-water-interactive-map', /SNOTEL/],
+    ['NWS co-op and CoCoRaHS (ACIS)', 'daily snowfall measured by observers', 'https://www.cocorahs.org/', /ACIS/],
+    ['Forecast check', "this app's own record of how past forecasts compared with what fell", null, null]]],
+  ['Avalanche', [
+    ['avalanche.org', 'US avalanche centers (NWAC, COAA and others): danger ratings and problems', 'https://avalanche.org/', /avalanche forecast/],
+    ['Avalanche Canada', 'avalanche forecasts in Canada', 'https://avalanche.ca/', /avalanche forecast/],
+    ['USGS 3DEP elevation', 'slope-angle shading on the map', 'https://www.usgs.gov/3d-elevation-program', null]]],
+  ['Backpacking', [
+    ['Open-Meteo', 'the forecast at your camp and high point, and air quality', 'https://open-meteo.com/', null],
+    ['NIFC wildfire perimeters', 'current fire outlines near your trip', 'https://data-nifc.opendata.arcgis.com/', null],
+    ['USGS', 'ground elevation and the topo map', 'https://www.usgs.gov/programs/national-geospatial-program/national-map', null]]],
+  ['Coast', [
+    ['NOAA tide predictions', 'high and low tides and the tide curve at the nearest NOAA station (Greenbank for Bells Beach)', 'https://tidesandcurrents.noaa.gov/', /NOAA tide/],
+    ['NOAA live water level', 'how far the sea is running above or below the tide table (Seattle gauge for Puget Sound)', 'https://tidesandcurrents.noaa.gov/stationhome.html?id=9447130', /NOAA live/],
+    ['NWS marine forecast and alerts', 'wind and waves on the water, small craft and gale warnings, coastal flooding', 'https://www.weather.gov/sew/marine', /marine forecast/],
+    ['NWS gridded forecast', 'wind speed, gusts and direction, and humidity at the spot', 'https://www.weather.gov/documentation/services-web-api', /NWS gridded/],
+    ['NWS station observations', 'the barometer and measured humidity (the nearest airport, Paine Field for Bells Beach)', 'https://www.weather.gov/', /station observations/],
+    ['Open-Meteo', 'the pressure forecast, the past week, sunrise and sunset', 'https://open-meteo.com/', /Open-Meteo \(pressure/],
+    ['USGS', 'the wind map', 'https://www.usgs.gov/programs/national-geospatial-program/national-map', null]]],
+  ['Everywhere', [
+    ['Open-Meteo geocoding', 'the place search', 'https://open-meteo.com/en/docs/geocoding-api', null],
+    ['GitHub Pages', 'hosts this app and the Oregon road copy', 'https://github.com/', null]]]];
+function drawSources() {
+  const src = F.src || [];
+  const used = (re) => (re ? src.filter((x) => re.test(x.name)).sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null);
+  set('s-fresh', `${SOURCES.map(([pg, list]) => `<h3>${esc(pg)}</h3><ul class="srclist">${list.map(([n, what, url, re]) => { const u = used(re);
+    return `<li><b>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)}</b> <span class="muted">${esc(what)}</span>${u ? `<br><span class="small fresh">${esc(u.name)}${u.at ? `: updated ${esc(ago(u.at))}` : ''}${u.note ? ` ${esc(u.note)}` : ''}</span>` : ''}</li>`; }).join('')}</ul>`).join('')}
+    <p class="small muted">Green lines show what ${esc(current?.name || 'this place')} used and how fresh it is. The app reloads everything every 10 minutes while it is open, and when you come back after 10 minutes away.</p>`);
 }
 
 // the forecasters' key messages or synopsis, first paragraph only
@@ -3595,6 +3643,32 @@ const windSide = (from, face) => {
     : d <= 110 ? ['ws-along', 'Alongshore', 'blowing along the beach'] : ['ws-off', 'Offshore', 'blowing off the land, so the water near shore stays calmer'];
 };
 let tideStations = null, powderRows = null;
+// charts you can drag along: the line follows your finger and the reading shows below
+const SCRUB = new Map();
+const scrubG = (x, y, top, bot) => `<g class="scrub"><line class="sline" x1="${x}" x2="${x}" y1="${top}" y2="${bot}"/><line class="shit" x1="${x}" x2="${x}" y1="${top}" y2="${bot}"/>
+  <circle class="shandle" cx="${x}" cy="${top + 2}" r="7"/><circle class="sdot" cx="${x}" cy="${y ?? -99}" r="5"/></g>`;
+function scrubTo(id, t, keep) {
+  const c = SCRUB.get(id), svg = document.getElementById(id); if (!c || !svg) return;
+  t = Math.max(c.t0, Math.min(c.t1, t));
+  const v = c.val(t), x = c.pl + (t - c.t0) / (c.t1 - c.t0) * (c.W - c.pl - c.pr);
+  svg.querySelectorAll('.scrub line').forEach((l) => { l.setAttribute('x1', x); l.setAttribute('x2', x); });
+  svg.querySelector('.shandle')?.setAttribute('cx', x);
+  const d = svg.querySelector('.sdot'); if (d) { d.setAttribute('cx', x); d.setAttribute('cy', v ? c.y(v.v) : -99); }
+  const out = document.getElementById(`${id}-out`);
+  const isNow = Math.abs(t - Date.now()) < 10 * 60e3;
+  if (out) out.innerHTML = `${v ? v.html : '<span class="muted">No reading at that time.</span>'} ${isNow ? '<span class="small muted">· now. Drag the line to read any time.</span>' : '<button type="button" class="linkbtn" data-scrubnow="' + id + '">Back to now</button>'}`;
+}
+function initScrub(id) { scrubTo(id, Date.now()); }
+(() => {
+  let drag = null;
+  const at = (e, svg) => { const c = SCRUB.get(svg.id), r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * c.W; return c.t0 + (vx - c.pl) / (c.W - c.pl - c.pr) * (c.t1 - c.t0); };
+  document.addEventListener('pointerdown', (e) => { const svg = e.target.closest?.('.scrubsvg'); if (!svg || !SCRUB.has(svg.id)) return; drag = svg; svg.setPointerCapture?.(e.pointerId); scrubTo(svg.id, at(e, svg)); });
+  document.addEventListener('pointermove', (e) => { if (drag) scrubTo(drag.id, at(e, drag)); });
+  const end = () => { drag = null; };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-scrubnow]'); if (b) scrubTo(b.dataset.scrubnow, Date.now()); });
+  document.addEventListener('keydown', (e) => { const svg = e.target.closest?.('.scrubsvg'); if (!svg || !/Arrow(Left|Right)/.test(e.key)) return; const c = SCRUB.get(svg.id); c.cur = (c.cur ?? Date.now()) + (e.key === 'ArrowRight' ? 1 : -1) * 3600e3; scrubTo(svg.id, c.cur); e.preventDefault(); });
+})();
 const tideList = () => (tideStations ||= getJSON('data/tide-stations.json').then((d) => d.stations).catch(() => { tideStations = null; return []; }));
 async function coastSpot(p) {
   const near = (await tideList()).map(([id, name, lat, lon]) => ({ id, name, lat, lon, d: km(p.lat, p.lon, lat, lon) })).filter((s) => s.d < 25).sort((a, b) => a.d - b.d).slice(0, 4);
@@ -3608,7 +3682,9 @@ const tideData = (id) => cached(`tide${id}`, 60 * 60e3, async () => {
     getJSON(`${NOAA}/mdapi/prod/webapi/stations/${id}/datums.json?units=english`).catch(() => null)]);
   if (!hl?.predictions?.length) throw new Error('no tides');
   const dv = (n) => dm?.datums?.find((x) => x.name === n)?.value;
-  return { ex: hl.predictions.map((x) => ({ t: gmtParse(x.t), v: +x.v, hi: x.type === 'H' })),
+  // harmonic stations also give the whole curve every 6 minutes; the others only highs and lows
+  const cv = await getJSON(tideUrl(`product=predictions&station=${id}&begin_date=${gmtStr(from).slice(0, 8)}&range=96&datum=MLLW&interval=6`)).catch(() => null);
+  return { curve: cv?.predictions?.length ? cv.predictions.map((x) => [gmtParse(x.t), +x.v]) : null, ex: hl.predictions.map((x) => ({ t: gmtParse(x.t), v: +x.v, hi: x.type === 'H' })),
     mhhw: dv('MHHW') != null && dv('MLLW') != null ? dv('MHHW') - dv('MLLW') : null, mllw0: 0 };
 });
 // how far the sea is running above (+) or below the tide table right now, at the nearest live gauge
@@ -3623,19 +3699,23 @@ const surgeAt = (id) => cached(`surge${id}`, 15 * 60e3, async () => {
   return { r: hr.reduce((a, x) => a + x.r, 0) / hr.length, t: last.t };
 });
 // smooth curve between NOAA's highs and lows (half a cosine wave, the usual way to fill in between them)
-const tideAt = (ex, t) => {
+const tideAt = (td, t) => {
+  const c = td.curve;
+  if (c && t >= c[0][0] && t <= c.at(-1)[0]) { const k = Math.min(c.length - 1, Math.max(1, Math.ceil((t - c[0][0]) / 360e3))); const [ta, va] = c[k - 1], [tb, vb] = c[k]; return tb === ta ? va : va + (vb - va) * (t - ta) / (tb - ta); }
+  const ex = td.ex;
   const i = ex.findIndex((e) => e.t > t);
   if (i <= 0) return null;
   const a = ex[i - 1], b = ex[i], f = (t - a.t) / (b.t - a.t);
   return a.v + (b.v - a.v) * (1 - Math.cos(Math.PI * f)) / 2;
 };
-function tideSvg(ex, mhhw, tz, t0, t1) {
+function tideSvg(td, mhhw, tz, t0, t1) {
+  const ex = td.ex;
   const W = innerWidth < 700 ? 420 : 720, Hh = 170, pl = 34, pr = 8, pt = 12, pb = 24;
   const vals = ex.filter((e) => e.t > t0 - 9 * 3600e3 && e.t < t1 + 9 * 3600e3).map((e) => e.v);
   const lo = Math.floor(Math.min(...vals, 0)), hi = Math.ceil(Math.max(...vals, mhhw || 0) + 0.5);
   const x = (t) => pl + (t - t0) / (t1 - t0) * (W - pl - pr), y = (v) => pt + (hi - v) / (hi - lo) * (Hh - pt - pb);
   let d = '';
-  for (let t = t0; t <= t1; t += 15 * 60e3) { const v = tideAt(ex, t); if (v != null) d += `${d ? 'L' : 'M'}${x(t).toFixed(1)},${y(v).toFixed(1)}`; }
+  for (let t = t0; t <= t1; t += 12 * 60e3) { const v = tideAt(td, t); if (v != null) d += `${d ? 'L' : 'M'}${x(t).toFixed(1)},${y(v).toFixed(1)}`; }
   const grid = [];
   const step = hi - lo > 12 ? 4 : 2;
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) grid.push(`<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" class="tg"/><text x="${pl - 4}" y="${y(v) + 4}" text-anchor="end" class="tl">${SET.units === 'metric' ? fmtN(v * 0.3048, 1) : v}</text>`);
@@ -3646,12 +3726,15 @@ function tideSvg(ex, mhhw, tz, t0, t1) {
     ticks.push(`<line x1="${x(t)}" x2="${x(t)}" y1="${pt}" y2="${Hh - pb}" class="${h ? 'tg' : 'tm'}"/><text x="${x(t)}" y="${Hh - 8}" text-anchor="middle" class="tl">${esc(h ? fmtIn(t, tz, { hour: 'numeric' }) : fmtIn(t, tz, { weekday: 'short' }))}</text>`);
   }
   const marks = ex.filter((e) => e.t >= t0 && e.t <= t1).map((e) => `<circle cx="${x(e.t)}" cy="${y(e.v)}" r="3.5" class="${e.hi ? 'th' : 'tlo'}"/>`).join('');
-  const now = Date.now(), nv = tideAt(ex, now);
-  return `<svg class="tidesvg nounits" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Tide curve for the next two days">${grid.join('')}${ticks.join('')}
+  const now = Date.now(), nv = tideAt(td, now), sid = 'tidechart';
+  SCRUB.set(sid, { W, pl, pr, t0, t1, y, val: (t) => { const v = tideAt(td, t); if (v == null) return null; const up = tideAt(td, t + 360e3) > v;
+    return { v, html: `<b>${esc(fmtIn(t, tz, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b>: ${tideFt(v)}, ${up ? 'rising' : 'falling'}` }; } });
+  return `<svg id="${sid}" class="tidesvg scrubsvg nounits" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Tide curve for the next two days. Drag to read the height at any time.">${grid.join('')}${ticks.join('')}
     ${mhhw ? `<line x1="${pl}" x2="${W - pr}" y1="${y(mhhw)}" y2="${y(mhhw)}" class="tmh"/><text x="${pl + 4}" y="${y(mhhw) - 4}" class="tl">average high</text>` : ''}
     <path d="${d}L${x(t1)},${Hh - pb}L${pl},${Hh - pb}Z" class="tfill"/><path d="${d}" class="tline"/>${marks}
-    ${nv != null ? `<line x1="${x(now)}" x2="${x(now)}" y1="${pt}" y2="${Hh - pb}" class="tnow"/><circle cx="${x(now)}" cy="${y(nv)}" r="5" class="tnowd"/>` : ''}</svg>
-    <p class="small muted">Height in ${SET.units === 'metric' ? 'metres' : 'feet'} above the average lowest tide (MLLW, NOAA's zero for tide tables). Dots are NOAA's high and low times; the line between them is drawn smoothly.</p>`;
+    ${scrubG(x(now), nv != null ? y(nv) : null, pt, Hh - pb)}</svg>
+    <p class="scrubout" id="${sid}-out"></p>
+    <p class="small muted">Height in ${SET.units === 'metric' ? 'metres' : 'feet'} above the average lowest tide (MLLW, NOAA's zero for tide tables). ${td.curve ? "The line is NOAA's own prediction every 6 minutes; dots mark the highs and lows." : "Dots are NOAA's high and low times; the line between them is drawn smoothly."}</p>`;
 }
 function windArrow(from, size = 22) { // points the way the wind is blowing toward
   return from == null ? '' : `<svg class="warr" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${from}deg)"><path d="M12 3v16M6 13l6 7 6-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -3758,13 +3841,14 @@ async function loadCoast() {
     getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).catch(() => null), marineZone(p).catch(() => null)]);
   if (t !== token) return;
   F.marine = marine;
+  if (marine?.updated) { srcNote(`NWS marine forecast, ${marine.name}`, Date.parse(marine.updated)); drawSources(); }
   const shoreAlerts = [...(alerts?.features || []), ...(marine?.alerts || [])].map((f) => f.properties)
     .filter((a, i, all) => /coastal|flood|surf|beach|tsunami|wind|gale|storm|small craft|hazardous seas|freezing spray/i.test(a.event) && all.findIndex((b) => b.event === a.event) === i);
   F.shoreAlerts = shoreAlerts;
   if (!td) { set('s-tide', fail('NOAA tide predictions', `https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${st.id}`)); drawCoastWx(); return; }
   F.coastTide = td;
   srcNote(`NOAA tide predictions, ${st.name}`, Date.now());
-  const now = Date.now(), ex = td.ex, nv = tideAt(ex, now), nx = ex.find((e) => e.t > now), mh = td.mhhw;
+  const now = Date.now(), ex = td.ex, nv = tideAt(td, now), nx = ex.find((e) => e.t > now), mh = td.mhhw;
   const king = (v) => (mh == null ? '' : v >= mh + 1 ? '<span class="tag closed">King tide</span>' : v >= mh + 0.4 ? '<span class="tag">Above a normal high</span>' : '');
   const when = (ms) => fmtIn(ms, tz, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   const inH = (ms) => { const m = Math.round((ms - now) / 60e3); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
@@ -3784,22 +3868,46 @@ async function loadCoast() {
       ${soonHi.length ? `If it holds, the high${soonHi.length > 1 ? 's' : ''} here could reach about ${soonHi.map((e) => `<b>${tideFt(e.v + surgeNow)}</b> at ${esc(when(e.t))} (table: ${tideFt(e.v)})`).join(', and ')}.` : ''}
       <span class="small muted">Saratoga Passage usually runs close to Seattle; this is an estimate, not a measurement at the beach.</span></p>`
     : sg ? `<p class="small">The live gauge at ${esc(gauge[1])} matches the tide table within ${tideFt(0.25)} right now, so the times and heights below should hold.</p>` : ''}
-    ${tideSvg(ex, mh, tz, now - 4 * 3600e3, now + 44 * 3600e3)}
+    ${tideSvg(td, mh, tz, now - 4 * 3600e3, now + 44 * 3600e3)}
     <div class="tdays">${days.slice(0, 4).map((d) => `<div><h3>${esc(fmtIn(d.t, tz, { weekday: 'long', month: 'short', day: 'numeric' }))}</h3><ul>${d.ex.map((e) =>
       `<li class="${e.t < now ? 'past' : ''}"><span class="hl ${e.hi ? 'h' : 'l'}">${e.hi ? 'High' : 'Low'}</span><b>${esc(fmtIn(e.t, tz, { hour: 'numeric', minute: '2-digit' }))}</b> ${tideFt(e.v)} ${e.hi ? king(e.v) : e.v < 0 ? '<span class="tag">Minus tide</span>' : ''}</li>`).join('')}</ul></div>`).join('')}</div>
     <details class="more"><summary>${big.length ? `King tides this week (${big.length})` : 'How high is high?'}</summary>
       ${mh != null ? `<p>An average day's higher high tide here is ${tideFt(mh)}. A <b>king tide</b> is a high a foot or more above that, which happens a few times each winter near the new and full moon.
         ${big.length ? `This week: ${big.map((e) => `${esc(when(e.t))} ${tideFt(e.v)}`).join(' · ')}.` : 'None in the next 7 days.'}</p>` : ''}
       <p>Water comes in higher than the table when pressure is low (about ${tideFt(0.03)} for every hPa below normal), and when wind pushes water toward the shore. A king tide on top of a storm is when beaches and low roads flood: NWS issues a Coastal Flood Advisory or Warning for that, and it shows at the top of this card.</p></details>
-    <p class="small muted">NOAA tide predictions for ${esc(st.name)} (station ${esc(st.id)}), ${esc(Math.round(st.d * 0.621 * 10) / 10)} mi from ${esc(p.name)}.
+    <p class="small muted keep">NOAA tide predictions for ${esc(st.name)} (station ${esc(st.id)}), ${esc(Math.round(st.d * 0.621 * 10) / 10)} mi from ${esc(p.name)}.
+      <span id="tidecmp"></span>
       ${near.length > 1 ? `<label class="tpick">Station <select id="tidepick">${near.map((s) => `<option value="${esc(s.id)}"${s.id === st.id ? ' selected' : ''}>${esc(s.name)} (${esc(Math.round(s.d * 0.621 * 10) / 10)} mi)</option>`).join('')}</select></label>` : ''}
       <a href="https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${esc(st.id)}" target="_blank" rel="noopener">NOAA's page</a></p>`);
+  initScrub('tidechart');
   drawCoastWx();
   loadCoastPast(p, t);
+  if (gaugeNear && sg) srcNote(`NOAA live water level, ${gauge[1]}`, sg.t);
+  // how much the next-nearest station differs, so the heights are not taken as exact for this beach
+  const other = near.find((s) => s.id === p.coast?.compare && s.id !== st.id) || near.find((s) => s.id !== st.id && s.d < 16);
+  if (other) tideData(other.id).then((o) => {
+    if (t !== token) return;
+    const hs = ex.filter((e) => e.hi && e.t > now).slice(0, 4), diffs = hs.map((e) => { const m = o.ex.find((q) => q.hi && Math.abs(q.t - e.t) < 2 * 3600e3); return m ? e.v - m.v : null; }).filter((v) => v != null);
+    const dt = hs.map((e) => { const m = o.ex.find((q) => q.hi && Math.abs(q.t - e.t) < 2 * 3600e3); return m ? Math.abs(e.t - m.t) / 60e3 : null; }).filter((v) => v != null);
+    if (!diffs.length) return;
+    const d = diffs.reduce((a, v) => a + v, 0) / diffs.length, mt = Math.round(Math.max(...dt));
+    const el = $('#tidecmp'); if (el) el.innerHTML = Math.abs(d) < 0.2 ? `NOAA's ${esc(other.name)} station (${esc(Math.round(other.d * 0.621))} mi) agrees within ${tideFt(0.2)}. ` :
+      `NOAA's ${esc(other.name)} station (${esc(Math.round(other.d * 0.621))} mi) has the same times${mt > 5 ? ` within ${mt} min` : ''} but highs about ${tideFt(Math.abs(d))} ${d > 0 ? 'lower' : 'higher'}, so treat heights as good to about that much at the beach. `;
+  }).catch(() => {});
 }
 const marineZone = (p) => cached(`mz${p.lat.toFixed(3)},${p.lon.toFixed(3)}`, 30 * 60e3, async () => {
-  const z = await getJSON(`https://api.weather.gov/zones?type=marine&point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`);
-  const f = z.features?.[0];
+  // marine zones cover water only, and a shoreline place sits on land: look a mile or so out, the way the beach faces first
+  const dirs = [p.coast?.face, 0, 45, 90, 135, 180, 225, 270, 315].filter((d, i, a) => d != null && a.indexOf(d) === i);
+  let f = null;
+  for (const km0 of [0, 1.6, 3.5]) {
+    for (const d of km0 ? dirs : [0]) {
+      const la = p.lat + km0 / 111.2 * Math.cos(d * Math.PI / 180), lo = p.lon + km0 / (111.2 * Math.cos(p.lat * Math.PI / 180)) * Math.sin(d * Math.PI / 180);
+      const z = await getJSON(`https://api.weather.gov/zones?type=marine&point=${la.toFixed(4)},${lo.toFixed(4)}`).catch(() => null);
+      f = z?.features?.[0]; if (f) break;
+    }
+    if (f) break;
+    if (!p.coast && km0 === 1.6) break;
+  }
   if (!f) return null;
   const id = f.properties.id;
   const [fc, al] = await Promise.all([getJSON(`https://api.weather.gov/zones/forecast/${id}/forecast`).catch(() => null), getJSON(`https://api.weather.gov/alerts/active?zone=${id}`).catch(() => null)]);
@@ -3820,6 +3928,7 @@ const baroObs = (p) => cached(`baro${p.lat.toFixed(2)},${p.lon.toFixed(2)}`, 10 
   return { id, name: s.properties.name, d: km(p.lat, p.lon, lat, lon), rows };
 });
 function sparkSvg(pts, t0, t1, tz, fc) { // pressure line: measured solid, forecast dashed
+  const sid = 'barochart';
   const W = innerWidth < 700 ? 420 : 720, Hh = 130, pl = 40, pr = 8, pt = 10, pb = 22;
   const all = [...pts, ...(fc || [])].map((x) => x.p);
   let lo = Math.min(...all), hi = Math.max(...all);
@@ -3830,10 +3939,16 @@ function sparkSvg(pts, t0, t1, tz, fc) { // pressure line: measured solid, forec
   for (let t = Math.ceil(t0 / 3600e3) * 3600e3; t <= t1; t += 3600e3) { const h = localHour(t, tz); if (h % 6) continue;
     ticks.push(`<line x1="${x(t)}" x2="${x(t)}" y1="${pt}" y2="${Hh - pb}" class="${h ? 'tg' : 'tm'}"/><text x="${x(t)}" y="${Hh - 6}" text-anchor="middle" class="tl">${esc(h ? fmtIn(t, tz, { hour: 'numeric' }) : fmtIn(t, tz, { weekday: 'short' }))}</text>`); }
   const lab = (v) => (SET.units === 'metric' ? Math.round(v) : (v / 33.8639).toFixed(2));
-  return `<svg class="tidesvg nounits" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Air pressure, past day${fc ? ' and forecast' : ''}">${ticks.join('')}
+  const near1 = (a, t, max) => { let b = null; for (const q of a) if (Math.abs(q.t - t) <= max && (!b || Math.abs(q.t - t) < Math.abs(b.t - t))) b = q; return b; };
+  const lastT = pts.at(-1)?.t ?? 0;
+  SCRUB.set(sid, { W, pl, pr, t0, t1, y, val: (t) => { const meas = t <= lastT + 3600e3, q = meas ? near1(pts, t, 75 * 60e3) : fc ? near1(fc, t, 45 * 60e3) : null; if (!q) return null;
+    const ago3 = meas ? near1(pts, t - 3 * 3600e3, 45 * 60e3) : fc && near1(fc, t - 3 * 3600e3, 45 * 60e3) || near1(pts, t - 3 * 3600e3, 45 * 60e3);
+    const d = ago3 ? q.p - ago3.p : null;
+    return { v: q.p, html: `<b>${esc(fmtIn(q.t, tz, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b>: ${pres(q.p)} ${meas ? `(measured ${esc(fmtIn(q.t, tz, { hour: 'numeric', minute: '2-digit' }))})` : '(forecast)'}${d != null ? ` · ${Math.abs(d) < 1 ? 'steady' : d > 0 ? 'rising' : 'falling'}${Math.abs(d) >= 3.6 ? ' fast' : ''} over the 3 hours before` : ''}` }; } });
+  return `<svg id="${sid}" class="tidesvg scrubsvg nounits" tabindex="0" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Air pressure, past day${fc ? ' and forecast' : ''}. Drag to read any time.">${ticks.join('')}
     <text x="${pl - 4}" y="${y(hi) + 4}" text-anchor="end" class="tl">${lab(hi)}</text><text x="${pl - 4}" y="${y(lo) + 4}" text-anchor="end" class="tl">${lab(lo)}</text>
-    <line x1="${x(Date.now())}" x2="${x(Date.now())}" y1="${pt}" y2="${Hh - pb}" class="tnow"/>
-    <path d="${path(pts)}" class="tline"/>${fc?.length ? `<path d="${path(fc)}" class="tline fc"/>` : ''}</svg>`;
+    <path d="${path(pts)}" class="tline"/>${fc?.length ? `<path d="${path(fc)}" class="tline fc"/>` : ''}${scrubG(x(Date.now()), pts.length ? y(pts.at(-1).p) : null, pt, Hh - pb)}</svg>
+    <p class="scrubout" id="${sid}-out"></p>`;
 }
 async function drawCoastWx() {
   const p = current;
@@ -3864,6 +3979,8 @@ async function drawCoastWx() {
       <p>${esc(means)} ${fcNote}</p>
       ${sparkSvg(rows.filter((o) => o.t >= Date.now() - 24 * 3600e3), Date.now() - 24 * 3600e3, Date.now() + (fc?.length > 6 ? 36 : 2) * 3600e3, tz, fc?.length > 6 ? fc : null)}
       <p class="small muted">Measured at ${esc(b.name)} (${esc(Math.round(b.d * 0.621))} mi away), adjusted to sea level, ${esc(ago(last.t))}.${fc?.length > 6 ? ' Dashed: forecast (Open-Meteo).' : ''} Falling or rising by 3.6 hPa (0.11 inHg) or more in 3 hours counts as fast.</p>`);
+    initScrub('barochart');
+    if (!F.baroNoted) { F.baroNoted = true; srcNote(`NWS station observations, ${b.name} (barometer, humidity)`, last.t); drawSources(); }
     // humidity: the forecast for this spot, and what the station measured
     const ob = rows.filter((o) => o.rh != null).at(-1);
     const rh = h0?.rh ?? ob?.rh, dew = h0?.dew ?? ob?.dew, tmp = h0?.temp ?? ob?.temp;
@@ -3888,6 +4005,7 @@ async function loadCoastPast(p, t) {
   const [om] = await Promise.all([getJSON(url).catch(() => null), powderRows ? null : loadPowder().catch(() => {})]);
   if (t !== token) return;
   F.coastOm = om;
+  if (om) { srcNote('Open-Meteo (pressure forecast, past week, sunrise and sunset)', Date.now()); drawSources(); }
   if (om) drawCoastWx();
   const tz = F.coastTz, dd = om?.daily;
   const today = dayKey(Date.now(), tz);
@@ -3926,9 +4044,10 @@ function beachLows() {
   const td = F.coastTide, sun = F.coastSun, tz = F.coastTz;
   if (!td || !sun) return '';
   const lows = td.ex.filter((e) => !e.hi && e.t > Date.now() && e.t < Date.now() + 7 * 864e5);
-  const day = lows.filter((e) => sun.some(([a, b]) => e.t > a + 1800e3 && e.t < b - 1800e3)).sort((a, b) => a.v - b.v).slice(0, 3).sort((a, b) => a.t - b.t);
+  const inDay = lows.filter((e) => sun.some(([a, b]) => e.t > a + 1800e3 && e.t < b - 1800e3));
+  const day = inDay.filter((e) => e.v <= 3).sort((a, b) => a.v - b.v).slice(0, 3).sort((a, b) => a.t - b.t);
   const best = lows.slice().sort((a, b) => a.v - b.v)[0];
-  return `<h3>Best low tides in daylight, next 7 days</h3>${day.length ? `<ul class="list">${day.map((e) => `<li><b>${esc(fmtIn(e.t, tz, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b> ${tideFt(e.v)}</li>`).join('')}</ul>` : '<p class="muted">None this week.</p>'}
+  return `<h3>Best low tides in daylight, next 7 days</h3>${day.length ? `<ul class="list">${day.map((e) => `<li><b>${esc(fmtIn(e.t, tz, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b> ${tideFt(e.v)}</li>`).join('')}</ul>` : `<p class="muted">None low enough this week: daytime lows stay ${inDay.length ? `at ${tideFt(Math.min(...inDay.map((e) => e.v)))} or higher` : 'high'}. A low of about ${tideFt(3)} or less uncovers much more beach.</p>`}
     ${best && !day.includes(best) ? `<p class="small muted">The lowest of the week, ${tideFt(best.v)}, is ${esc(fmtIn(best.t, tz, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}, in the dark. In winter the big lows fall at night; in summer they move to the daytime.</p>` : ''}`;
 }
 document.addEventListener('change', (e) => {
