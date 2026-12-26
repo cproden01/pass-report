@@ -1,6 +1,6 @@
 // Pass Report offline copy. Pages and data come from the network first; with no signal
 // (a dead zone on the pass) the last good copy is served, marked with the time it was saved.
-const SHELL = 'shell-v83', DATA = 'data-v1';
+const SHELL = 'shell-v84', DATA = 'data-v1';
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'mountains.js', 'data/snotel-stations.json', 'data/oregon-roads.json', 'data/oregon-passes.json', 'data/routes.json', 'data/tide-stations.json', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
 const KEEP_DAYS = 4;
 
@@ -28,6 +28,10 @@ function dataKey(url) {
   for (const k of TIME_PARAMS) if (u.searchParams.has(k)) { u.searchParams.delete(k); cut = true; }
   return cut ? new Request(u.href) : null;
 }
+// Open-Meteo's free plan has a daily limit per internet address (shared by everyone in the house) and its models only
+// update every hour or more, so an answer is reused for 30 minutes instead of being asked for on every 10-minute reload
+const OM_REUSE = 30 * 60e3;
+const isOM = (url) => /(^|\.)open-meteo\.com$/.test(url.hostname);
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function stamp(res) {
   const h = new Headers(res.headers); h.set('x-saved-at', String(Date.now()));
@@ -48,12 +52,18 @@ self.addEventListener('fetch', (e) => {
   const cacheName = same && !isData ? SHELL : DATA;
   const key = same ? new Request(url.origin + url.pathname) : dataKey(req.url) || req; // our own files: ignore ?t= cache busters
   e.respondWith((async () => {
+    if (isOM(url)) {
+      const hit = await fromCache(DATA, key, { ignoreVary: true }), age = Date.now() - +(hit?.headers.get('x-saved-at') || 0);
+      if (hit && age >= 0 && age < OM_REUSE) { const h = new Headers(hit.headers); h.delete('x-saved-at'); return new Response(await hit.blob(), { status: hit.status, headers: h }); }
+    }
     try {
       const res = await withTimeout(fetch(req), same && !isData ? 6000 : 14000);
       if (res.ok && (res.type === 'basic' || res.type === 'cors')) {
         const ct = res.headers.get('content-type') || '';
         if (!isData || /json|text|xml/.test(ct)) { const copy = await stamp(res.clone()); (await caches.open(cacheName)).put(key, copy); }
       }
+      // refused (over a limit) or broken on their side: the last good copy, marked as saved, beats an error
+      if (!same && (res.status === 429 || res.status >= 500)) { const old = await fromCache(DATA, key, { ignoreVary: true }); if (old) return old; }
       return res;
     } catch (err) {
       // the page files themselves aren't "saved data": serve them without the offline mark
