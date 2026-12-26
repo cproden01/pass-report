@@ -61,7 +61,8 @@ const PRESETS = [
   { id: 'mthood', name: 'Mt Hood / Government Camp', sub: 'US 26 · Oregon', lat: 45.3018, lon: -121.7537, elevFt: 4000,
     tc: 'mt-hood', state: 'OR' },
   { id: 'bellsbeach', name: 'Bells Beach', sub: 'Whidbey Island · Washington', lat: 48.0768, lon: -122.469, elevFt: 20, state: 'WA',
-    coast: { tide: '9447856', face: 45, gauge: '9447130' } }
+    coast: { tide: '9447856', face: 45, gauge: '9447130',
+      marks: [[131, 'toward Langley', 'from the Langley side'], [50, 'across the water toward Camano Island', 'from across the water (Camano Island)'], [212, 'over the island toward Freeland', 'off the island (Freeland side)'], [292, 'toward Greenbank', 'from the Greenbank side'], [325, 'up Saratoga Passage', 'down the Passage from the north'], [118, 'toward Everett', 'from Everett and Possession Sound']] } }
 ];
 
 const ROADS_511 = {
@@ -3653,7 +3654,71 @@ function tideSvg(ex, mhhw, tz, t0, t1) {
     <p class="small muted">Height in ${SET.units === 'metric' ? 'metres' : 'feet'} above the average lowest tide (MLLW, NOAA's zero for tide tables). Dots are NOAA's high and low times; the line between them is drawn smoothly.</p>`;
 }
 function windArrow(from, size = 22) { // points the way the wind is blowing toward
-  return from == null ? '' : `<svg class="warr" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${(from + 180) % 360}deg)"><path d="M12 3v16M6 13l6 7 6-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return from == null ? '' : `<svg class="warr" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${from}deg)"><path d="M12 3v16M6 13l6 7 6-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+// ----- the wind card: a map with arrows that drift the way the air is moving, and a time slider -----
+let cwMap = null, cwShow = null;
+document.addEventListener('click', (e) => { const c = e.target.closest('#s-cwind [data-cwh]'); if (c && cwShow) { cwShow(+c.dataset.cwh); $('#cwmap')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+const toward = (from) => (from == null ? null : (from + 180) % 360);
+const markNear = (p, deg, from) => { const m = (p.coast?.marks || []).map(([b, to, fr]) => [angDiff(b, deg), from ? fr : to]).sort((x, y) => x[0] - y[0])[0]; return m && m[0] <= 30 ? m[1] : null; };
+function drawWindCard(p, hrs, face, tz) {
+  const r = (v) => Math.round(v);
+  const list = hrs.slice(0, 48).filter((h) => h.dir != null);
+  if (!list.length) { set('s-cwind', '<p class="muted">No wind forecast right now.</p>'); return; }
+  const day = list.slice(0, 24), peak = day.reduce((a, h) => ((h.gust ?? h.wind ?? 0) > (a.gust ?? a.wind ?? 0) ? h : a), day[0]);
+  const cols = list.filter((h, i) => i % 3 === 0).slice(0, 16);
+  const m = F.marine;
+  set('s-cwind', `<div id="cwread" class="cwread" aria-live="polite"></div>
+    <div class="cwmapbox"><div id="cwmap" class="cwmap"></div><div id="cwflow" class="cwflow" aria-hidden="true"></div>
+      <div class="cwkey"><span class="cwk-a">➜</span> arrows drift the way the air is moving</div></div>
+    <label class="cwslide"><span>Time</span><input type="range" id="cwtime" min="0" max="${list.length - 1}" value="0" step="1"><b id="cwtl"></b></label>
+    <p class="small">Strongest in the next 24 hours: <b>gusts ${r(peak.gust ?? peak.wind ?? 0)} mph</b>, blowing toward the ${esc(compass(toward(peak.dir)))} (from the ${esc(compass(peak.dir))}) around ${esc(fmtIn(peak.t, tz, { weekday: 'short', hour: 'numeric' }))}. <button type="button" class="linkbtn" data-cwh="${list.indexOf(peak)}">Show it on the map</button></p>
+    <div class="scroll"><table class="wtab"><thead><tr><th></th>${cols.map((h) => `<th><button type="button" class="cwcol" data-cwh="${list.indexOf(h)}">${esc(fmtIn(h.t, tz, localHour(h.t, tz) === 0 || h === cols[0] ? { weekday: 'short', hour: 'numeric' } : { hour: 'numeric' }))}</button></th>`).join('')}</tr></thead><tbody>
+      <tr><th>Blowing toward</th>${cols.map((h) => `<td class="${windSide(h.dir, face)?.[0] || ''}" data-cwh="${list.indexOf(h)}">${windArrow(h.dir)}<br>${esc(compass(toward(h.dir)))}</td>`).join('')}</tr>
+      <tr><th>Coming from</th>${cols.map((h) => `<td class="muted">${esc(compass(h.dir))}</td>`).join('')}</tr>
+      <tr><th>mph</th>${cols.map((h) => `<td>${h.wind != null ? r(h.wind) : '–'}</td>`).join('')}</tr>
+      <tr><th>Gusts</th>${cols.map((h) => `<td><b>${h.gust != null ? r(h.gust) : '–'}</b></td>`).join('')}</tr></tbody></table></div>
+    <p class="small muted">Tap a time to see it on the map.${face != null ? ' Green cells: onshore, blowing toward the beach.' : ''} Forecast from ${esc(F.hoursSrc || 'the NWS')}. Weather reports name the direction wind comes <i>from</i>: a "south wind" blows toward the north.</p>
+    ${m?.periods?.length ? `<h3>On the water: ${esc(m.name)}</h3>${m.alerts.length ? `<p>${m.alerts.map((a) => `<span class="tag ${/warning/i.test(a.properties.event) ? 'closed' : ''}">${esc(a.properties.event)}</span>`).join(' ')}</p>` : ''}
+      <div class="nounits">${m.periods.slice(0, 3).map((x) => `<p><b>${esc(x.name)}:</b> ${esc(x.detailedForecast)}</p>`).join('')}</div>
+      <p class="small muted">NWS marine forecast${m.updated ? `, issued ${esc(fmtTime(m.updated))}` : ''}. Wind in knots (1 kt = 1.15 mph), named by where it comes from; waves are out in open water, not at the beach.</p>` : ''}`);
+  const show = (i) => {
+    const h = list[i]; if (!h) return;
+    const to = toward(h.dir), side = windSide(h.dir, face), fromM = markNear(p, h.dir, true), toM = markNear(p, to);
+    $('#cwtime').value = i;
+    $('#cwtl').textContent = i === 0 ? 'Now' : fmtIn(h.t, tz, { weekday: 'short', hour: 'numeric' });
+    $('#cwread').innerHTML = `<p class="cwbig"><span class="cwarr">${windArrow(h.dir, 34)}</span><span><b>Blowing toward the ${esc(compass(to))}</b>${toM ? ` <span class="muted">(${esc(toM)})</span>` : ''}<br>
+      <span class="cwsub">${h.wind != null ? `${r(h.wind)} mph` : ''}${h.gust ? `, gusts ${r(h.gust)} mph` : ''} · coming from the ${esc(compass(h.dir))}${fromM ? ` (${esc(fromM)})` : ''}</span></span></p>
+      ${side ? `<p><span class="wside ${side[0]}">${side[1]}</span> ${esc(side[2])}.</p>` : ''}`;
+    document.querySelectorAll('#s-cwind [data-cwh]').forEach((el) => el.classList.toggle('sel', +el.dataset.cwh === i));
+    flow(h);
+  };
+  const flow = (h) => { // a field of arrows over the map, all pointing downwind, faster and bolder when it blows harder
+    const box = $('#cwflow'); if (!box) return;
+    const spd = h.wind ?? 0, g = h.gust ?? spd, rot = toward(h.dir);
+    const n = innerWidth < 700 ? 5 : 7, rows = 4, still = SET.motion === 'less' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const dur = Math.max(1.2, 6 - spd / 6).toFixed(2), op = Math.min(0.95, 0.45 + spd / 40).toFixed(2), sz = Math.round(22 + Math.min(spd, 40) / 2);
+    const col = g >= 40 ? '#b3261e' : g >= 25 ? '#c2410c' : '#0b5cad';
+    let html = '';
+    for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) {
+      const left = ((x + 0.5 + (y % 2 ? 0.35 : -0.15)) / n) * 100, top = ((y + 0.5) / rows) * 100;
+      html += `<span class="cwa${still ? ' still' : ''}" style="left:${left}%;top:${top}%;--r:${rot}deg;--d:${dur}s;--o:${op};--s:${sz}px;--c:${col};animation-delay:-${((x * 7 + y * 3) % 10) / 10 * dur}s"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 10l7-7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+    }
+    box.innerHTML = html;
+  };
+  $('#cwtime').addEventListener('input', (e) => show(+e.target.value));
+  cwShow = show;
+  show(0);
+  loadLeaflet().then(() => {
+    const box = $('#cwmap'); if (!box) return;
+    if (cwMap) { cwMap.remove(); cwMap = null; }
+    cwMap = L.map(box, { scrollWheelZoom: false, dragging: !L.Browser.mobile, zoomControl: false, attributionControl: true, maxZoom: 14 }).setView([p.lat, p.lon], 11);
+    cwMap.attributionControl.setPrefix('');
+    L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16,
+      attribution: 'Map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS</a>' }).addTo(cwMap);
+    L.circleMarker([p.lat, p.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#d62828', fillOpacity: 1 }).addTo(cwMap)
+      .bindTooltip(esc(p.name), { permanent: true, direction: 'right', offset: [8, 0], className: 'cwtip' });
+  }).catch(() => { $('#cwmap')?.classList.add('nomap'); });
 }
 function windDial(from, face) {
   const c = 60, r = 46, pt = (deg, rr) => [c + rr * Math.sin(deg * Math.PI / 180), c - rr * Math.cos(deg * Math.PI / 180)];
@@ -3777,26 +3842,8 @@ async function drawCoastWx() {
   const h0 = hrs[0];
   const r = (v) => Math.round(v);
   // ----- wind -----
-  if (h0) {
-    const side = windSide(h0.dir, face);
-    const next = hrs.slice(0, 48).filter((h, i) => i % 3 === 0).slice(0, 16);
-    const day = hrs.slice(0, 24), peak = day.reduce((a, h) => ((h.gust ?? h.wind ?? 0) > (a.gust ?? a.wind ?? 0) ? h : a), day[0]);
-    const pSide = windSide(peak.dir, face);
-    const m = F.marine;
-    set('s-cwind', `<div class="wnow">${windDial(h0.dir, face)}
-      <div><p class="wbig"><b>From the ${esc(compass(h0.dir) || '–')}</b> ${h0.wind != null ? `${r(h0.wind)} mph` : ''}${h0.gust ? `, gusts ${r(h0.gust)} mph` : ''}</p>
-        ${side ? `<p><span class="wside ${side[0]}">${side[1]}</span> ${esc(side[2])}.</p>` : ''}
-        <p class="small">Strongest in the next 24 hours: <b>gusts ${r(peak.gust ?? peak.wind ?? 0)} mph from the ${esc(compass(peak.dir))}</b> around ${esc(fmtIn(peak.t, tz, { weekday: 'short', hour: 'numeric' }))}${pSide && pSide[0] !== side?.[0] ? ` (${esc(pSide[1].toLowerCase())})` : ''}.</p>
-        ${face != null ? `<p class="small muted">The shaded wedge is the open water in front of the beach (it faces ${esc(compass(face))}). Wind from inside it is onshore.</p>` : ''}</div></div>
-      <div class="scroll"><table class="wtab"><thead><tr><th></th>${next.map((h) => `<th>${esc(fmtIn(h.t, tz, localHour(h.t, tz) === 0 || h === next[0] ? { weekday: 'short', hour: 'numeric' } : { hour: 'numeric' }))}</th>`).join('')}</tr></thead><tbody>
-        <tr><th>From</th>${next.map((h) => `<td class="${windSide(h.dir, face)?.[0] || ''}">${windArrow(h.dir)}<br>${esc(compass(h.dir))}</td>`).join('')}</tr>
-        <tr><th>mph</th>${next.map((h) => `<td>${h.wind != null ? r(h.wind) : '–'}</td>`).join('')}</tr>
-        <tr><th>Gusts</th>${next.map((h) => `<td><b>${h.gust != null ? r(h.gust) : '–'}</b></td>`).join('')}</tr></tbody></table></div>
-      <p class="small muted">Arrows point the way the wind is blowing; the letters say where it comes from.${face != null ? ' Green cells are onshore.' : ''} Every 3 hours, from ${esc(F.hoursSrc || 'the forecast')}.</p>
-      ${m?.periods?.length ? `<h3>On the water: ${esc(m.name)}</h3>${m.alerts.length ? `<p>${m.alerts.map((a) => `<span class="tag ${/warning/i.test(a.properties.event) ? 'closed' : ''}">${esc(a.properties.event)}</span>`).join(' ')}</p>` : ''}
-        <div class="nounits">${m.periods.slice(0, 3).map((x) => `<p><b>${esc(x.name)}:</b> ${esc(x.detailedForecast)}</p>`).join('')}</div>
-        <p class="small muted">NWS marine forecast${m.updated ? `, issued ${esc(fmtTime(m.updated))}` : ''}. Wind in knots (1 kt = 1.15 mph); waves are wind waves in open water, not at the beach.</p>` : ''}`);
-  } else set('s-cwind', '<p class="loading">Reading the wind forecast</p>');
+  if (h0 && F.cwindSig !== `${token}:${hrs.length}:${!!F.marine}`) { F.cwindSig = `${token}:${hrs.length}:${!!F.marine}`; drawWindCard(p, hrs, face, tz); }
+  else if (!h0) set('s-cwind', '<p class="loading">Reading the wind forecast</p>');
   // ----- barometer and humidity (measured at the nearest airport) -----
   const b = await baroObs(p).catch(() => null);
   if (p !== current) return;
