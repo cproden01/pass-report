@@ -808,3 +808,8 @@ nav.side [data-goto-nav].navwarn{position:relative}
 nav.side [data-goto-nav].navwarn svg{overflow:visible}
 nav.side [data-goto-nav].navwarn::after{content:"";position:absolute;width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 2px var(--bg,#111);left:26px;top:8px}
 @media(max-width:760px){nav.side [data-goto-nav].navwarn::after{left:calc(50% + 7px);top:6px}}
+
+main.grid .card>h2{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.cardsorting{cursor:grabbing;-webkit-user-select:none;user-select:none}
+body.cardsorting main.grid{scroll-snap-type:none}
+main.grid .carddrag{outline:2px dashed var(--brandlt);outline-offset:3px;box-shadow:0 10px 28px #0005;opacity:.92;position:relative;z-index:5}

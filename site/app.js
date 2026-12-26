@@ -2583,6 +2583,85 @@ applyNavOrder();
   n.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true); // dropping is not a tap
   document.addEventListener('click', (e) => { if (e.target.id !== 'navreset') return; store.set('rw.navOrder', null); store.set('rw.navGroups', null); store.set('rw.navShut', []); applyNavOrder(); navEdges(); drawGroupsUI(); });
 })();
+// ---------- hold a card's heading and drag it to reorder the cards on a page (saved in rw.cardOrder) ----------
+const cardKey = (el) => (el.classList.contains('wcol') ? 'wcol' : el.id);
+const cardUnits = () => [...document.querySelectorAll('main.grid > .card, main.grid > .wcol')];
+const CARD_DEFAULT = cardUnits().map(cardKey);
+function applyCardOrder() {
+  const m = document.querySelector('main.grid'); if (!m) return;
+  const saved = (store.get('rw.cardOrder', null) || []).filter((k) => CARD_DEFAULT.includes(k));
+  const ord = saved.slice();
+  // a card added in a later version goes after the card it followed originally
+  CARD_DEFAULT.forEach((k, i) => { if (ord.includes(k)) return; const prev = CARD_DEFAULT.slice(0, i).reverse().find((x) => ord.includes(x)); ord.splice(prev ? ord.indexOf(prev) + 1 : 0, 0, k); });
+  const by = Object.fromEntries(cardUnits().map((e) => [cardKey(e), e]));
+  const afd = document.getElementById('s-afd'); if (afd && afd.parentElement !== m) m.prepend(afd); // back out of the weather column before sorting
+  const tail = [...m.children].filter((e) => !by[cardKey(e)] || !(e.classList.contains('card') || e.classList.contains('wcol')));
+  ord.forEach((k) => by[k] && m.append(by[k]));
+  tail.forEach((e) => m.append(e));
+  afd?.classList.remove('incol');
+  requestAnimationFrame(() => typeof fitWx === 'function' && fitWx());
+}
+applyCardOrder();
+(() => {
+  const m = document.querySelector('main.grid'); if (!m) return;
+  let hold = null, drag = null, start = null, swallow = false, last = null, raf = null, moved = false, lastT = null;
+  const stop = () => { clearTimeout(hold); hold = null; };
+  const unitOf = (el) => { const c = el.closest('main.grid > .card, main.grid > .wcol, .wcol > .card'); if (!c) return null; return c.parentElement.classList.contains('wcol') && c.id !== 's-afd' ? c.parentElement : c; };
+  m.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest('.card > h2'); if (!h || e.button > 0 || e.target.closest('input, select, textarea')) return;
+    const u = unitOf(h); if (!u) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    hold = setTimeout(() => {
+      drag = u; moved = false; lastT = null; u.classList.add('carddrag'); document.body.classList.add('cardsorting'); last = { clientX: start.x, clientY: start.y };
+      getSelection()?.removeAllRanges();
+      try { h.setPointerCapture(start.id); } catch {}
+      navigator.vibrate?.(15); raf = requestAnimationFrame(tick);
+    }, e.pointerType === 'mouse' ? 300 : 420);
+  });
+  addEventListener('pointermove', (e) => {
+    if (!drag) { if (hold && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) stop(); return; }
+    e.preventDefault(); last = e; place();
+  }, { passive: false });
+  const place = () => {
+    if (!drag || !last) return;
+    const x = last.clientX, y = last.clientY;
+    const others = cardUnits().filter((u) => u !== drag && u.offsetParent && getComputedStyle(u).display !== 'none');
+    const t = others.find((u) => { const r = u.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+    const dr = drag.getBoundingClientRect();
+    if (x >= dr.left && x <= dr.right && y >= dr.top && y <= dr.bottom) { lastT = null; return; } // over the card itself
+    if (!t) {
+      // past the last card or above the first: go to that end
+      const rs = others.map((u) => u.getBoundingClientRect()); if (!rs.length) return;
+      if (y > Math.max(...rs.map((r) => r.bottom))) { const lastU = others[others.length - 1]; if (lastU.nextElementSibling !== drag) { lastU.after(drag); moved = true; } }
+      else if (y < Math.min(...rs.map((r) => r.top))) { if (others[0].previousElementSibling !== drag) { others[0].before(drag); moved = true; } }
+      return;
+    }
+    // swap as soon as you enter a neighbour (tall cards would otherwise need a drag past their middle, often off screen);
+    // only on entering, so the card doesn't flip back and forth while you stay over it
+    if (t === lastT) return;
+    lastT = t;
+    if (drag.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) t.after(drag); else t.before(drag);
+    moved = true;
+  };
+  // near the top or bottom of the window, keep scrolling so far-off places are reachable
+  const tick = () => { if (!drag) { raf = null; return; } if (last) { const d = last.clientY < 70 ? -14 : last.clientY > innerHeight - 70 ? 14 : 0; if (d) { scrollBy(0, d); place(); } } raf = requestAnimationFrame(tick); };
+  const end = () => {
+    stop(); if (!drag) return;
+    const k = cardKey(drag);
+    drag.classList.remove('carddrag'); document.body.classList.remove('cardsorting'); drag = null;
+    swallow = true; setTimeout(() => { swallow = false; }, 120);
+    if (!moved) return;
+    store.set('rw.cardOrder', cardUnits().map(cardKey));
+    const mv = new Set(store.get('rw.cardMoved', []) || []); mv.add(k); store.set('rw.cardMoved', [...mv]);
+    const rb = document.getElementById('cardreset'); if (rb) rb.disabled = false;
+    if (typeof fitWx === 'function') fitWx(); if (typeof rainFit === 'function') rainFit();
+  };
+  addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  m.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
+  m.addEventListener('contextmenu', (e) => { if (hold || drag) e.preventDefault(); });
+  m.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('click', (e) => { if (e.target.id !== 'cardreset') return; store.set('rw.cardOrder', null); store.set('rw.cardMoved', null); applyCardOrder(); e.target.disabled = true; });
+})();
 const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
 let view = SET.page !== 'last' ? SET.page : store.get('rw.view', 'today');
 // phone tab bar scrolls sideways: fade the edge that has more, and keep the current page in view
@@ -2938,6 +3017,8 @@ setInterval(tick, 30e3);
 function fitWx() {
   const f = document.getElementById('s-fcst'), col = document.querySelector('.wcol'), afd = document.getElementById('s-afd');
   if (!f || !col || !afd || !f.offsetParent) return;
+  // you placed these cards yourself: leave them where you put them
+  if ((store.get('rw.cardMoved', []) || []).some((id) => ['s-afd', 's-fcst', 'wcol'].includes(id))) { if (afd.parentElement === col) col.after(afd); afd.classList.remove('incol'); return; }
   const inCol = afd.parentElement === col;
   if (innerWidth < 761) { if (inCol) (f.compareDocumentPosition(col) & 4 ? col : f).after(afd); return; }
   const top = f.getBoundingClientRect().top, last = f.querySelector('.body')?.lastElementChild || f.lastElementChild;
@@ -3270,6 +3351,8 @@ function settingsHTML() {
       ${tog('motion', 'Less motion', 'No smooth scrolling, spinning or fades.', 'less', 'auto')}</div></section>
     <section data-g="layout"><h3>Page order</h3><p class="small">Press and hold any page in the menu (Today, Road, Coast...), then drag it up or down, or sideways on a phone, to where you want it.</p>
       <p><button type="button" class="btn" id="navreset"${store.get('rw.navOrder', null) || store.get('rw.navGroups', null) ? '' : ' disabled'}>Back to the original order, no groups</button></p></section>
+    <section data-g="layout"><h3>Card order</h3><p class="small">Hold a card's heading for a moment, then drag it where you want it on that page.</p>
+      <p><button type="button" class="btn" id="cardreset"${store.get('rw.cardOrder', null) ? '' : ' disabled'}>Back to the original card order</button></p></section>
     <section data-g="layout"><h3>Page names</h3><p class="small">Rename any page in the menu. Leave a box empty to keep the original name.</p>
       <div class="pnames">${[...document.querySelectorAll('nav.side [data-goto-nav]')].map((b) => { const id = b.dataset.gotoNav, d = NAV_LABELS[id] || {}; return `<label class="pname"><span>${esc(d.lg || id)}</span><input type="text" maxlength="20" data-pname="${esc(id)}" value="${esc((store.get('rw.navNames', {}) || {})[id] || '')}" placeholder="${esc(d.lg || id)}" autocomplete="off" spellcheck="false"></label>`; }).join('')}</div>
       <p><button type="button" class="btn" id="pnreset"${Object.keys(store.get('rw.navNames', {}) || {}).length ? '' : ' disabled'}>Back to the original names</button></p></section>
