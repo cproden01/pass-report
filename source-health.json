@@ -1,0 +1,38 @@
+{
+ "at": 1798259431156,
+ "sources": {
+  "ODOT TripCheck": {
+   "fails": 0
+  },
+  "WSDOT pass reports": {
+   "fails": 0
+  },
+  "National Weather Service": {
+   "fails": 0
+  },
+  "Open-Meteo": {
+   "fails": 0
+  },
+  "Avalanche centers": {
+   "fails": 0
+  },
+  "SNOTEL (USDA)": {
+   "fails": 0
+  },
+  "NOAA tides": {
+   "fails": 0
+  },
+  "Hoodoo snow report": {
+   "fails": 0
+  },
+  "Timberline snow report": {
+   "fails": 0
+  },
+  "Willamette Pass Resort snow report": {
+   "fails": 0
+  },
+  "Summit at Snoqualmie snow report": {
+   "fails": 0
+  }
+ }
+}

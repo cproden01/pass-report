@@ -1,12 +1,12 @@
 {
- "at": 1798258892145,
+ "at": 1798259431076,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 28,
-   "roadT": 32.3,
+   "roadT": 31.9,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -26,14 +26,14 @@
    "place": "willamette"
   },
   "Santiam Pass (Hoodoo)": {
-   "pave": "",
+   "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "No Report",
-   "temp": null,
+   "weather": "Overcast",
+   "temp": 28,
    "roadT": null,
    "ice": false,
-   "s": 1,
-   "band": "good",
+   "s": 6,
+   "band": "bad",
    "step": 0,
    "place": "hoodoo"
   },
@@ -54,7 +54,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 32,
-   "roadT": 30.6,
+   "roadT": 30.9,
    "ice": true,
    "s": 5,
    "band": "fair",
