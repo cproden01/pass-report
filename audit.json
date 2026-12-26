@@ -1,48 +1,7 @@
 {
- "at": 1798317722162,
+ "at": 1798318022244,
  "checks": 160,
- "problems": [
-  {
-   "place": "willamette",
-   "where": "sources · Every source, by page",
-   "what": "Couldn't reach the model comparison right now."
-  },
-  {
-   "place": "willamette",
-   "where": "sources · Every source, by page",
-   "what": "broken text \"port that comes in near that time (last [object Object],[object Object\""
-  },
-  {
-   "place": "hoodoo",
-   "where": "sources · Every source, by page",
-   "what": "Couldn't reach the model comparison right now."
-  },
-  {
-   "place": "hoodoo",
-   "where": "sources · Every source, by page",
-   "what": "broken text \"port that comes in near that time (last [object Object],[object Object\""
-  },
-  {
-   "place": "mthood",
-   "where": "sources · Every source, by page",
-   "what": "Couldn't reach the model comparison right now."
-  },
-  {
-   "place": "mthood",
-   "where": "sources · Every source, by page",
-   "what": "broken text \"port that comes in near that time (last [object Object],[object Object\""
-  },
-  {
-   "place": "snoqualmie",
-   "where": "sources · Every source, by page",
-   "what": "Couldn't reach the model comparison right now."
-  },
-  {
-   "place": "snoqualmie",
-   "where": "sources · Every source, by page",
-   "what": "broken text \"port that comes in near that time (last [object Object],[object Object\""
-  }
- ],
+ "problems": [],
  "notes": [],
  "compared": [
   "willamette 2026-12-26: tile 7\", NWS 7.0\"",
