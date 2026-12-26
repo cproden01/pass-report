@@ -1,12 +1,12 @@
 {
- "at": 1798244629884,
+ "at": 1798246475500,
  "passes": {
   "Willamette Pass": {
    "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 32,
-   "roadT": 33.6,
+   "roadT": 33.2,
    "ice": false,
    "s": 5,
    "band": "fair",
@@ -54,8 +54,8 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 32,
-   "roadT": 32.2,
-   "ice": false,
+   "roadT": 32,
+   "ice": true,
    "s": 5,
    "band": "fair",
    "step": 0,
@@ -88,7 +88,7 @@
  },
  "iceAt": {
   "Willamette Pass": 1798193370747,
-  "Government Camp (Mt Hood)": 1798132893761
+  "Government Camp (Mt Hood)": 1798246475292
  },
  "snow": {
   "checked": 1798244629615,
