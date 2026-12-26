@@ -2357,6 +2357,57 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !camBox.hidden) camLoad(); });
 
 // ---------- pages ----------
+// ---------- page menu: press and hold a page, then drag it to reorder; the order is saved ----------
+const NAV_DEFAULT = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
+function applyNavOrder() {
+  const n = document.querySelector('nav.side'); if (!n) return;
+  const order = store.get('rw.navOrder', null) || NAV_DEFAULT;
+  const btns = [...n.querySelectorAll('[data-goto-nav]')];
+  btns.sort((a, b) => { const ia = order.indexOf(a.dataset.gotoNav), ib = order.indexOf(b.dataset.gotoNav); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).forEach((b) => n.append(b));
+}
+applyNavOrder();
+(() => {
+  const n = document.querySelector('nav.side'); if (!n) return;
+  let hold = null, drag = null, start = null, swallow = false, last = null, edge = null;
+  const horiz = () => getComputedStyle(n).flexDirection === 'row';
+  const stop = () => { clearTimeout(hold); hold = null; };
+  n.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('[data-goto-nav]'); if (!b || e.button > 0) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    hold = setTimeout(() => { // held long enough: pick it up
+      drag = b; b.classList.add('navdrag'); n.classList.add('navsorting'); last = null; edge = requestAnimationFrame(tick);
+      try { b.setPointerCapture(start.id); } catch {}
+      navigator.vibrate?.(15);
+    }, e.pointerType === 'mouse' ? 300 : 420);
+  });
+  n.addEventListener('pointermove', (e) => {
+    if (!drag) { if (hold && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) stop(); return; } // moved first: a scroll or a click, not a hold
+    e.preventDefault();
+    last = e; place();
+  });
+  const place = () => {
+    if (!drag || !last) return;
+    const h = horiz(), pos = h ? last.clientX : last.clientY;
+    const others = [...n.querySelectorAll('[data-goto-nav]')].filter((x) => x !== drag && getComputedStyle(x).display !== 'none');
+    const before = others.find((x) => { const r = x.getBoundingClientRect(); return pos < (h ? r.left + r.width / 2 : r.top + r.height / 2); });
+    if (before) { if (drag.nextElementSibling !== before) n.insertBefore(drag, before); } else if (n.lastElementChild !== drag) n.append(drag);
+  };
+  // on the phone bar, holding near an edge keeps scrolling so you can reach pages off screen
+  const tick = () => { if (!drag) { edge = null; return; } if (horiz() && last) { const r = n.getBoundingClientRect(); const d = last.clientX < r.left + 40 ? -6 : last.clientX > r.right - 40 ? 6 : 0; if (d) { n.scrollLeft += d; place(); } } edge = requestAnimationFrame(tick); };
+  const end = () => {
+    stop();
+    if (!drag) return;
+    drag.classList.remove('navdrag'); n.classList.remove('navsorting'); drag = null; swallow = true; setTimeout(() => { swallow = false; }, 350); navEdges();
+    const order = [...n.querySelectorAll('[data-goto-nav]')].map((x) => x.dataset.gotoNav);
+    store.set('rw.navOrder', order.join() === NAV_DEFAULT.join() ? null : order);
+    const rb = document.getElementById('navreset'); if (rb) rb.disabled = !store.get('rw.navOrder', null);
+  };
+  n.addEventListener('pointerup', end); n.addEventListener('pointercancel', end);
+  n.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false }); // no page scroll while dragging
+  n.addEventListener('contextmenu', (e) => { if (hold || drag) e.preventDefault(); }); // a long press must not open the phone's menu
+  n.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true); // dropping is not a tap
+  document.addEventListener('click', (e) => { if (e.target.id !== 'navreset') return; store.set('rw.navOrder', null); applyNavOrder(); e.target.disabled = true; navEdges?.(); });
+})();
 const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
 let view = SET.page !== 'last' ? SET.page : store.get('rw.view', 'today');
 // phone tab bar scrolls sideways: fade the edge that has more, and keep the current page in view
@@ -3004,6 +3055,8 @@ function settingsHTML() {
       <p class="small"><b>Page menu on a computer</b></p><div class="sseg">${opt('nav', 'side', 'Left side')}${opt('nav', 'top', 'Across the top')}</div>
       ${tog('chips', 'Show my saved places under the search bar', '', 'show', 'hide')}
       ${tog('motion', 'Less motion', 'No smooth scrolling, spinning or fades.', 'less', 'auto')}</div></section>
+    <section data-g="layout"><h3>Page order</h3><p class="small">Press and hold any page in the menu (Today, Road, Coast...), then drag it up or down, or sideways on a phone, to where you want it.</p>
+      <p><button type="button" class="btn" id="navreset"${store.get('rw.navOrder', null) ? '' : ' disabled'}>Back to the original order</button></p></section>
     <section data-g="units"><h3>Units</h3><div class="sseg">${opt('units', 'us', 'US', '°F, inches, mph, feet, miles')}${opt('units', 'metric', 'Metric', '°C, cm and mm, km/h, metres, km')}</div><p class="small muted">Quoted official text (NWS alerts, forecasts and the forecaster discussion) stays as published.</p></section>
     <section data-g="units"><h3>Clock</h3><div class="sseg">${opt('clock', '12', '12-hour (3:45 PM)')}${opt('clock', '24', '24-hour (15:45)')}</div></section>
     <section data-g="snow"><h3>Ski-area snow height</h3><div class="sseg">${opt('skiH', 'base', 'Base')}${opt('skiH', 'mid', 'Mid-mountain')}${opt('skiH', 'top', 'Top of the lifts')}</div><p class="small muted">Where Snow coming counts the snow at ski areas. By elevation always shows all three.</p></section>

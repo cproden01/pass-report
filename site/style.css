@@ -756,8 +756,14 @@ body.nocoast #s-cwind,body.nocoast #s-baro,body.nocoast #s-humid,body.nocoast #s
 .scrubsvg:focus-visible{outline:2px solid var(--brandlt);outline-offset:2px}
 .scrubout{margin:2px 0 6px;min-height:1.4em}
 /* sources by page */
-#s-fresh h3{font-size:15px;margin:16px 0 6px}#s-fresh h3:first-child{margin-top:4px}
+#s-fresh h3{font-size:21px;font-weight:800;margin:26px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line)}#s-fresh h3:first-child{margin-top:6px}
 .srclist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .srclist .fresh{color:light-dark(#1e6b3a,#7fd49b)}
 
 .surge{margin:8px 0}.surge p{margin:4px 0}.stab{max-width:520px;margin:6px 0}.stab td,.stab th{white-space:nowrap}
+
+/* dragging pages in the menu */
+.side button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.side.navsorting{cursor:grabbing}
+.side button.navdrag{outline:2px dashed var(--brandlt);outline-offset:-2px;background:color-mix(in srgb,var(--brandlt) 18%,var(--card))!important;transform:scale(1.04);box-shadow:0 6px 18px #0004;z-index:2;position:relative}
+.side.navsorting{scroll-snap-type:none!important}
