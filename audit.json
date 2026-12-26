@@ -1,0 +1,45 @@
+{
+ "at": 1798316572922,
+ "checks": 160,
+ "problems": [
+  {
+   "place": "willamette",
+   "where": "sources · How the ratings ahead have done",
+   "what": "broken text \"port that comes in near that time (last [object Object],[object Object\""
+  },
+  {
+   "place": "hoodoo",
+   "where": "sources · How the ratings ahead have done",
+   "what": "broken text \"port that comes in near that time (last [object Object],[object Object\""
+  },
+  {
+   "place": "mthood",
+   "where": "sources · How the ratings ahead have done",
+   "what": "broken text \"port that comes in near that time (last [object Object],[object Object\""
+  },
+  {
+   "place": "snoqualmie",
+   "where": "sources · How the ratings ahead have done",
+   "what": "broken text \"port that comes in near that time (last [object Object],[object Object\""
+  }
+ ],
+ "notes": [],
+ "compared": [
+  "willamette 2026-12-26: tile 7\", NWS 7.0\"",
+  "willamette 2026-12-27: tile 0.1\", NWS 0.1\"",
+  "willamette 2026-12-28: tile 0.5\", NWS 0.6\"",
+  "willamette snow depth: app 25\", SNOTEL 27\"",
+  "hoodoo 2026-12-26: tile 8\", NWS 8.0\"",
+  "hoodoo 2026-12-27: tile 0.6\", NWS 0.6\"",
+  "hoodoo 2026-12-28: tile 0.5\", NWS 0.6\"",
+  "hoodoo snow depth: app 35\", SNOTEL 35\"",
+  "mthood 2026-12-26: tile 4.5\", NWS 4.5\"",
+  "mthood 2026-12-27: tile 0.4\", NWS 0.4\"",
+  "mthood 2026-12-28: tile 0\", NWS 0.0\"",
+  "mthood snow depth: app 67\", SNOTEL 67\"",
+  "snoqualmie 2026-12-26: tile 2.9\", NWS 2.9\"",
+  "snoqualmie 2026-12-27: tile 0.7\", NWS 0.7\"",
+  "snoqualmie 2026-12-28: tile 0.2\", NWS 0.2\"",
+  "snoqualmie snow depth: app 52\", SNOTEL 51\""
+ ]
+}
