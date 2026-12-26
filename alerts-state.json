@@ -1,13 +1,13 @@
 {
- "at": 1798255403710,
+ "at": 1798255724712,
  "passes": {
   "Willamette Pass": {
    "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 32,
-   "roadT": 32.3,
-   "ice": false,
+   "roadT": 32,
+   "ice": true,
    "s": 5,
    "band": "fair",
    "step": 0,
@@ -87,18 +87,18 @@
   }
  },
  "iceAt": {
-  "Willamette Pass": 1798193370747,
+  "Willamette Pass": 1798255723687,
   "Government Camp (Mt Hood)": 1798246475292
  },
  "snow": {
-  "checked": 1798244629615,
+  "checked": 1798255723876,
   "Mt Bachelor (mid-mountain)": {
-   "at": 1798125094936,
-   "inches": 13
+   "at": 1798255723956,
+   "inches": 11
   },
   "Hoodoo / Santiam Pass": {
-   "at": 1798125094937,
-   "inches": 11
+   "at": 1798255723957,
+   "inches": 10
   },
   "Willamette Pass": {
    "at": 1798195711838,
