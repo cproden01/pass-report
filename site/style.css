@@ -712,3 +712,14 @@ body.nocoast #s-cwind,body.nocoast #s-baro,body.nocoast #s-humid,body.nocoast #s
 
 .side .sm{display:none}
 @media (max-width:700px){.side .lg{display:none}.side .sm{display:inline}}
+
+/* phone tab bar: swipe sideways for more pages; the edge fades where more are hidden */
+@media(max-width:760px){
+  .side{justify-content:flex-start;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .side::-webkit-scrollbar{display:none}
+  .side button{flex:0 0 auto;min-width:max(64px,calc((100vw - 8px) / 5.5));scroll-snap-align:start}
+  .side.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent)}
+  .side.more-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 34px);mask-image:linear-gradient(90deg,transparent,#000 34px)}
+  .side.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 34px,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,transparent,#000 34px,#000 calc(100% - 34px),transparent)}
+}
+@media(max-width:760px){.side button.desk{display:flex}}

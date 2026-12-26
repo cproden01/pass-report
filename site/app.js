@@ -2358,12 +2358,22 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !c
 // ---------- pages ----------
 const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
 let view = SET.page !== 'last' ? SET.page : store.get('rw.view', 'today');
+// phone tab bar scrolls sideways: fade the edge that has more, and keep the current page in view
+function navEdges(center) {
+  const n = document.querySelector('nav.side'); if (!n) return;
+  if (center) n.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  n.classList.toggle('more-l', n.scrollLeft > 4);
+  n.classList.toggle('more-r', n.scrollLeft + n.clientWidth < n.scrollWidth - 4);
+}
+document.querySelector('nav.side')?.addEventListener('scroll', () => navEdges(), { passive: true });
+addEventListener('resize', () => navEdges());
 function setView(v, scrollTo) {
   if (!VIEWS.includes(v)) v = 'today';
   view = v; store.set('rw.view', v); document.body.dataset.view = v;
   document.querySelectorAll('main > [data-v]').forEach((el) => el.classList.toggle('off', !el.dataset.v.split(' ').includes(v)));
   document.querySelectorAll('[data-goto-nav]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.gotoNav === v)));
   lazyViews();
+  navEdges(true);
   if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ behavior: SET.motion === 'less' ? 'auto' : 'smooth', block: 'start' });
   else window.scrollTo({ top: 0 });
 }
