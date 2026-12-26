@@ -2369,12 +2369,27 @@ function applyNavOrder() {
   const inGroup = new Set(groups.flatMap((g) => g.ids));
   const btns = [...n.querySelectorAll('[data-goto-nav]')], by = (id) => btns.find((b) => b.dataset.gotoNav === id);
   const rank = (b) => { const i = order.indexOf(b.dataset.gotoNav); return i < 0 ? 99 : i; };
+  btns.forEach((b) => b.classList.remove('navhid'));
   btns.filter((b) => !inGroup.has(b.dataset.gotoNav)).sort((a, b) => rank(a) - rank(b)).forEach((b) => n.append(b));
   groups.forEach((g, i) => {
-    const h = document.createElement('div'); h.className = 'navhead'; h.dataset.group = i; h.textContent = g.name || 'Group'; h.setAttribute('role', 'presentation'); n.append(h);
-    g.ids.map(by).filter(Boolean).forEach((b) => n.append(b));
+    const shut = navShut().includes(g.name);
+    const h = document.createElement('button'); h.type = 'button'; h.className = `navhead${shut ? ' shut' : ''}`; h.dataset.group = i;
+    h.setAttribute('aria-expanded', String(!shut)); h.title = shut ? `Show ${g.name}` : `Hide ${g.name}`;
+    h.innerHTML = `<svg class="navcaret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(g.name || 'Group')}</span>${shut ? `<span class="navcount">${g.ids.length}</span>` : ''}`;
+    n.append(h);
+    g.ids.map(by).filter(Boolean).forEach((b) => { b.classList.toggle('navhid', shut); n.append(b); });
   });
 }
+// groups you folded shut, by name
+const navShut = () => store.get('rw.navShut', []);
+document.addEventListener('click', (e) => {
+  const h = e.target.closest?.('nav.side .navhead'); if (!h) return;
+  const g = navGroups()[+h.dataset.group]; if (!g) return;
+  const shut = navShut().filter((x) => x !== g.name);
+  if (h.getAttribute('aria-expanded') === 'true') shut.push(g.name);
+  store.set('rw.navShut', shut); applyNavOrder(); navEdges();
+  document.querySelector(`nav.side .navhead[data-group="${h.dataset.group}"]`)?.focus();
+});
 // read groups and order back from the menu after a drag
 function saveNavFromMenu() {
   const n = document.querySelector('nav.side'); if (!n) return;
@@ -2410,7 +2425,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const t = e.target; if (!t.closest?.('#navgroups')) return;
   const g = navGroups();
-  if (t.dataset.gname != null) { g[+t.dataset.gname].name = t.value.trim() || 'Group'; setGroups(g); }
+  if (t.dataset.gname != null) { const old = g[+t.dataset.gname].name, nw = t.value.trim() || 'Group'; g[+t.dataset.gname].name = nw; store.set('rw.navShut', navShut().map((x) => (x === old ? nw : x))); setGroups(g); }
   else if (t.dataset.gpage) { const id = t.dataset.gpage, to = +t.value; g.forEach((x) => { x.ids = x.ids.filter((y) => y !== id); }); if (to >= 0) g[to].ids.push(id); setGroups(g); }
 });
 applyNavOrder();
@@ -2452,7 +2467,7 @@ applyNavOrder();
   n.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false }); // no page scroll while dragging
   n.addEventListener('contextmenu', (e) => { if (hold || drag) e.preventDefault(); }); // a long press must not open the phone's menu
   n.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true); // dropping is not a tap
-  document.addEventListener('click', (e) => { if (e.target.id !== 'navreset') return; store.set('rw.navOrder', null); store.set('rw.navGroups', null); applyNavOrder(); navEdges(); drawGroupsUI(); });
+  document.addEventListener('click', (e) => { if (e.target.id !== 'navreset') return; store.set('rw.navOrder', null); store.set('rw.navGroups', null); store.set('rw.navShut', []); applyNavOrder(); navEdges(); drawGroupsUI(); });
 })();
 const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
 let view = SET.page !== 'last' ? SET.page : store.get('rw.view', 'today');
