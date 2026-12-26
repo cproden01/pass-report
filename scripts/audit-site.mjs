@@ -70,7 +70,10 @@ for (const pl of PLACES) {
     for (const v of VIEWS) {
       await p.evaluate((v) => document.querySelector(`[data-goto-nav="${v}"]`)?.click(), v);
       await p.waitForTimeout(v === 'today' ? 1500 : 7000);
-      const cards = await p.evaluate(() => [...document.querySelectorAll('main section.card')].filter((s) => s.offsetParent).map((s) => ({ id: s.id, h: s.querySelector('h2')?.innerText || s.id, t: s.innerText })));
+      // the Sources page's health box quotes this check's own last report: leave it out, or old problems would be found again
+      const cards = await p.evaluate(() => { const hb = [...document.querySelectorAll('.health')]; hb.forEach((e) => { e.style.display = 'none'; });
+        const r = [...document.querySelectorAll('main section.card')].filter((s) => s.offsetParent).map((s) => ({ id: s.id, h: s.querySelector('h2')?.innerText || s.id, t: s.innerText }));
+        hb.forEach((e) => { e.style.display = ''; }); return r; });
       for (const k of cards) {
         checks++;
         if (/Couldn.t reach/.test(k.t) && !(omLimited && (OM_CARDS[k.id] || OM_TEXT.test(k.t.match(/Couldn.t reach[^.]*\./)?.[0] || '')))) bad(pl, `${v} · ${k.h}`, k.t.match(/Couldn.t reach[^.]*\./)?.[0] || "couldn't load");
