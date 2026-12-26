@@ -1091,7 +1091,7 @@ function drawHour() {
   // NWS amounts are totals for a 2- to 6-hour period: show the period, not a made-up hourly split
   const span = (b, key) => { if (!b) return null; const [t0, n] = b, hs = all.filter((x) => x.t >= t0 && x.t < t0 + n * 3600e3);
     return { v: hs.reduce((s, x) => s + (key === 'rain' ? (x.type !== 'snow' ? x.qpf : 0) : x.snow), 0), txt: n > 1 ? `${tm(t0)}–${tm(t0 + n * 3600e3)}` : 'this hour' }; };
-  const sn = h.bSnow ? span(h.bSnow, 'snow') : { v: h.snow, txt: 'this hour' }, rn = h.bQpf ? span(h.bQpf, 'rain') : { v: h.type !== 'snow' ? h.qpf : 0, txt: 'this hour' };
+  const rn = h.bQpf ? span(h.bQpf, 'rain') : { v: h.type !== 'snow' ? h.qpf : 0, txt: 'this hour' };
   const fl = h.feels, word = { snow: 'Snow', mix: 'Rain and snow', rain: 'Rain' }[h.type] || iconWord[ic];
   const row = (k, v) => (v == null || v === '' ? '' : `<div><span class="k">${k}</span><b>${v}</b></div>`);
   const ftR = (x) => (Math.round(x / 100) * 100).toLocaleString();
@@ -1106,7 +1106,6 @@ function drawHour() {
       ${row('Wind', h.wind != null ? `${esc(compass(h.dir))} ${r(h.wind)} mph` : null)}
       ${row('Gusts', h.gust != null ? `${r(h.gust)} mph` : null)}
       ${row('Chance of precip', h.pop != null ? `${r(h.pop)}%` : null)}
-      ${row('Snow', sn && sn.v >= 0.05 ? `${inch(sn.v)} in <span class="per">${esc(sn.txt)}</span>` : 'None')}
       ${row('Rain', rn && rn.v >= 0.01 ? `${Math.round(rn.v * 100) / 100} in <span class="per">${esc(rn.txt)}</span>` : 'None')}
       ${row('Humidity', h.rh != null ? `${r(h.rh)}%` : null)}
       ${row('Dew point', h.dew != null ? `${r(h.dew)}°F` : null)}
