@@ -2583,6 +2583,148 @@ applyNavOrder();
   n.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true); // dropping is not a tap
   document.addEventListener('click', (e) => { if (e.target.id !== 'navreset') return; store.set('rw.navOrder', null); store.set('rw.navGroups', null); store.set('rw.navShut', []); applyNavOrder(); navEdges(); drawGroupsUI(); });
 })();
+
+// ---------- your own "More detail" folds: highlight part of a card, right-click (or tap Options on a phone), More detail ----------
+// A fold is saved as where its pieces sit in the card (tag, class and position), so it comes back after every refresh
+// even when the numbers inside change. Saved in rw.folds: [{ id, card, paths: [[seg, ...], ...] }]
+const FOLD_SKIP = 'ufold';
+const segOf = (el) => { const cls = [...el.classList].filter((c) => c !== FOLD_SKIP).sort().join('.'); return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ''}`; };
+const realKids = (el) => [...el.children].flatMap((c) => (c.classList.contains(FOLD_SKIP) ? [...c.children].filter((x) => x.tagName !== 'SUMMARY') : [c]));
+function foldPath(el, body) {
+  const path = [];
+  for (let e = el; e && e !== body; e = e.parentElement) {
+    if (e.classList.contains(FOLD_SKIP)) continue;
+    let par = e.parentElement; while (par && par.classList.contains(FOLD_SKIP)) par = par.parentElement;
+    const sib = realKids(par).filter((x) => segOf(x) === segOf(e));
+    path.unshift(`${segOf(e)}#${sib.indexOf(e)}`);
+  }
+  return path;
+}
+function foldFind(body, path) {
+  let e = body;
+  for (const p of path) {
+    const [seg, n] = p.split('#');
+    e = realKids(e).filter((x) => segOf(x) === seg)[+n];
+    if (!e) return null;
+  }
+  return e;
+}
+const foldRules = () => store.get('rw.folds', []) || [];
+const foldOpen = new Set(); // folds you opened stay open across refreshes until you reload
+let foldBusy = false;
+function applyFolds(card) {
+  const body = card?.querySelector(':scope > .body'); if (!body) return;
+  const rules = foldRules().filter((r) => r.card === card.id);
+  if (!rules.length && !body.querySelector(`.${FOLD_SKIP}`)) return;
+  foldBusy = true;
+  body.querySelectorAll(`details.${FOLD_SKIP}`).forEach((d) => { d.replaceWith(...[...d.childNodes].filter((n) => n.nodeName !== 'SUMMARY')); });
+  for (const r of rules) {
+    const els = r.paths.map((pt) => foldFind(body, pt)).filter(Boolean);
+    if (!els.length || els.some((e) => e.closest(`.${FOLD_SKIP}`))) continue;
+    // one fold per run of neighbours sharing a parent
+    const groups = [];
+    els.forEach((e) => { const g = groups[groups.length - 1]; if (g && g[0].parentElement === e.parentElement) g.push(e); else groups.push([e]); });
+    for (const g of groups) {
+      const d = document.createElement('details');
+      d.className = `more ${FOLD_SKIP}`; d.dataset.fold = r.id; if (foldOpen.has(r.id)) d.open = true;
+      d.innerHTML = '<summary>More detail <button type="button" class="unfold" title="Stop folding this" aria-label="Stop folding this">×</button></summary>';
+      g[0].before(d); g.forEach((e) => d.append(e));
+    }
+  }
+  foldBusy = false;
+}
+const applyAllFolds = () => { const ids = new Set(foldRules().map((r) => r.card)); document.querySelectorAll('main .card').forEach((c) => { if (ids.has(c.id) || c.querySelector(`.${FOLD_SKIP}`)) applyFolds(c); }); };
+{ // re-fold whenever a card redraws itself (every refresh, a tapped day, a changed menu)
+  let q = new Set(), raf = 0;
+  new MutationObserver((ms) => {
+    if (foldBusy || !foldRules().length) return;
+    for (const m of ms) { const c = m.target.closest?.('main .card'); if (c && !(m.target.closest?.(`.${FOLD_SKIP}`) && m.addedNodes.length === 0)) q.add(c); }
+    if (q.size && !raf) raf = requestAnimationFrame(() => { raf = 0; const cs = [...q]; q = new Set(); cs.forEach(applyFolds); });
+  }).observe(document.querySelector('main.grid') || document.body, { childList: true, subtree: true });
+}
+document.addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset?.fold) return; if (d.open) foldOpen.add(d.dataset.fold); else foldOpen.delete(d.dataset.fold); }, true);
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.unfold'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = b.closest('details').dataset.fold, card = b.closest('.card');
+  store.set('rw.folds', foldRules().filter((r) => r.id !== id)); applyFolds(card); drawFoldCount();
+}, true);
+// what the highlight covers: whole paragraphs, lines, tables or lists (never half a table)
+function selBlocks(range) {
+  let c = range.commonAncestorContainer; if (c.nodeType !== 1) c = c.parentElement;
+  const card = c.closest('main .card'), body = card?.querySelector(':scope > .body');
+  if (!body || !body.contains(c)) return null;
+  const BAD = /^(TR|TD|TH|TBODY|THEAD|TFOOT|LI|DT|DD|SUMMARY|OPTION|CAPTION|COLGROUP)$/;
+  const inline = (e) => /^inline/.test(getComputedStyle(e).display) && !/^(TABLE)$/.test(e.tagName);
+  // climb out of text, inline bits and table/list insides to a real block
+  while (c !== body && (inline(c) || BAD.test(c.tagName) || c.classList.contains(FOLD_SKIP))) c = c.parentElement;
+  let blocks;
+  const kids = realKids(c).filter((k) => range.intersectsNode(k) && k.tagName !== 'SUMMARY');
+  if (c === body || kids.length > 1 && kids.every((k) => !BAD.test(k.tagName) && !inline(k))) blocks = kids;
+  else blocks = [c];
+  // a table sits in a .scroll box: fold the box
+  blocks = blocks.map((b) => (b.tagName === 'TABLE' && b.parentElement.classList.contains('scroll') ? b.parentElement : b));
+  if (!blocks.length || blocks.some((b) => b === body)) return null;
+  return { card, body, blocks };
+}
+function addFold(sel) {
+  const paths = sel.blocks.map((b) => foldPath(b, sel.body));
+  const id = `f${Date.now().toString(36)}`;
+  store.set('rw.folds', [...foldRules(), { id, card: sel.card.id, paths }]);
+  applyFolds(sel.card); drawFoldCount();
+}
+function drawFoldCount() {
+  const n = foldRules().length, b = document.getElementById('foldreset'), t = document.getElementById('foldcount');
+  if (b) b.disabled = !n; if (t) t.textContent = n ? `You have ${n} fold${n === 1 ? '' : 's'}.` : 'No folds yet.';
+}
+document.addEventListener('click', (e) => { if (e.target.id !== 'foldreset') return; store.set('rw.folds', null); foldOpen.clear(); applyAllFolds(); drawFoldCount(); });
+// the menu
+{
+  const menu = document.createElement('div'); menu.id = 'selmenu'; menu.setAttribute('role', 'menu'); menu.hidden = true; document.body.append(menu);
+  const pill = document.createElement('button'); pill.id = 'selpill'; pill.type = 'button'; pill.textContent = 'Options'; pill.hidden = true; document.body.append(pill);
+  let cur = null;
+  const hide = () => { menu.hidden = true; cur = null; };
+  const open = (x, y) => {
+    const s = getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return false;
+    const txt = s.toString().trim(); if (!txt) return false;
+    const blocks = selBlocks(s.getRangeAt(0));
+    if (!blocks && !s.getRangeAt(0).commonAncestorContainer.parentElement?.closest('main')) return false;
+    cur = { txt, blocks };
+    menu.innerHTML = `${blocks ? `<button type="button" role="menuitem" data-m="fold"><b>More detail</b><span>Fold this away under a "More detail" link${blocks.blocks.length > 1 ? ` (${blocks.blocks.length} parts)` : ''}</span></button>` : ''}
+      <button type="button" role="menuitem" data-m="copy"><b>Copy</b></button>
+      <button type="button" role="menuitem" data-m="ask"><b>Ask Claude about this</b></button>`;
+    menu.hidden = false;
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`; menu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
+    return true;
+  };
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest?.('main')) return; if (open(e.clientX, e.clientY)) e.preventDefault(); });
+  menu.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-m]'); if (!b || !cur) return;
+    const c = cur; hide(); pill.hidden = true;
+    if (b.dataset.m === 'fold' && c.blocks) { addFold(c.blocks); getSelection()?.removeAllRanges(); }
+    else if (b.dataset.m === 'copy') { try { await navigator.clipboard.writeText(c.txt); } catch {} }
+    else if (b.dataset.m === 'ask') askClaude(`About this part of the page: "${c.txt.slice(0, 600)}". What does it mean for me, and how sure is it?`, 'From a highlight');
+  });
+  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target)) hide(); if (e.target !== pill) pill.hidden = true; }, true);
+  addEventListener('scroll', () => { hide(); pill.hidden = true; }, { passive: true });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+  // phones have no right-click: after you finish a highlight, an Options button appears under it
+  let t = 0;
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const s = getSelection();
+      if (!matchMedia('(pointer: coarse)').matches || !s || s.isCollapsed || !s.rangeCount || !s.toString().trim()) { pill.hidden = true; return; }
+      const r = s.getRangeAt(0); if (!r.commonAncestorContainer.parentElement?.closest('main .card')) { pill.hidden = true; return; }
+      const box = r.getBoundingClientRect();
+      pill.hidden = false;
+      pill.style.left = `${Math.max(8, Math.min(box.left + box.width / 2 - pill.offsetWidth / 2, innerWidth - pill.offsetWidth - 8))}px`;
+      pill.style.top = `${Math.min(box.bottom + 46, innerHeight - 110)}px`; // below the phone's own copy bar
+    }, 450);
+  });
+  pill.addEventListener('click', () => { const r = pill.getBoundingClientRect(); pill.hidden = true; open(r.left, r.bottom + 6); });
+}
 // ---------- hold a card's heading and drag it to reorder the cards on a page (saved in rw.cardOrder) ----------
 const cardKey = (el) => (el.classList.contains('wcol') ? 'wcol' : el.id);
 const cardUnits = () => [...document.querySelectorAll('main.grid > .card, main.grid > .wcol')];
@@ -3353,6 +3495,8 @@ function settingsHTML() {
       <p><button type="button" class="btn" id="navreset"${store.get('rw.navOrder', null) || store.get('rw.navGroups', null) ? '' : ' disabled'}>Back to the original order, no groups</button></p></section>
     <section data-g="layout"><h3>Card order</h3><p class="small">Hold a card's heading for a moment, then drag it where you want it on that page.</p>
       <p><button type="button" class="btn" id="cardreset"${store.get('rw.cardOrder', null) ? '' : ' disabled'}>Back to the original card order</button></p></section>
+    <section data-g="layout"><h3>Your "More detail" folds</h3><p class="small">Highlight part of a card, then right-click (two-finger click on the trackpad) and choose <b>More detail</b> to fold it away. On a phone, tap <b>Options</b> under the highlight. The × on a fold removes it. <span id="foldcount">${foldRules().length ? `You have ${foldRules().length} fold${foldRules().length === 1 ? '' : 's'}.` : 'No folds yet.'}</span></p>
+      <p><button type="button" class="btn" id="foldreset"${foldRules().length ? '' : ' disabled'}>Remove all my folds</button></p></section>
     <section data-g="layout"><h3>Page names</h3><p class="small">Rename any page in the menu. Leave a box empty to keep the original name.</p>
       <div class="pnames">${[...document.querySelectorAll('nav.side [data-goto-nav]')].map((b) => { const id = b.dataset.gotoNav, d = NAV_LABELS[id] || {}; return `<label class="pname"><span>${esc(d.lg || id)}</span><input type="text" maxlength="20" data-pname="${esc(id)}" value="${esc((store.get('rw.navNames', {}) || {})[id] || '')}" placeholder="${esc(d.lg || id)}" autocomplete="off" spellcheck="false"></label>`; }).join('')}</div>
       <p><button type="button" class="btn" id="pnreset"${Object.keys(store.get('rw.navNames', {}) || {}).length ? '' : ' disabled'}>Back to the original names</button></p></section>
