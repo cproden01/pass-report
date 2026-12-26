@@ -22,7 +22,7 @@ function crew(pave, rule) {
   pave = String(noRep(pave) || '').toLowerCase(); rule = String(rule || '').toLowerCase();
   if (/closed/.test(rule + pave)) return 10;
   let s;
-  if (/black ice|spots? of ice|patch(y|es)( of)? ice|icy spots|isolated ice|scattered ice/.test(pave)) s = 6;
+  if (/black ice|spots? of ice|patch(y|es)( of)? ice|icy spots|isolated ice|scattered ice/.test(pave) || (/\bice|icy/.test(pave) && /in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave))) s = 6;
   else if (/ice|icy/.test(pave)) s = 8;
   else if (/packed|compact/.test(pave)) s = 6;
   else if (/slush|breaking up/.test(pave)) s = 5;
@@ -60,7 +60,11 @@ function predict(s0, rule, hrs, target) {
     return fc >= 4 && fc > sA ? fc : sA;
   }
   let s = fc;
-  if (dH < 7) s = Math.max(s, Math.round(s0 - (dH - 2)));
+  // the app's carryRate: ease only for hours above freezing, plus slow plowing and traffic wear after 12 hours
+  if (dH < 48 && s0 < 10) {
+    const melt = hrs.filter((x) => x.t > now && x.t < target).reduce((a, x) => a + (x.temp >= 35 ? 1 : x.temp >= 33 ? 0.5 : 0) + (x.type === 'rain' ? 0.5 : 0), 0);
+    s = Math.max(s, Math.max(0, Math.round(s0 - melt - Math.max(0, (dH - 12) / 24))));
+  }
   if (s0 >= 7 && s0 < 10 && fc >= 5 && s < s0 - 1) s = s0 - 1;
   if (/carry chains|traction/i.test(rule) && s < 1) s = 1;
   return Math.min(9, s);
