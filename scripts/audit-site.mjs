@@ -49,6 +49,15 @@ async function snotelDepth(name) {
   return v.length ? v[v.length - 1].value : null;
 }
 
+// GitHub's machines share addresses, and Open-Meteo's free daily limit is per address: when it is refusing this machine,
+// cards built on it are not counted as problems (your own devices have their own address)
+let omLimited = '';
+try {
+  const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=44&longitude=-122&hourly=temperature_2m&forecast_days=1', { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) omLimited = `Open-Meteo answered ${r.status}${r.status === 429 ? ' (limit for this shared address)' : ''}: ${(await r.text()).slice(0, 90)}`;
+} catch (e) { omLimited = `Open-Meteo didn't answer: ${e.message}`; }
+if (omLimited) notes.push(`${omLimited}. Cards built on Open-Meteo weren't counted.`);
+const OM_TEXT = /Open-Meteo|model comparison|powder board|forecast by elevation|forecast models|backpacking forecast/;
 const b = await chromium.launch();
 for (const pl of PLACES) {
   const c = await b.newContext({ viewport: { width: 1000, height: 900 }, timezoneId: 'America/Los_Angeles' });
@@ -56,7 +65,7 @@ for (const pl of PLACES) {
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|favicon|images\.wsdot|radar\.weather\.gov/.test(m.text())) errs.push(m.text()); });
   try {
-    await p.goto(`${SITE}#${pl}`, { waitUntil: 'load', timeout: 60000 });
+    await p.goto(`${SITE}?audit=${Date.now()}#${pl}`, { waitUntil: 'load', timeout: 60000 });
     await p.waitForTimeout(15000);
     for (const v of VIEWS) {
       await p.evaluate((v) => document.querySelector(`[data-goto-nav="${v}"]`)?.click(), v);
@@ -64,7 +73,7 @@ for (const pl of PLACES) {
       const cards = await p.evaluate(() => [...document.querySelectorAll('main section.card')].filter((s) => s.offsetParent).map((s) => ({ id: s.id, h: s.querySelector('h2')?.innerText || s.id, t: s.innerText })));
       for (const k of cards) {
         checks++;
-        if (/Couldn.t reach/.test(k.t)) bad(pl, `${v} · ${k.h}`, k.t.match(/Couldn.t reach[^.]*\./)?.[0] || "couldn't load");
+        if (/Couldn.t reach/.test(k.t) && !(omLimited && (OM_CARDS[k.id] || OM_TEXT.test(k.t.match(/Couldn.t reach[^.]*\./)?.[0] || '')))) bad(pl, `${v} · ${k.h}`, k.t.match(/Couldn.t reach[^.]*\./)?.[0] || "couldn't load");
         const m = k.t.match(BROKEN); if (m) bad(pl, `${v} · ${k.h}`, `broken text "${k.t.slice(Math.max(0, m.index - 40), m.index + 30).replace(/\s+/g, ' ')}"`);
         if (OM_CARDS[k.id] && !/Couldn.t reach/.test(k.t) && !/\d/.test(k.t.replace(k.h, ''))) bad(pl, `${v} · ${k.h}`, 'card has no numbers (Open-Meteo data missing?)');
       }

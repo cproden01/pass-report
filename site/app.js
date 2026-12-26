@@ -3157,6 +3157,7 @@ function healthHtml() {
   if (au?.at) rows.push(au.problems.length
     ? `<div class="hbad"><p><b>Daily check of the app: ${au.problems.length + au.more} problem${au.problems.length + au.more === 1 ? '' : 's'}</b> <span class="small muted">· ${esc(ago(au.at))}</span></p><ul>${au.problems.map((x) => `<li><b>${esc(x.place)}</b>, ${esc(x.where)}: ${esc(x.what)}</li>`).join('')}${au.more ? `<li>…and ${au.more} more</li>` : ''}</ul></div>`
     : `<p class="hok"><b>✓ Daily check of the app passed</b> <span class="small muted">· ${au.checks} checks on 4 passes, ${esc(ago(au.at))}</span></p>`);
+  if (au?.at && au.notes?.length) rows.push(`<p class="small muted">${au.notes.map(esc).join(' ')}</p>`);
   if (mine.length) rows.push(`<p class="small note">On this device just now, couldn't load: ${esc(mine.join(', '))}. ${down.length ? '' : 'The server check found those working, so it\'s probably this connection, or a brief blip.'}</p>`);
   return `<div class="health">${rows.join('')}</div>`;
 }

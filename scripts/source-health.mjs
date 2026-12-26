@@ -80,7 +80,7 @@ if (pushes.length && TOPIC) {
 }
 // the daily in-browser check of the app itself (scripts/audit-site.mjs, run by audit.yml), passed on to the Sources page
 let audit = null;
-try { const a = JSON.parse(readFileSync('history/audit.json', 'utf8')); audit = { at: a.at, checks: a.checks, problems: (a.problems || []).slice(0, 12), more: Math.max(0, (a.problems || []).length - 12) }; } catch {}
+try { const a = JSON.parse(readFileSync('history/audit.json', 'utf8')); audit = { at: a.at, checks: a.checks, problems: (a.problems || []).slice(0, 12), more: Math.max(0, (a.problems || []).length - 12), notes: (a.notes || []).filter((n) => /Open-Meteo/.test(n)).length ? ['The Open-Meteo cards were skipped: Open-Meteo was refusing GitHub\'s shared address that day.'] : [] }; } catch {}
 writeFileSync(OUT, JSON.stringify({ at: now, results, audit }));
 if (existsSync('history')) writeFileSync(STATE, JSON.stringify({ at: now, sources: st }, null, 1));
 console.log('health:', results.map((r) => `${r.name} ${r.ok ? 'ok' : `FAIL (${r.why})`}`).join(' | '), pushes.length ? `pushed ${pushes.length}` : '');
