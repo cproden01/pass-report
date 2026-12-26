@@ -1,5 +1,5 @@
 {
- "at": 1798253691627,
+ "at": 1798255403710,
  "passes": {
   "Willamette Pass": {
    "pave": "Slush, Snow Pack Breaking Up",
@@ -17,7 +17,7 @@
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
-   "temp": 33,
+   "temp": 29,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -74,13 +74,13 @@
    "place": ""
   },
   "Snoqualmie Pass": {
-   "pave": "Bare and dry, wet in places",
+   "pave": "Bare and dry",
    "rule": "No restrictions",
    "weather": "Overcast",
    "temp": null,
    "roadT": null,
    "ice": false,
-   "s": 1,
+   "s": 0,
    "band": "good",
    "step": 0,
    "place": "snoqualmie"
