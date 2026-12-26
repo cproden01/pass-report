@@ -825,3 +825,12 @@ main.grid .carddrag{outline:2px dashed var(--brandlt);outline-offset:3px;box-sha
 #selpill{position:fixed;z-index:1000;padding:9px 16px;border-radius:999px;border:0;background:var(--brand,#1e7b44);color:#fff;font:600 15px/1 inherit;box-shadow:0 6px 18px #0005}
 details.ufold>summary{display:list-item;padding:8px 10px 8px 2px;margin:-2px 0;border-radius:8px;min-height:22px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 details.ufold>summary:hover{background:color-mix(in srgb,var(--brandlt) 10%,transparent)}
+
+.hr .hp.lo{opacity:.45;font-weight:600}
+.hr .hv{font-size:11.5px;font-weight:700;white-space:nowrap;color:var(--muted);min-height:15px}
+.hr .hv.bad,.vtag{color:light-dark(#9a5b00,#f5b74e)}
+.hr .hsn{align-self:stretch;margin:3px -4px -8px;padding:2px 0 3px;font-size:11.5px;font-weight:700;text-align:left;padding-left:6px;white-space:nowrap;overflow:visible;
+  border-top:5px solid rgb(64 150 255 / var(--a));color:light-dark(#1d5fa8,#7cc0ff);min-height:15px}
+.hours{gap:4px}
+.dstats .aq .per{display:block;font-size:12px;color:var(--muted);font-weight:500}
+.hr .hsn.first{box-shadow:inset 2px 0 0 light-dark(#1d5fa8,#7cc0ff)}

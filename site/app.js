@@ -846,12 +846,18 @@ async function buildHours(p) {
       gu = hourly(g.windGust), pp = hourly(g.probabilityOfPrecipitation),
       ws = hourly(g.windSpeed), wd = hourly(g.windDirection), rh = hourly(g.relativeHumidity), dp = hourly(g.dewpoint), sk = hourly(g.skyCover),
       bs = blocks(g.snowfallAmount), bq = blocks(g.quantitativePrecipitation), ic = hourly(g.iceAccumulation, true);
+    // visibility: only real forecasts (a value stretched over more than 12 hours is a placeholder, not a forecast)
+    const vis = new Map();
+    for (const { validTime, value } of g.visibility?.values || []) { if (value == null) continue; const [st, d] = validTime.split('/'), t0 = new Date(st).getTime(), n = durH(d); if (n > 12) continue; for (let i = 0; i < n; i++) vis.set(t0 + i * 3600e3, value / 1609.34); }
+    const fog = new Map();
+    for (const { validTime, value } of g.weather?.values || []) { const f = (value || []).find((w) => /fog/.test(w?.weather || '')); if (!f) continue; const [st, d] = validTime.split('/'), t0 = new Date(st).getTime(), n = durH(d);
+      for (let i = 0; i < n; i++) fog.set(t0 + i * 3600e3, `${f.coverage ? `${String(f.coverage).replace(/_/g, ' ')} ` : ''}${String(f.weather).replace(/_/g, ' ')}`); }
     for (let t = start; t < start + 7 * 864e5; t += 3600e3) {
       if (!tp.has(t)) { if (t > now) break; continue; }
       hrs.push({ t, snow: (sn.get(t) || 0) / 25.4, qpf: (q.get(t) || 0) / 25.4, level: lv.has(t) ? ft(lv.get(t)) : null,
         temp: tp.get(t) * 9 / 5 + 32, gust: gu.has(t) ? gu.get(t) / 1.609 : null, pop: pp.get(t) ?? null, code: code.get(t),
         wind: ws.has(t) ? ws.get(t) / 1.609 : null, dir: wd.get(t) ?? null, rh: rh.get(t) ?? null, dew: dp.has(t) ? dp.get(t) * 9 / 5 + 32 : null,
-        sky: sk.get(t) ?? null, bSnow: bs.get(t), bQpf: bq.get(t), ice: (ic.get(t) || 0) / 25.4 });
+        sky: sk.get(t) ?? null, bSnow: bs.get(t), bQpf: bq.get(t), ice: (ic.get(t) || 0) / 25.4, vis: vis.get(t) ?? null, fog: fog.get(t) || null });
     }
     // The NWS grid cell (about 1.5 miles across) has its own average elevation, often a few hundred feet off the pass.
     // Shift its temperature to the pass with a typical stormy lapse rate (3.3°F per 1,000 ft).
@@ -861,7 +867,12 @@ async function buildHours(p) {
       hrs.forEach((h) => { if (h.temp != null) h.temp += dT; if (h.dew != null) h.dew = Math.min(h.dew + dT * 0.3, h.temp); });
       F.gridElev = gFt;
     }
-    hrs.forEach((h) => { h.grid = true; });
+    hrs.forEach((h) => {
+      h.grid = true;
+      // the icon's sky and fog follow the NWS numbers shown under it, not the weather model's own guess
+      if (h.fog || (h.vis != null && h.vis < 0.6)) h.code = 45;
+      else if (h.sky != null) h.code = h.sky >= 70 ? 3 : h.sky >= 35 ? 2 : 0;
+    });
     F.hoursSrc = 'NWS forecasters (gridded forecast)';
     srcNote('NWS gridded forecast (snow, snow level, wind)', new Date(g.updateTime).getTime());
   } else if (om?.hourly?.time) {
@@ -958,6 +969,32 @@ function driveOutlook(d) {
   return { g: 1, text: 'Mostly dry road expected.' };
 }
 
+// the NWS block an hour belongs to: its total snow, how heavy (0-1 for the bar), and whether this is the first hour shown in it
+function snowBlock(h, hs, i) {
+  if (!h.bSnow) return { v: h.snow || 0, a: (h.snow || 0) < 0.05 ? 0 : (0.3 + 0.7 * Math.min(1, h.snow / 0.3)).toFixed(2), first: true };
+  const [t0, n] = h.bSnow, all = F.allHours || [];
+  const v = all.filter((x) => x.t >= t0 && x.t < t0 + n * 3600e3).reduce((a, x) => a + (x.snow || 0), 0);
+  const prev = hs[i - 1];
+  return { v, a: v < 0.05 ? 0 : (0.3 + 0.7 * Math.min(1, v / n / 0.3)).toFixed(2), first: !prev || !prev.bSnow || prev.bSnow[0] !== t0 };
+}
+// air quality for a day (Open-Meteo air quality, US AQI): only when it's worse than Moderate
+const AQ_WORDS = [[300, 'Hazardous', '#a0153e'], [200, 'Very unhealthy', '#8f3f97'], [150, 'Unhealthy', '#e5484d'], [100, 'Unhealthy for sensitive groups', '#e8700a']];
+function airDay(k) {
+  const a = F.aq; if (!a?.hourly?.time) return null;
+  const tz = F.tz; let best = null;
+  a.hourly.time.forEach((s, i) => { const t = s * 1000, v = a.hourly.us_aqi?.[i]; if (v == null || dayKey(t, tz) !== k) return; if (!best || v > best.v) best = { v: Math.round(v), t }; });
+  if (!best || best.v <= 100) return null;
+  const w = AQ_WORDS.find(([lim]) => best.v > lim);
+  return { v: best.v, word: w[1], col: w[2], at: fmtIn(best.t, tz, { hour: 'numeric' }) };
+}
+async function loadAir(p, t) {
+  try {
+    const a = await cached(`aq${p.lat.toFixed(2)},${p.lon.toFixed(2)}`, 60 * 60e3, () => getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat.toFixed(2)}&longitude=${p.lon.toFixed(2)}&hourly=us_aqi&forecast_days=5&timeformat=unixtime&timezone=auto`));
+    if (t !== token) return;
+    F.aq = a;
+    if (Object.values(a.hourly?.us_aqi || {}).some((v) => v > 100)) { srcNote('Open-Meteo air quality (CAMS)', Date.now()); if (F.allHours && typeof drawDay === 'function' && document.getElementById('s-days')) drawDay(selDay); }
+  } catch {}
+}
 function drawDays() {
   if (!F.allHours?.length) return;
   const keys = [...new Set(F.allHours.map((h) => h.day))].slice(0, 7);
@@ -1004,6 +1041,8 @@ function drawDay(k) {
   const now = Math.floor(Date.now() / 3600e3) * 3600e3;
   // today runs on through the next 24 hours, like a phone weather app, so late evening still shows the night
   const hs = today ? F.allHours.filter((h) => h.t >= now && h.t < now + 24 * 3600e3) : d.hs;
+  const anySnow = hs.some((h) => (h.bSnow ? snowBlock(h, hs, 0).v : h.snow) >= 0.05), anyVis = hs.some((h) => (h.vis != null && h.vis < 1) || h.fog);
+  const aqDay = airDay(k);
   if (!hs.some((h) => h.t === selHour)) selHour = hs[0]?.t ?? null;
   el.innerHTML = `<h3 class="dh">${esc(today ? `Today, ${date}` : date)}</h3>
     <div class="dstats">
@@ -1013,17 +1052,23 @@ function drawDay(k) {
       <div><span class="k">Snow level</span><b>${d.lvLo != null ? `${ftR(Math.max(0, d.lvLo))}–${ftR(d.lvHi)} ft` : '–'}</b></div>
       <div><span class="k">Max gusts</span><b>${d.gust ? `${r(d.gust)} mph` : '–'}</b></div>
       <div><span class="k">Chance of precip</span><b>${d.pop ? `${r(d.pop)}%` : '–'}</b></div>
+      ${aqDay ? `<div class="aq"><span class="k">Air quality</span><b style="color:${aqDay.col}">${esc(aqDay.word)}</b><span class="per">AQI up to ${aqDay.v}${aqDay.at ? `, worst around ${esc(aqDay.at)}` : ''}</span></div>` : ''}
       ${d.sunrise ? `<div><span class="k">Sunrise / sunset</span><b>${esc(fmtIn(d.sunrise, tz, { hour: 'numeric', minute: '2-digit' }))} / ${esc(fmtIn(d.sunset, tz, { hour: 'numeric', minute: '2-digit' }))}</b></div>` : ''}
     </div>
-    <div class="scroll"><div class="hours" role="tablist" aria-label="Pick an hour">${hs.map((h) => { const lh = localHour(h.t, tz), ic = icon(h.type, h.code, lh < 7 || lh >= 17), fl = h.feels;
+    <div class="scroll"><div class="hours" role="tablist" aria-label="Pick an hour">${hs.map((h, hi) => { const lh = localHour(h.t, tz), ic = icon(h.type, h.code, lh < 7 || lh >= 17), fl = h.feels;
+      const sb = snowBlock(h, hs, hi), lowVis = h.vis != null && h.vis < 1;
       return `<button type="button" role="tab" class="hr" data-hour="${h.t}" aria-selected="${h.t === selHour}">
         <span class="ht">${esc(today && h.t === now ? 'Now' : today && h.day !== k && lh === 0 ? `${fmtDay(h.day)} 12 AM` : hourOnly(h.t, tz))}</span>
         <span class="hi" aria-label="${esc(iconWord[ic])}">${ic}</span>
         <b>${h.temp != null ? `${r(h.temp)}°` : '–'}</b>
         <span class="hf">${fl?.k && Math.abs(fl.v - h.temp) >= 2 ? `feels ${r(fl.v)}°` : '&nbsp;'}</span>
-        <span class="hp">${h.type !== 'dry' || h.pop >= 20 ? `${r(h.pop || 0)}%` : '&nbsp;'}</span>
+        <span class="hp${(h.pop || 0) < 20 ? ' lo' : ''}">${h.pop != null ? `${r(h.pop)}%` : '&nbsp;'}</span>
+        ${anyVis ? `<span class="hv${lowVis ? ' bad' : ''}">${lowVis ? (h.fog && h.vis >= 0.25 ? 'fog' : `${h.vis < 0.25 ? '<¼' : h.vis < 0.5 ? '¼' : h.vis < 0.75 ? '½' : '¾'} mi`) : h.fog ? 'fog' : '&nbsp;'}</span>` : ''}
+        ${anySnow ? `<span class="hsn${sb.first && sb.v >= 0.05 ? ' first' : ''}" style="--a:${sb.a}">${sb.first && sb.v >= 0.05 ? `${inch(sb.v)}″` : '&nbsp;'}</span>` : ''}
       </button>`; }).join('')}</div></div>
     <div id="hrdetail"></div>
+    ${anySnow ? `<p class="small muted">Blue bars: snow. ${hs.some((h) => h.bSnow && h.bSnow[1] > 1) ? 'NWS gives snow as a total for each 2- to 6-hour block, so the number is that block\'s total and the bar spans the block; darker means heavier.' : 'The number is that hour\'s snow; darker means heavier.'}</p>` : ''}
+    ${anyVis ? '<p class="small muted"><b class="vtag">fog</b> or <b class="vtag">½ mi</b> under an hour: visibility forecast below 1 mile (NWS). NWS only forecasts visibility a day or two ahead.</p>' : ''}
     <p class="small muted">Every hour: temperature, feels-like when wind or heat changes it, and chance of precipitation. Tap an hour for wind, humidity and amounts. From ${esc(F.hoursSrc || 'the forecast')}${F.elev ? ` at ${F.elev.toLocaleString()} ft` : ''}.</p>
     <div class="drive" data-g="${today && road ? Math.max(road.g, est.g) : est.g}">
       <h4>Driving${today ? '' : ' (forecast estimate)'} ${scoreBadge(today && F.score ? F.score : dayScore(d))}</h4>
@@ -1067,6 +1112,7 @@ function drawHour() {
       ${row('Dew point', h.dew != null ? `${r(h.dew)}°F` : null)}
       ${row('Cloud cover', h.sky != null ? `${r(h.sky)}%` : null)}
       ${row('Snow level', lvl)}
+      ${row('Visibility', h.vis != null ? `${h.vis >= 10 ? '10+' : h.vis < 1 ? (Math.round(h.vis * 4) / 4 || 0.1) : Math.round(h.vis)} mi${h.fog ? `<span class="per">${esc(h.fog)}</span>` : ''}` : h.fog ? `<span class="per">${esc(h.fog)}</span>` : null)}
     </div>
     ${fl?.k === 'Wind chill' && fl.v <= 0 ? '<p class="small"><b>Frostbite risk:</b> at this wind chill, exposed skin can freeze in 30 minutes or less.</p>' : ''}
   </div>`;
@@ -3223,7 +3269,7 @@ function show(p) {
   drawRoute(); drawCompare();
   loadBands(p, t); loadSpread(p, t); loadWssi(p, t); lazyViews();
   checkHealth();
-  Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadSki(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
+  Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadSki(p, t), loadAir(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
     if (t === token) { drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(() => {}); }
     if (t !== token) return;
     drawDays();
