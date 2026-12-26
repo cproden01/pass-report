@@ -49,6 +49,31 @@ function fcRate(all, i) {
   if ((h.gust || 0) >= 45) s += 1;
   return s;
 }
+// the app's day-by-day rating (dayScore), for the day starting at local midnight d0
+const TZ = 'America/Los_Angeles';
+const dkey = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+const lhour = (ms) => +new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' }).format(ms);
+function dayRate(s0, hrs, k) {
+  const stats = (key) => { const hs = hrs.filter((h) => dkey(h.t) === key); if (!hs.length) return null;
+    return { hs, snow: hs.reduce((a, h) => a + h.snow, 0), rain: hs.filter((h) => h.type !== 'snow').reduce((a, h) => a + (h.rain || 0), 0),
+      hi: Math.max(...hs.map((h) => h.temp)), lo: Math.min(...hs.map((h) => h.temp)), gust: Math.max(0, ...hs.map((h) => h.gust || 0)) }; };
+  const d = stats(k); if (!d) return null;
+  const t0 = d.hs[0].t, prev = stats(dkey(t0 - 12 * H)), prev2 = stats(dkey(t0 - 36 * H));
+  const prevWet = prev ? prev.snow >= 0.3 || prev.rain >= 0.1 : false, prevSnow = (prev?.snow || 0) + (prev2?.snow || 0);
+  const cold = d.lo <= 31, wet = d.snow >= 0.1 || d.rain >= 0.03;
+  let s;
+  if (d.snow >= 12) s = 8; else if (d.snow >= 6) s = 7; else if (d.snow >= 2) s = 5; else if (d.snow >= 0.3) s = 4;
+  else if (wet && cold) s = 3; else if (cold && prevWet) s = 2; else if (wet) s = 1; else s = 0;
+  if (prevSnow >= 6 && d.hi <= 34 && s < 4) s = prevSnow >= 12 && d.hi <= 32 ? 5 : 4;
+  if (d.gust >= 45) s += 1;
+  // the app's carryRate at midday, for the next two days
+  const noon = d.hs.find((h) => lhour(h.t) === 12);
+  if (noon && s0 < 10 && noon.t - now < 48 * H) {
+    const melt = hrs.filter((x) => x.t > now && x.t < noon.t).reduce((a, x) => a + (x.temp >= 35 ? 1 : x.temp >= 33 ? 0.5 : 0) + (x.type === 'rain' ? 0.5 : 0), 0);
+    s = Math.max(s, Math.max(0, Math.round(s0 - melt - Math.max(0, ((noon.t - now) / H - 12) / 24))));
+  }
+  return { s: Math.min(9, s), noon: noon?.t };
+}
 // the app's etaScore
 function predict(s0, rule, hrs, target) {
   const dH = (target - now) / H, i = hrs.findIndex((h) => h.t <= target && target < h.t + H);
@@ -84,21 +109,28 @@ for (const r of reps) {
 }
 save('actual.json', actual);
 
-// 2. new predictions, once an hour
+// 2. new predictions, once an hour (and the day-by-day ones once a day, in the morning)
 let preds = load('preds.json', []);
+let dpreds = load('dpreds.json', []);
+const makeDays = process.env.FORCE_DAYS === '1' || lhour(now) >= 5 && lhour(now) <= 10 && now - Math.max(0, ...dpreds.map((p) => p.m)) > 18 * H;
 const lastMade = Math.max(0, ...preds.map((p) => p.m));
 if (now - lastMade > 55 * 60e3 && reps.length) {
   try {
     const q = (k) => reps.map((r) => (+r[k]).toFixed(3)).join(',');
-    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q('lat')}&longitude=${q('lon')}&hourly=temperature_2m,snowfall,rain,showers,wind_gusts_10m&past_days=2&forecast_days=3&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`);
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q('lat')}&longitude=${q('lon')}&hourly=temperature_2m,snowfall,rain,showers,wind_gusts_10m&past_days=2&forecast_days=5&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`);
     if (!res.ok) throw new Error(`open-meteo ${res.status}`);
     let js = await res.json(); if (!Array.isArray(js)) js = [js];
     reps.forEach((r, k) => {
       const d = js[k].hourly;
       const hrs = d.time.map((s, i) => { const snow = d.snowfall[i] || 0, rain = (d.rain[i] || 0) + (d.showers?.[i] || 0), temp = d.temperature_2m[i];
-        return { t: s * 1000, snow, temp, gust: d.wind_gusts_10m[i], type: snow >= 0.02 ? (rain >= 0.01 ? 'mix' : 'snow') : rain >= 0.01 ? (temp <= 34 ? 'mix' : 'rain') : 'dry' }; });
+        return { t: s * 1000, snow, rain, temp, gust: d.wind_gusts_10m[i], type: snow >= 0.02 ? (rain >= 0.01 ? 'mix' : 'snow') : rain >= 0.01 ? (temp <= 34 ? 'mix' : 'rain') : 'dry' }; });
       const s0 = crew(r.pavement, r.chains);
       for (const L of LEADS) { const s = predict(s0, r.chains, hrs, now + L * H); if (s != null) preds.push({ k: `${r.hwy}|${r.name}`, m: now, L, s, s0 }); }
+      // the day-by-day ratings for the next 3 days, once a day (early morning), aimed at midday
+      if (makeDays) for (const D of [1, 2, 3]) {
+        const dr = dayRate(s0, hrs, dkey(now + D * 24 * H));
+        if (dr?.noon) dpreds.push({ k: `${r.hwy}|${r.name}`, m: now, D, t: dr.noon, s: dr.s, s0 });
+      }
     });
   } catch (e) { console.log('no predictions this hour:', e.message); }
 }
@@ -114,12 +146,24 @@ preds = preds.filter((p) => {
   return false;  // scored, or no report came near the target: either way it is done
 });
 save('preds.json', preds);
+// day ratings: scored against the crew report closest to midday that day (within 4 hours)
+const dscored = load('dscored.json', []);
+dpreds = dpreds.filter((p) => {
+  if (now < p.t + 4 * H) return true;
+  const a = (actual[p.k] || []).filter(([t]) => Math.abs(t - p.t) <= 4 * H).sort((x, y) => Math.abs(x[0] - p.t) - Math.abs(y[0] - p.t))[0];
+  if (a) dscored.push({ k: p.k, t: p.t, D: p.D, s: p.s, s0: p.s0, a: a[1] });
+  return false;
+});
+save('dpreds.json', dpreds);
+const dkeep = dscored.filter((x) => now - x.t < 60 * 24 * H);
+save('dscored.json', dkeep);
 const keep = scored.filter((x) => now - x.t < 60 * 24 * H);
 save('scored.json', keep);
 
 // 4. the summary the app shows
 const stat = (xs, f) => { const e = xs.map(f); const n = e.length; return n ? { within1: Math.round(100 * e.filter((x) => Math.abs(x) <= 1).length / n), bias: Math.round(10 * e.reduce((a, b) => a + b, 0) / n) / 10 } : null; };
 const out = { updated: now, days: 60, leads: LEADS.map((L) => { const xs = keep.filter((x) => x.L === L);
-  return { L, n: xs.length, app: stat(xs, (x) => x.s - x.a), same: stat(xs, (x) => x.s0 - x.a) }; }) };
+  return { L, n: xs.length, app: stat(xs, (x) => x.s - x.a), same: stat(xs, (x) => x.s0 - x.a) }; }),
+  days: [1, 2, 3].map((D) => { const xs = dkeep.filter((x) => x.D === D); return { D, n: xs.length, app: stat(xs, (x) => x.s - x.a), same: stat(xs, (x) => x.s0 - x.a) }; }) };
 writeFileSync(OUT, JSON.stringify(out));
 console.log(`road verify: ${preds.length} waiting, ${keep.length} scored`, out.leads.map((l) => `${l.L}h n=${l.n}`).join(' '));

@@ -1295,6 +1295,33 @@ async function loadAcis(p, t) {
     if (t === token) set('s-obs', fail('daily snow reports', 'https://www.cocorahs.org/'));
   }
 }
+// ---------- the ski areas' own snow reports (copied from each resort's site by the GitHub job, scripts/fetch-ski.mjs) ----------
+async function loadSki(p, t) {
+  try {
+    const d = await cached('ski', 10 * 60e3, () => getJSON('data/ski.json'));
+    if (t !== token) return;
+    const rs = d.resorts || [];
+    if (!rs.length) { set('s-ski', '<p class="muted">No ski area reports right now.</p>'); return; }
+    // the one at this place first, otherwise the nearest by our saved places
+    const here = rs.find((x) => x.place === p.id);
+    const v = (n, u = '"') => (n == null ? '–' : `${inch(n)}${u}`);
+    const when = (x) => x.at ? `${ago(x.at)}` : `numbers first seen ${ago(x.seen)} (the resort gives no time)`;
+    const one = (x) => `<div class="tnowrow"><div><span class="k">New snow, 24 h</span><b>${v(x.new24)}</b>${x.since5am != null ? `<span class="small muted">${v(x.since5am)} since 5 AM</span>` : ''}</div>
+        ${x.new48 != null ? `<div><span class="k">48 h</span><b>${v(x.new48)}</b></div>` : x.new72 != null ? `<div><span class="k">72 h</span><b>${v(x.new72)}</b></div>` : ''}
+        ${x.new7d != null ? `<div><span class="k">7 days</span><b>${v(x.new7d)}</b></div>` : ''}
+        <div><span class="k">Base</span><b>${v(x.base)}</b>${x.baseAt ? `<span class="small muted">at ${esc(x.baseAt)}</span>` : ''}</div></div>
+      ${x.newText ? `<p class="small">"${esc(x.newText)}"</p>` : ''}
+      ${x.new48 != null && x.new24 != null && x.new48 < x.new24 ? `<p class="small note">The resort lists less snow in 48 hours (${v(x.new48)}) than in 24 (${v(x.new24)}), so one of its numbers is out of date.</p>` : ''}
+      <p class="small muted">${esc(x.name)} report, ${esc(when(x))}${x.season != null ? ` · season total ${v(x.season)}` : ''}${x.lifts ? ` · lifts open ${esc(x.lifts)}` : ''}${x.stale ? ' · <b>could not be read on the last check</b>, so this is the earlier copy' : ''}. <a href="${esc(x.url)}" target="_blank" rel="noopener">Resort page</a></p>`;
+    const others = rs.filter((x) => x !== here);
+    set('s-ski', `${here ? one(here) : '<p class="small muted">No ski area report wired up for this spot. The four below are the ones at your passes.</p>'}
+      ${others.length ? `<${here ? 'details class="more"><summary>The other ski areas</summary' : 'div'}>
+        <div class="scroll"><table class="ptab ctab"><thead><tr><th>Ski area</th><th>24 h</th><th>7 days</th><th>Base</th><th>Report</th></tr></thead><tbody>${others.map((x) => `<tr><th><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a></th><td>${v(x.new24)}</td><td>${x.new7d != null ? v(x.new7d) : x.new72 != null ? `${v(x.new72)} <span class="small muted">(72 h)</span>` : '–'}</td><td>${v(x.base)}</td><td class="small">${esc(x.at ? ago(x.at) : `seen ${ago(x.seen)}`)}</td></tr>`).join('')}</tbody></table></div></${here ? 'details' : 'div'}>` : ''}
+      <details class="more"><summary>How this works</summary><p class="small muted">Each resort's own numbers, read from its website about every 40 minutes. Resorts measure at their own snow stake (usually at 5 AM) and at their own height, so they often differ from the model numbers and the SNOTEL sensor above: that's expected, and seeing all three is the point. Willamette Pass doesn't date its report, so the time shown is when those numbers first appeared.</p></details>`);
+    srcNote(`Ski area report${here ? `, ${here.name}` : 's'}`, here?.at || here?.seen || d.fetched);
+    drawSources();
+  } catch { if (t === token) set('s-ski', fail('the ski area reports', 'https://skihoodoo.com/')); }
+}
 async function loadSnotel(p, t) {
   try {
     const list = await cached('snotel', 24 * 3600e3, () => getJSON('data/snotel-stations.json'));
@@ -1723,7 +1750,13 @@ async function drawRoadVerify() {
     const rows = v.leads.filter((l) => l.n >= 10);
     el.innerHTML = `${rows.length ? `<table class="rvt"><thead><tr><th>Ahead</th><th>Within 1 point</th><th>"No change" guess</th><th>Leans</th><th>Checks</th></tr></thead><tbody>${rows.map((l) => `<tr><td>${l.L} h</td><td><b>${l.app.within1}%</b></td><td>${l.same.within1}%</td><td>${l.app.bias > 0.3 ? `high by ${l.app.bias}` : l.app.bias < -0.3 ? `low by ${-l.app.bias}` : 'even'}</td><td>${l.n}</td></tr>`).join('')}</tbody></table>
       <p class="small muted">Every hour the app's rating for ${v.leads.map((l) => l.L).join(', ')} hours ahead is saved for 7 Oregon pass stretches, then checked against the ODOT crew report that comes in near that time (last ${v.days} days). "No change" is the score from just assuming the current report stays the same: the ratings ahead are only worth trusting where they beat it.</p>`
-      : `<p class="small muted">Still collecting: ${n} check${n === 1 ? '' : 's'} so far. Every hour the app saves its rating for 3, 6, 12 and 24 hours ahead on 7 Oregon pass stretches and later checks it against the ODOT crew report. Results show here after 10 checks at a lead time, usually within a week or two.</p>`}`;
+      : `<p class="small muted">Still collecting: ${n} check${n === 1 ? '' : 's'} so far. Every hour the app saves its rating for 3, 6, 12 and 24 hours ahead on 7 Oregon pass stretches and later checks it against the ODOT crew report. Results show here after 10 checks at a lead time, usually within a week or two.</p>`}
+      <h3 class="avysub">Day-by-day ratings</h3>
+      ${(() => { const ds = (v.days || []).filter((l) => l.n >= 10), dn = (v.days || []).reduce((a, l) => a + l.n, 0);
+        const lab = (D) => (D === 1 ? 'Tomorrow' : `${D} days ahead`);
+        return ds.length ? `<table class="rvt"><thead><tr><th>Day</th><th>Within 1 point</th><th>"No change" guess</th><th>Leans</th><th>Checks</th></tr></thead><tbody>${ds.map((l) => `<tr><td>${lab(l.D)}</td><td><b>${l.app.within1}%</b></td><td>${l.same.within1}%</td><td>${l.app.bias > 0.3 ? `high by ${l.app.bias}` : l.app.bias < -0.3 ? `low by ${-l.app.bias}` : 'even'}</td><td>${l.n}</td></tr>`).join('')}</tbody></table>
+          <p class="small muted">Each morning the "Road" number in the day-by-day row for the next 3 days is saved for the same 7 stretches, then checked against the crew report closest to midday on that day.</p>`
+          : `<p class="small muted">Still collecting: ${dn} check${dn === 1 ? '' : 's'} so far. Each morning the "Road" number in the day-by-day row for the next 3 days is saved for 7 Oregon pass stretches, then checked against the crew report closest to midday on that day. Results show here after 10 checks per day ahead, in about two weeks.</p>`; })()}`;
   } catch {}
 }
 // ---------- "was this right?": your own checks of the rating, kept on this device ----------
@@ -2738,6 +2771,11 @@ const SOURCES = [
     ['NRCS SNOTEL', 'measured snow depth and snow water at mountain sensors', 'https://www.nrcs.usda.gov/resources/data-and-reports/snow-and-water-interactive-map', /SNOTEL/],
     ['NWS co-op and CoCoRaHS (ACIS)', 'daily snowfall measured by observers', 'https://www.cocorahs.org/', /ACIS/],
     ['Forecast check', "this app's own record of how past forecasts compared with what fell", null, null]]],
+  ['Ski area reports', [
+    ['Hoodoo', 'the morning conditions report: base and new snow', 'https://skihoodoo.com/the-mountain/mountain-lift-status/', /Ski area report/],
+    ['Timberline Lodge', 'new snow since 5 AM, 24 and 72 hours, base at 6,000 ft, season total', 'https://timberlinelodge.com/conditions', /Ski area report/],
+    ['Willamette Pass Resort', 'new snow 24 h, 48 h and 7 days, base, lifts open', 'https://www.willamettepass.ski/weather-conditions-webcams', /Ski area report/],
+    ['Summit at Snoqualmie', 'new snow, base by area (Summit West, Alpental), lifts open', 'https://www.summitatsnoqualmie.com/conditions', /Ski area report/]]],
   ['Avalanche', [
     ['avalanche.org', 'US avalanche centers (NWAC, COAA and others): danger ratings and problems', 'https://avalanche.org/', /avalanche forecast/],
     ['Avalanche Canada', 'avalanche forecasts in Canada', 'https://avalanche.ca/', /avalanche forecast/],
@@ -2890,7 +2928,7 @@ function show(p) {
   $('#refresh').classList.add('spin');
   drawRoute(); drawCompare();
   loadBands(p, t); loadSpread(p, t); loadWssi(p, t); lazyViews();
-  Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
+  Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadSki(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
     if (t === token) { drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(() => {}); }
     if (t !== token) return;
     drawDays();
@@ -3140,8 +3178,8 @@ $('#star').addEventListener('click', () => {
 const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'], ['s-days', 'Day by day'], ['s-cam1', 'Nearest road camera'], ['s-plan', 'When are you crossing?'], ['s-ask', 'Ask Claude (on Today and its own page)']]],
   ['Road', [['s-inc', 'Crashes and closures'], ['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
   ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion'], ['s-spread', 'Every model, 10 days'], ['s-map', 'Map']]],
-  ['Coast', [['s-cwind', 'Wind and where it comes from'], ['s-baro', 'Barometer'], ['s-crain', 'Rain coming'], ['s-humid', 'Humidity and dew point'], ['s-sun', 'Sun and beach lows'], ['s-cpast', 'The past week']]],
-  ['Snow report', [['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
+  ['Coast', [['s-cwind', 'Wind and where it comes from'], ['s-baro', 'Barometer'], ['s-crain', 'Rain coming'], ['s-humid', 'Humidity and dew point'], ['s-sun', 'Sun and beach lows'], ['s-cpast', 'The past week and the week ahead']]],
+  ['Snow report', [['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-ski', 'Ski area snow reports'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 const SET_GROUPS = [['look', 'Look', 'Color, dark mode, text size, contrast'], ['layout', 'Layout', 'Page menu, saved places, where the app opens'],
   ['units', 'Units and clock', '°F or °C, 12- or 24-hour time'], ['drive', 'Driving', 'Your vehicle and speed, used in the ratings'],
   ['snow', 'Snow and maps', 'Ski-area snow height, map style'], ['cards', 'Cards', 'Hide cards you never use'], ['data', 'Alerts and data', 'Phone alerts, clearing saved data']];
@@ -4213,7 +4251,7 @@ async function drawCoastWx() {
 }
 async function loadCoastPast(p, t) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}&timezone=auto&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`
-    + '&past_days=7&forecast_days=8&hourly=pressure_msl,precipitation,precipitation_probability,snowfall&daily=temperature_2m_max,temperature_2m_min,rain_sum,snowfall_sum,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,daylight_duration';
+    + '&past_days=7&forecast_days=8&hourly=pressure_msl,precipitation,precipitation_probability,snowfall&daily=temperature_2m_max,temperature_2m_min,rain_sum,snowfall_sum,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,daylight_duration,precipitation_probability_max';
   const [om] = await Promise.all([getJSON(url).catch(() => null), null]);
   if (t !== token) return;
   F.coastOm = om;
@@ -4228,11 +4266,26 @@ async function loadCoastPast(p, t) {
     const sum = (k) => idx.reduce((a, i) => a + (dd[k][i] || 0), 0);
     const mx = idx.reduce((a, i) => ((dd.wind_gusts_10m_max[i] || 0) > (dd.wind_gusts_10m_max[a] || 0) ? i : a), idx[0]);
     html += `<p>Past 7 days at ${esc(p.name)}: <b>${inch(sum('rain_sum'))} in of rain</b>${sum('snowfall_sum') >= 0.1 ? `, <b>${inch(sum('snowfall_sum'))}″ of snow</b>` : ', no snow'}; strongest gusts ${Math.round(dd.wind_gusts_10m_max[mx] || 0)} mph from the ${esc(compass(dd.wind_direction_10m_dominant[mx]))} on ${esc(fmtIn(dd.time[mx] * 1000 + 12 * 3600e3, om.timezone, { weekday: 'long' }))}.</p>
-      <div class="scroll"><table class="ptab ctab"><thead><tr><th>Day</th><th>High / low</th><th>Rain</th><th>Snow</th><th>Top gust</th></tr></thead><tbody>${idx.slice().reverse().map((i) => `<tr>
+      <div class="scroll"><table class="ptab ctab"><thead><tr><th>Day</th><th>High / low</th><th>Rain</th><th>Snow</th><th>Top gust</th></tr></thead><tbody>${idx.map((i) => `<tr>
         <th>${esc(fmtIn(dd.time[i] * 1000 + 12 * 3600e3, om.timezone, { weekday: 'short', month: 'short', day: 'numeric' }))}</th><td>${Math.round(dd.temperature_2m_max[i])}° / ${Math.round(dd.temperature_2m_min[i])}°F</td>
         <td>${(dd.rain_sum[i] || 0) >= 0.01 ? `${inch(dd.rain_sum[i])} in` : '–'}</td><td>${(dd.snowfall_sum[i] || 0) >= 0.1 ? `${inch(dd.snowfall_sum[i])}″` : '–'}</td>
         <td>${Math.round(dd.wind_gusts_10m_max[i] || 0)} mph ${esc(compass(dd.wind_direction_10m_dominant[i]))}</td></tr>`).join('')}</tbody></table></div>
       <p class="small muted">Open-Meteo's record of the past week (weather models blended with what stations measured), for this spot.</p>`;
+    // the week ahead, same columns, so the two weeks read side by side
+    const fx = dd.time.map((s, i) => i).filter((i) => dayKey(dd.time[i] * 1000 + 12 * 3600e3, om.timezone) >= today).slice(0, 7);
+    if (fx.length) {
+      const fs = (k) => fx.reduce((a, i) => a + (dd[k][i] || 0), 0);
+      const fm = fx.reduce((a, i) => ((dd.wind_gusts_10m_max[i] || 0) > (dd.wind_gusts_10m_max[a] || 0) ? i : a), fx[0]);
+      const dn = (i) => fmtIn(dd.time[i] * 1000 + 12 * 3600e3, om.timezone, { weekday: 'long' });
+      html += `<h3 class="avysub">The week ahead</h3>
+      <p>Next 7 days at ${esc(p.name)}: <b>${inch(fs('rain_sum'))} in of rain</b>${fs('snowfall_sum') >= 0.1 ? `, <b>${inch(fs('snowfall_sum'))}″ of snow</b>` : ', no snow'}; strongest gusts ${Math.round(dd.wind_gusts_10m_max[fm] || 0)} mph from the ${esc(compass(dd.wind_direction_10m_dominant[fm]))} on ${esc(dn(fm))}.
+        <span class="small muted">Compared with the past week: ${fs('rain_sum') > sum('rain_sum') + 0.1 ? 'wetter' : fs('rain_sum') < sum('rain_sum') - 0.1 ? 'drier' : 'about as wet'}.</span></p>
+      <div class="scroll"><table class="ptab ctab"><thead><tr><th>Day</th><th>High / low</th><th>Rain</th><th>Snow</th><th>Top gust</th><th>Chance of rain</th></tr></thead><tbody>${fx.map((i) => `<tr>
+        <th>${esc(dayKey(dd.time[i] * 1000 + 12 * 3600e3, om.timezone) === today ? 'Today' : fmtIn(dd.time[i] * 1000 + 12 * 3600e3, om.timezone, { weekday: 'short', month: 'short', day: 'numeric' }))}</th><td>${Math.round(dd.temperature_2m_max[i])}° / ${Math.round(dd.temperature_2m_min[i])}°F</td>
+        <td>${(dd.rain_sum[i] || 0) >= 0.05 ? `${inch(dd.rain_sum[i])} in` : (dd.rain_sum[i] || 0) >= 0.01 ? 'trace' : '–'}</td><td>${(dd.snowfall_sum[i] || 0) >= 0.1 ? `${inch(dd.snowfall_sum[i])}″` : '–'}</td>
+        <td>${Math.round(dd.wind_gusts_10m_max[i] || 0)} mph ${esc(compass(dd.wind_direction_10m_dominant[i]))}</td><td>${dd.precipitation_probability_max?.[i] != null ? `${Math.round(dd.precipitation_probability_max[i])}%` : '–'}</td></tr>`).join('')}</tbody></table></div>
+      <p class="small muted">Open-Meteo's forecast for this spot. The first 3 days are fairly reliable; after that, timing and amounts often shift.</p>`;
+    }
     // sun
     const ti = dd.time.findIndex((s) => dayKey(s * 1000 + 12 * 3600e3, om.timezone) === today);
     if (ti > 0) {

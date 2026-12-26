@@ -30,6 +30,9 @@ jobs:
       - name: Copy ODOT statewide road reports, sensors and closures
         run: node scripts/fetch-oregon-roads.mjs
         continue-on-error: true
+      - name: Read the ski areas' own snow reports
+        run: node scripts/fetch-ski.mjs
+        continue-on-error: true
       - uses: actions/checkout@v4
         with:
           ref: history
