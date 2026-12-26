@@ -2567,8 +2567,14 @@ function navEdges(center) {
 }
 document.querySelector('nav.side')?.addEventListener('scroll', () => navEdges(), { passive: true });
 addEventListener('resize', () => navEdges());
+let coastFrom = null; // the place you were on when Coast opened Bells Beach for you
 function setView(v, scrollTo) {
   if (!VIEWS.includes(v)) v = 'today';
+  if (v !== 'coast' && coastFrom && current?.id === 'bellsbeach') {
+    const back = store.get('rw.last', {})[coastFrom.id] || PRESETS.find((x) => x.id === coastFrom.id);
+    coastFrom = null;
+    if (back) { view = v; store.set('rw.view', v); go(back); }
+  } else if (v !== 'coast' && current?.id !== 'bellsbeach') coastFrom = null;
   view = v; store.set('rw.view', v); document.body.dataset.view = v;
   document.querySelectorAll('main > [data-v]').forEach((el) => el.classList.toggle('off', !el.dataset.v.split(' ').includes(v)));
   document.querySelectorAll('[data-goto-nav]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.gotoNav === v)));
@@ -4081,6 +4087,8 @@ async function loadCoast() {
   document.body.classList.toggle('nocoast', !isCoast);
   if (!isCoast) {
     const bb = PRESETS.find((x) => x.id === 'bellsbeach');
+    // the Coast page is mostly for Bells Beach: open it there, and go back to this place on the other pages
+    if (bb && p.id !== 'bellsbeach') { coastFrom = { id: p.id, name: p.name }; go(bb); return; }
     set('s-tide', `<p>${esc(p.name)} is not on the coast, so there is no tide table here. This page is for a shoreline place: tides, wind off the water, the barometer and the past week.</p>
       ${bb ? `<p><a class="btn" href="#bellsbeach">Open Bells Beach, Whidbey Island</a></p>` : ''}<p class="small muted">Any saved place within about 7 miles of a NOAA tide station gets this page.</p>`);
     return;
@@ -4111,7 +4119,7 @@ async function loadCoast() {
   const days = [];
   for (const e of ex.filter((e) => e.t > now - 12 * 3600e3)) { const k = dayKey(e.t, tz); let d = days.find((x) => x.k === k); if (!d) days.push(d = { k, t: e.t, ex: [] }); d.ex.push(e); }
   const big = ex.filter((e) => e.t > now && e.t < now + 7 * 864e5 && e.hi && mh != null && e.v >= mh + 1);
-  set('s-tide', `${shoreAlerts.length ? `<div class="shalerts">${shoreAlerts.map((a) => `<p><span class="tag ${/warning/i.test(a.event) ? 'closed' : ''}">${esc(a.event)}</span>${a.ends || a.expires ? ` until ${esc(fmtTime(a.ends || a.expires))}` : ''}${alertWhat(a.description, a.event) ? `<br><span class="small">${esc(alertWhat(a.description, a.event))}</span>` : ''}</p>`).join('')}</div>` : ''}
+  set('s-tide', `${coastFrom && p.id === 'bellsbeach' ? `<p class="small muted coastfrom">Showing Bells Beach, since ${esc(coastFrom.name)} isn't on the water. The other pages go back to ${esc(coastFrom.name)}. To use another shoreline place here, search for it or pick it from your places.</p>` : ''}${shoreAlerts.length ? `<div class="shalerts">${shoreAlerts.map((a) => `<p><span class="tag ${/warning/i.test(a.event) ? 'closed' : ''}">${esc(a.event)}</span>${a.ends || a.expires ? ` until ${esc(fmtTime(a.ends || a.expires))}` : ''}${alertWhat(a.description, a.event) ? `<br><span class="small">${esc(alertWhat(a.description, a.event))}</span>` : ''}</p>`).join('')}</div>` : ''}
     <div class="tnowrow">
       <div><span class="k">Now</span><b>${nv != null ? tideFt(nv) : '–'}</b><span class="small muted">${nx ? (nx.hi ? 'rising' : 'falling') : ''}</span></div>
       ${nextHi ? `<div><span class="k">Next high</span><b>${esc(fmtIn(nextHi.t, tz, { hour: 'numeric', minute: '2-digit' }))}</b><span class="small">${tideFt(nextHi.v)} · in ${esc(inH(nextHi.t))}</span>${king(nextHi.v)}</div>` : ''}
