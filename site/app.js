@@ -2446,6 +2446,32 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !c
 // ---------- pages ----------
 // ---------- page menu: press and hold a page, then drag it to reorder; the order is saved ----------
 const NAV_DEFAULT = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources'];
+// your own names for the pages: { id: name }; the original labels (and the phone's short ones) are kept to restore
+const NAV_LABELS = {};
+document.querySelectorAll('nav.side [data-goto-nav]').forEach((b) => { const sp = b.querySelector('svg + span'); if (!sp) return;
+  NAV_LABELS[b.dataset.gotoNav] = { html: sp.innerHTML, lg: (sp.querySelector('.lg') || sp).textContent.trim() }; });
+function applyNavNames() {
+  const names = store.get('rw.navNames', {}) || {};
+  document.querySelectorAll('nav.side [data-goto-nav]').forEach((b) => {
+    const sp = b.querySelector('svg + span'), d = NAV_LABELS[b.dataset.gotoNav], nm = String(names[b.dataset.gotoNav] || '').trim();
+    if (!sp || !d) return;
+    if (nm) { sp.textContent = nm; b.title = nm === d.lg ? '' : `${nm} (${d.lg})`; } else { sp.innerHTML = d.html; b.removeAttribute('title'); }
+  });
+}
+applyNavNames();
+document.addEventListener('input', (e) => {
+  const id = e.target.dataset?.pname; if (!id) return;
+  const names = { ...(store.get('rw.navNames', {}) || {}) }, v = e.target.value.trim();
+  if (v && v !== NAV_LABELS[id]?.lg) names[id] = v; else delete names[id];
+  store.set('rw.navNames', Object.keys(names).length ? names : null);
+  applyNavNames(); navEdges(); drawGroupsUI?.();
+  const rb = document.getElementById('pnreset'); if (rb) rb.disabled = !Object.keys(names).length;
+});
+document.addEventListener('click', (e) => {
+  if (e.target.id !== 'pnreset') return;
+  store.set('rw.navNames', null); applyNavNames(); navEdges();
+  document.querySelectorAll('[data-pname]').forEach((i) => { i.value = ''; }); e.target.disabled = true;
+});
 // your own groups of pages: [{ name, ids }]; pages in no group sit at the top, in their saved order
 const navGroups = () => (store.get('rw.navGroups', null) || []).filter((g) => g && typeof g.name === 'string' && Array.isArray(g.ids));
 const navLabel = (id) => { const b = document.querySelector(`nav.side [data-goto-nav="${id}"]`); return (b?.querySelector('.lg')?.textContent || b?.textContent || id).trim(); };
@@ -3216,6 +3242,9 @@ function settingsHTML() {
       ${tog('motion', 'Less motion', 'No smooth scrolling, spinning or fades.', 'less', 'auto')}</div></section>
     <section data-g="layout"><h3>Page order</h3><p class="small">Press and hold any page in the menu (Today, Road, Coast...), then drag it up or down, or sideways on a phone, to where you want it.</p>
       <p><button type="button" class="btn" id="navreset"${store.get('rw.navOrder', null) || store.get('rw.navGroups', null) ? '' : ' disabled'}>Back to the original order, no groups</button></p></section>
+    <section data-g="layout"><h3>Page names</h3><p class="small">Rename any page in the menu. Leave a box empty to keep the original name.</p>
+      <div class="pnames">${[...document.querySelectorAll('nav.side [data-goto-nav]')].map((b) => { const id = b.dataset.gotoNav, d = NAV_LABELS[id] || {}; return `<label class="pname"><span>${esc(d.lg || id)}</span><input type="text" maxlength="20" data-pname="${esc(id)}" value="${esc((store.get('rw.navNames', {}) || {})[id] || '')}" placeholder="${esc(d.lg || id)}" autocomplete="off" spellcheck="false"></label>`; }).join('')}</div>
+      <p><button type="button" class="btn" id="pnreset"${Object.keys(store.get('rw.navNames', {}) || {}).length ? '' : ' disabled'}>Back to the original names</button></p></section>
     <section data-g="layout"><h3>Page groups</h3><p class="small">Make your own groups of pages, such as "Mountains" or "Beach house". The menu shows each group under its name. You can also drag a page from one group to another in the menu.</p>
       <div id="navgroups"></div></section>
     <section data-g="units"><h3>Units</h3><div class="sseg">${opt('units', 'us', 'US', '°F, inches, mph, feet, miles')}${opt('units', 'metric', 'Metric', '°C, cm and mm, km/h, metres, km')}</div><p class="small muted">Quoted official text (NWS alerts, forecasts and the forecaster discussion) stays as published.</p></section>

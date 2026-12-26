@@ -794,3 +794,8 @@ nav.side button.navhid[aria-current=true]{opacity:.85}
 .raintab th,.raintab .rnum{white-space:nowrap}.raintab td{padding-left:8px;padding-right:8px}.rbar{display:inline-block;vertical-align:middle;height:8px;border-radius:4px;background:var(--brandlt);margin-right:6px;opacity:.8}.rainhead{font-size:17px}
 
 .raintab td.rnum{padding-right:14px!important}.raintab .rbar{max-width:34px}
+
+.pnames{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 16px;margin:6px 0}
+.pname{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pname span{white-space:nowrap}
+.pname input{width:140px;font:inherit;font-size:15px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
