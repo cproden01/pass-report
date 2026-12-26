@@ -967,7 +967,7 @@ function drawDays() {
   const name = (k, i) => (i === 0 ? 'Today' : fmtDay(k));
   const r = (x) => Math.round(x);
   set('s-days', `<div class="days" role="tablist" aria-label="Pick a day">${days.map((d, i) => `<button type="button" role="tab" class="day" data-day="${d.k}" aria-selected="${d.k === selDay}">
-      <span class="dn">${esc(name(d.k, i))}</span>
+      <span class="dn">${esc(name(d.k, i))}</span><span class="dd">${esc(new Date(d.k + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span>
       <span class="di" aria-label="${esc(iconWord[icon(d.type, d.code)])}">${icon(d.type, d.code)}</span>
       <span class="dt"><b>${r(d.hi)}°</b> ${r(d.lo)}°</span>
       <span class="ds">${d.snow >= 0.1 ? `${inch(d.snow)}″ snow` : d.rain >= 0.03 ? `${Math.round(d.rain * 100) / 100}″ rain` : '&nbsp;'}</span>

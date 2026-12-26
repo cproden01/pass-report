@@ -813,3 +813,6 @@ main.grid .card>h2{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 body.cardsorting{cursor:grabbing;-webkit-user-select:none;user-select:none}
 body.cardsorting main.grid{scroll-snap-type:none}
 main.grid .carddrag{outline:2px dashed var(--brandlt);outline-offset:3px;box-shadow:0 10px 28px #0005;opacity:.92;position:relative;z-index:5}
+
+.days .dd{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:-1px;line-height:1.2}
+.day[aria-selected=true] .dd{color:#fff;opacity:.85}
