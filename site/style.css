@@ -790,3 +790,7 @@ nav.side button.navhid[aria-current=true]{opacity:.85}
 @media(max-width:760px){nav.side .navhead{width:auto;display:flex;flex-direction:row;gap:3px;border-radius:0}nav.side .navhead .navcount{display:none}.navhead.shut .navcaret{transform:rotate(90deg)}}
 [data-motion=less] .navcaret{transition:none}
 @media(max-width:760px){nav.side .navhead{font-size:8px!important;line-height:1.1;min-width:0;width:auto;flex:0 0 auto;padding:4px 3px!important;margin:0 3px;max-height:76px;gap:4px;align-items:center;justify-content:center;color:var(--muted);background:none!important}nav.side .navhead span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-height:60px}nav.side .navhead .navcaret{width:10px;height:10px}}
+
+.raintab th,.raintab .rnum{white-space:nowrap}.raintab td{padding-left:8px;padding-right:8px}.rbar{display:inline-block;vertical-align:middle;height:8px;border-radius:4px;background:var(--brandlt);margin-right:6px;opacity:.8}.rainhead{font-size:17px}
+
+.raintab td.rnum{padding-right:14px!important}.raintab .rbar{max-width:34px}

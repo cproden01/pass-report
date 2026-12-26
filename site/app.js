@@ -27,6 +27,7 @@ function applySettings() {
   let hs = document.getElementById('hidecss');
   if (!hs) { hs = document.createElement('style'); hs.id = 'hidecss'; document.head.append(hs); }
   hs.textContent = (SET.hide || []).length ? `${SET.hide.map((id) => `#${CSS.escape(id)}`).join(',')}{display:none!important}` : '';
+  if (typeof rainFit === 'function') try { rainFit(); } catch {}
 }
 // 24-hour clock: every display time asks for an hour, so add the cycle there (never to parsing, which sets its own)
 const H24 = (o) => (SET.clock === '24' && o && o.hour && !('hourCycle' in o) && !('hour12' in o) ? { minute: '2-digit', ...o, hourCycle: 'h23' } : o);
@@ -2698,7 +2699,7 @@ const SOURCES = [
     ['NWS marine forecast and alerts', 'wind and waves on the water, small craft and gale warnings, coastal flooding', 'https://www.weather.gov/sew/marine', /marine forecast/],
     ['NWS gridded forecast', 'wind speed, gusts and direction, and humidity at the spot', 'https://www.weather.gov/documentation/services-web-api', /NWS gridded/],
     ['NWS station observations', 'the barometer and measured humidity (the nearest airport, Paine Field for Bells Beach)', 'https://www.weather.gov/', /station observations/],
-    ['Open-Meteo', 'the pressure forecast, the past week, sunrise and sunset', 'https://open-meteo.com/', /Open-Meteo \(pressure/],
+    ['Open-Meteo', 'rain coming, the pressure forecast, the past week, sunrise and sunset', 'https://open-meteo.com/', /Open-Meteo \(rain/],
     ['USGS', 'the wind map', 'https://www.usgs.gov/programs/national-geospatial-program/national-map', null]]],
   ['Everywhere', [
     ['Open-Meteo geocoding', 'the place search', 'https://open-meteo.com/en/docs/geocoding-api', null],
@@ -3086,7 +3087,7 @@ $('#star').addEventListener('click', () => {
 const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'], ['s-days', 'Day by day'], ['s-cam1', 'Nearest road camera'], ['s-plan', 'When are you crossing?'], ['s-ask', 'Ask Claude (on Today and its own page)']]],
   ['Road', [['s-inc', 'Crashes and closures'], ['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
   ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion'], ['s-spread', 'Every model, 10 days'], ['s-map', 'Map']]],
-  ['Coast', [['s-cwind', 'Wind and where it comes from'], ['s-baro', 'Barometer'], ['s-humid', 'Humidity and dew point'], ['s-sun', 'Sun and beach lows'], ['s-cpast', 'The past week']]],
+  ['Coast', [['s-cwind', 'Wind and where it comes from'], ['s-baro', 'Barometer'], ['s-crain', 'Rain coming'], ['s-humid', 'Humidity and dew point'], ['s-sun', 'Sun and beach lows'], ['s-cpast', 'The past week']]],
   ['Snow report', [['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 const SET_GROUPS = [['look', 'Look', 'Color, dark mode, text size, contrast'], ['layout', 'Layout', 'Page menu, saved places, where the app opens'],
   ['units', 'Units and clock', '°F or °C, 12- or 24-hour time'], ['drive', 'Driving', 'Your vehicle and speed, used in the ratings'],
@@ -4159,11 +4160,12 @@ async function drawCoastWx() {
 }
 async function loadCoastPast(p, t) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}&timezone=auto&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`
-    + '&past_days=7&forecast_days=8&hourly=pressure_msl&daily=temperature_2m_max,temperature_2m_min,rain_sum,snowfall_sum,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,daylight_duration';
-  const [om] = await Promise.all([getJSON(url).catch(() => null), powderRows ? null : loadPowder().catch(() => {})]);
+    + '&past_days=7&forecast_days=8&hourly=pressure_msl,precipitation,precipitation_probability,snowfall&daily=temperature_2m_max,temperature_2m_min,rain_sum,snowfall_sum,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,daylight_duration';
+  const [om] = await Promise.all([getJSON(url).catch(() => null), null]);
   if (t !== token) return;
   F.coastOm = om;
-  if (om) { srcNote('Open-Meteo (pressure forecast, past week, sunrise and sunset)', Date.now()); drawSources(); }
+  drawRain(p, om);
+  if (om) { srcNote('Open-Meteo (rain and pressure forecast, past week, sunrise and sunset)', Date.now()); drawSources(); }
   if (om) drawCoastWx();
   const tz = F.coastTz, dd = om?.daily;
   const today = dayKey(Date.now(), tz);
@@ -4190,12 +4192,53 @@ async function loadCoastPast(p, t) {
         ${beachLows()}`);
     }
   } else html += fail('Open-Meteo (past week)', 'https://open-meteo.com/');
-  // snow that has fallen at your other places
-  const pr = (powderRows || []).filter((x) => x.p.id !== p.id);
-  if (pr.length) html += `<h3>Snow that fell at your other places</h3><div class="scroll"><table class="ptab ctab"><thead><tr><th>Place</th><th>Past 24 h</th><th>48 h</th><th>7 days</th></tr></thead><tbody>
-    ${pr.slice().sort((a, b) => b.past[168] - a.past[168]).map((x) => `<tr><th><a href="#${esc(x.p.id)}">${esc(x.p.name)}</a></th><td>${inch(x.past[24])}″</td><td>${inch(x.past[48])}″</td><td><b>${inch(x.past[168])}″</b></td></tr>`).join('')}</tbody></table></div>
-    <p class="small muted">Same numbers as the Snow page (models, at each place's height). <button type="button" class="linkbtn" data-goto="snow">Snow coming at each place</button></p>`;
   set('s-cpast', html);
+}
+// the rain card goes full width when it would otherwise sit alone in its row
+function rainFit() {
+  const el = document.getElementById('s-crain'); if (!el) return;
+  const hid = new Set(SET.hide || []), n = ['s-humid', 's-sun', 's-crain'].filter((id) => !hid.has(id)).length;
+  el.classList.toggle('wide', n % 2 === 1);
+}
+// when it will rain here, and how much
+function drawRain(p, om) {
+  rainFit();
+  const h = om?.hourly, tz = F.coastTz || om?.timezone;
+  if (!h?.time || !h.precipitation) { set('s-crain', fail('Open-Meteo (rain forecast)', 'https://open-meteo.com/')); return; }
+  const now = Date.now(), H = h.time.map((t, i) => ({ t: t * 1000, mm: h.precipitation[i] || 0, pc: h.precipitation_probability?.[i], sn: h.snowfall?.[i] || 0 })).filter((x) => x.t >= now - 3600e3 && x.t < now + 7 * 864e5);
+  const wet = (x) => x.mm >= 0.01; // inches (precipitation_unit=inch)
+  // rain spells: wet hours, joined across gaps of up to 2 dry hours
+  const spells = [];
+  for (const x of H) {
+    if (!wet(x)) continue;
+    const s0 = spells.at(-1);
+    if (s0 && x.t - s0.end <= 3 * 3600e3) { s0.end = x.t; s0.tot += x.mm; s0.sn += x.sn; s0.pc = Math.max(s0.pc, x.pc ?? 0); s0.peak = Math.max(s0.peak, x.mm); }
+    else spells.push({ start: x.t, end: x.t, tot: x.mm, sn: x.sn, pc: x.pc ?? 0, peak: x.mm });
+  }
+  const real = spells.filter((s0) => s0.tot >= 0.02 || s0.end > s0.start);
+  const tm = (ms) => fmtIn(ms, tz, { hour: 'numeric' }), dayN = (ms) => fmtIn(ms, tz, { weekday: 'short' });
+  const span = (s0) => { const a = s0.start, b = s0.end + 3600e3; const same = dayKey(a, tz) === dayKey(b - 1, tz);
+    return `${a <= now ? 'now' : `${dayN(a)} ${tm(a)}`} to ${same && a > now ? tm(b) : `${dayN(b)} ${tm(b)}`}`; };
+  const amt = (v) => (v < 0.05 ? 'a trace (under 0.05 in)' : `about ${inch(v)} in`);
+  const heavy = (s0) => (s0.peak >= 0.15 ? ' · heavy at times' : s0.peak >= 0.06 ? ' · steady' : ' · light');
+  const sum = (ms) => H.filter((x) => x.t >= now && x.t < now + ms).reduce((a, x) => a + x.mm, 0);
+  const nx = real.find((s0) => s0.end >= now);
+  const raining = nx && nx.start <= now;
+  const head = !nx ? `<p><b>No rain in the forecast for the next 7 days.</b></p>`
+    : `<p class="rainhead"><b>${raining ? 'Raining now' : `Next rain: ${esc(dayN(nx.start))} ${esc(tm(nx.start))}`}</b>, ${raining ? `until about ${esc(dayN(nx.end + 3600e3))} ${esc(tm(nx.end + 3600e3))}` : `lasting until about ${esc(dayN(nx.end + 3600e3))} ${esc(tm(nx.end + 3600e3))}`}: <b>${amt(nx.tot)}</b>${nx.sn >= 0.1 ? `, some of it as snow (${inch(nx.sn)}″)` : ''}.</p>`;
+  // daily totals
+  const days = [];
+  for (const x of H.filter((y) => y.t >= now)) { const k = dayKey(x.t, tz); let d = days.find((y) => y.k === k); if (!d) days.push(d = { k, t: x.t, mm: 0, pc: 0, hrs: [] }); d.mm += x.mm; d.pc = Math.max(d.pc, x.pc ?? 0); if (wet(x)) d.hrs.push(x.t); }
+  const mx = Math.max(0.25, ...days.map((d) => d.mm));
+  const part = (hrs) => { if (!hrs.length) return 'Dry'; const hs = hrs.map((t) => +fmtIn(t, tz, { hour: 'numeric', hourCycle: 'h23' }));
+    const parts = [['night', (x) => x < 6], ['morning', (x) => x >= 6 && x < 12], ['afternoon', (x) => x >= 12 && x < 18], ['evening', (x) => x >= 18]].filter(([, f]) => hs.some(f)).map(([n]) => n);
+    return parts.length >= 4 ? 'On and off all day' : parts.length === 3 && hs.length >= 14 ? 'Most of the day' : parts.join(', ').replace(/^./, (c) => c.toUpperCase()); };
+  set('s-crain', `${head}
+    <div class="tnowrow"><div><span class="k">Next 24 hours</span><b>${inch(sum(864e5))} in</b></div><div><span class="k">Next 3 days</span><b>${inch(sum(3 * 864e5))} in</b></div><div><span class="k">Next 7 days</span><b>${inch(sum(7 * 864e5))} in</b></div></div>
+    ${real.filter((s0) => s0 !== nx && s0.end >= now && s0.tot >= 0.05).slice(0, 3).length ? `<p class="small"><b>After that:</b> ${real.filter((s0) => s0 !== nx && s0.end >= now && s0.tot >= 0.05).slice(0, 3).map((s0) => `${esc(span(s0))}, ${amt(s0.tot)}`).join('; ')}.</p>` : ''}
+    <div class="scroll"><table class="ptab ctab raintab"><thead><tr><th>Day</th><th>When</th><th>Rain</th><th>Chance</th></tr></thead><tbody>${days.slice(0, 7).map((d) => `<tr><th>${esc(dayKey(now, tz) === d.k ? 'Today' : `${fmtIn(d.t, tz, { weekday: 'short' })} ${fmtIn(d.t, tz, { day: 'numeric' })}`)}</th><td>${esc(part(d.hrs))}</td>
+      <td class="rnum">${d.mm >= 0.01 ? `<span class="rbar" style="width:${Math.max(3, Math.round(d.mm / mx * 34))}px"></span>` : ''}${d.mm >= 0.05 ? `${inch(d.mm)} in` : d.mm >= 0.01 ? 'trace' : '–'}</td><td class="rnum">${d.pc != null ? `${Math.round(d.pc)}%` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <details class="more"><summary>How this works</summary><p class="small muted">Open-Meteo's hourly forecast for this spot (the best-matching weather models; NOAA's models in the US). "Rain" is all precipitation as water; a wet hour is 0.01 in or more, and spells join across dry gaps of up to 2 hours. "Chance" is the highest hourly chance of rain that day. Amounts past 3 days are rough.</p></details>`);
 }
 // low tides in daylight, for walking the beach
 function beachLows() {
