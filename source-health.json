@@ -1,5 +1,5 @@
 {
- "at": 1798260762262,
+ "at": 1798262883854,
  "sources": {
   "ODOT TripCheck": {
    "fails": 0
@@ -17,7 +17,9 @@
    "fails": 0
   },
   "SNOTEL (USDA)": {
-   "fails": 0
+   "fails": 1,
+   "since": 1798262883854,
+   "why": "fetch failed"
   },
   "NOAA tides": {
    "fails": 0

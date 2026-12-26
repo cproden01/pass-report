@@ -1,12 +1,12 @@
 {
- "at": 1798260762178,
+ "at": 1798262883806,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 28,
-   "roadT": 32.2,
+   "roadT": 31.8,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -38,10 +38,10 @@
    "place": "hoodoo"
   },
   "Mt Bachelor road": {
-   "pave": "Spots of Ice",
+   "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
-   "temp": 30,
+   "temp": 23,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -54,7 +54,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 32,
-   "roadT": 30.9,
+   "roadT": 31.3,
    "ice": false,
    "s": 6,
    "band": "bad",
