@@ -1,8 +1,10 @@
 {
- "at": 1798278106570,
+ "at": 1798280044855,
  "sources": {
   "ODOT TripCheck": {
-   "fails": 0
+   "fails": 1,
+   "since": 1798280044855,
+   "why": "rw: HTTP 403; cameras: cctvinventory: HTTP 403; RWIS: HTTP 403; INCD: HTTP 403; EVENT: HTTP 403"
   },
   "WSDOT pass reports": {
    "fails": 0
