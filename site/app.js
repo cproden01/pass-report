@@ -972,8 +972,9 @@ function driveOutlook(d) {
 // the NWS block an hour belongs to: its total snow, how heavy (0-1 for the bar), and whether this is the first hour shown in it
 function snowBlock(h, hs, i) {
   if (!h.bSnow) return { v: h.snow || 0, a: (h.snow || 0) < 0.05 ? 0 : (0.3 + 0.7 * Math.min(1, h.snow / 0.3)).toFixed(2), first: true };
-  const [t0, n] = h.bSnow, all = F.allHours || [];
-  const v = all.filter((x) => x.t >= t0 && x.t < t0 + n * 3600e3).reduce((a, x) => a + (x.snow || 0), 0);
+  // only the block's hours that are in this row, so the numbers under the row add up to the day's total
+  const [t0, n] = h.bSnow;
+  const v = hs.filter((x) => x.t >= t0 && x.t < t0 + n * 3600e3).reduce((a, x) => a + (x.snow || 0), 0);
   const prev = hs[i - 1];
   return { v, a: v < 0.05 ? 0 : (0.3 + 0.7 * Math.min(1, v / n / 0.3)).toFixed(2), first: !prev || !prev.bSnow || prev.bSnow[0] !== t0 };
 }
@@ -995,6 +996,8 @@ async function loadAir(p, t) {
     if (Object.values(a.hourly?.us_aqi || {}).some((v) => v > 100)) { srcNote('Open-Meteo air quality (CAMS)', Date.now()); if (F.allHours && typeof drawDay === 'function' && document.getElementById('s-days')) drawDay(selDay); }
   } catch {}
 }
+// a day's snow as the hourly row shows it (each block's part, rounded the same way), so tile, total and row agree
+function shownSnow(d) { const hs = d.hs || []; return hs.reduce((a, h, i) => { const b = snowBlock(h, hs, i); return a + (b.first && b.v >= 0.05 ? inch(b.v) : 0); }, 0); }
 function drawDays() {
   if (!F.allHours?.length) return;
   const keys = [...new Set(F.allHours.map((h) => h.day))].slice(0, 7);
@@ -1007,7 +1010,7 @@ function drawDays() {
       <span class="dn">${esc(name(d.k, i))}</span><span class="dd">${esc(new Date(d.k + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span>
       <span class="di" aria-label="${esc(iconWord[icon(d.type, d.code)])}">${icon(d.type, d.code)}</span>
       <span class="dt"><b>${r(d.hi)}°</b> ${r(d.lo)}°</span>
-      <span class="ds">${d.snow >= 0.1 ? `${inch(d.snow)}″ snow` : d.rain >= 0.03 ? `${Math.round(d.rain * 100) / 100}″ rain` : '&nbsp;'}</span>
+      <span class="ds">${shownSnow(d) >= 0.1 ? `${inch(shownSnow(d))}″ snow` : d.rain >= 0.03 ? `${Math.round(d.rain * 100) / 100}″ rain` : '&nbsp;'}</span>
       <span class="dr" style="--sc:${SCORE_COL[i === 0 && F.score ? F.score.s : dayScore(d).s]}">Road ${i === 0 && F.score ? F.score.s : dayScore(d).s}</span>
     </button>`).join('')}</div><div id="daydetail"></div>`);
   drawDay(selDay);
@@ -1041,13 +1044,16 @@ function drawDay(k) {
   const now = Math.floor(Date.now() / 3600e3) * 3600e3;
   // today runs on through the next 24 hours, like a phone weather app, so late evening still shows the night
   const hs = today ? F.allHours.filter((h) => h.t >= now && h.t < now + 24 * 3600e3) : d.hs;
-  const anySnow = hs.some((h) => (h.bSnow ? snowBlock(h, hs, 0).v : h.snow) >= 0.05), anyVis = hs.some((h) => (h.vis != null && h.vis < 1) || h.fog);
+  const sbs = hs.map((h, i) => snowBlock(h, hs, i));
+  const rowSnow = sbs.reduce((a, b) => a + (b.first && b.v >= 0.05 ? inch(b.v) : 0), 0);
+  const anySnow = rowSnow > 0, anyVis = hs.some((h) => (h.vis != null && h.vis < 1) || h.fog);
   const aqDay = airDay(k);
   if (!hs.some((h) => h.t === selHour)) selHour = hs[0]?.t ?? null;
   el.innerHTML = `<h3 class="dh">${esc(today ? `Today, ${date}` : date)}</h3>
     <div class="dstats">
       <div><span class="k">High / low</span><b>${r(d.hi)}° / ${r(d.lo)}°F</b></div>
-      <div><span class="k">Snow</span><b>${d.snow >= 0.05 ? `${inch(d.snow)} in` : 'None'}</b></div>
+      ${today ? `<div><span class="k">Snow, next 24 h</span><b>${rowSnow >= 0.05 ? `${inch(rowSnow)} in` : 'None'}</b><span class="per">${shownSnow(d) >= 0.05 ? `${inch(shownSnow(d))} in for all of ${esc(fmtIn(Date.now(), tz, { weekday: 'long' }))}` : `none for the rest of ${esc(fmtIn(Date.now(), tz, { weekday: 'long' }))}`}</span></div>`
+        : `<div><span class="k">Snow</span><b>${(anySnow ? rowSnow : d.snow) >= 0.05 ? `${inch(anySnow ? rowSnow : d.snow)} in` : 'None'}</b></div>`}
       <div><span class="k">Rain</span><b>${d.rain >= 0.01 ? `${Math.round(d.rain * 100) / 100} in` : 'None'}</b></div>
       <div><span class="k">Snow level</span><b>${d.lvLo != null ? `${ftR(Math.max(0, d.lvLo))}–${ftR(d.lvHi)} ft` : '–'}</b></div>
       <div><span class="k">Max gusts</span><b>${d.gust ? `${r(d.gust)} mph` : '–'}</b></div>
@@ -1056,7 +1062,7 @@ function drawDay(k) {
       ${d.sunrise ? `<div><span class="k">Sunrise / sunset</span><b>${esc(fmtIn(d.sunrise, tz, { hour: 'numeric', minute: '2-digit' }))} / ${esc(fmtIn(d.sunset, tz, { hour: 'numeric', minute: '2-digit' }))}</b></div>` : ''}
     </div>
     <div class="scroll"><div class="hours" role="tablist" aria-label="Pick an hour">${hs.map((h, hi) => { const lh = localHour(h.t, tz), ic = icon(h.type, h.code, lh < 7 || lh >= 17), fl = h.feels;
-      const sb = snowBlock(h, hs, hi), lowVis = h.vis != null && h.vis < 1;
+      const sb = sbs[hi], lowVis = h.vis != null && h.vis < 1;
       return `<button type="button" role="tab" class="hr" data-hour="${h.t}" aria-selected="${h.t === selHour}">
         <span class="ht">${esc(today && h.t === now ? 'Now' : today && h.day !== k && lh === 0 ? `${fmtDay(h.day)} 12 AM` : hourOnly(h.t, tz))}</span>
         <span class="hi" aria-label="${esc(iconWord[ic])}">${ic}</span>
@@ -1067,7 +1073,7 @@ function drawDay(k) {
         ${anySnow ? `<span class="hsn${sb.first && sb.v >= 0.05 ? ' first' : ''}" style="--a:${sb.a}">${sb.first && sb.v >= 0.05 ? `${inch(sb.v)}″` : '&nbsp;'}</span>` : ''}
       </button>`; }).join('')}</div></div>
     <div id="hrdetail"></div>
-    ${anySnow ? `<p class="small muted">Blue bars: snow. ${hs.some((h) => h.bSnow && h.bSnow[1] > 1) ? 'NWS gives snow as a total for each 2- to 6-hour block, so the number is that block\'s total and the bar spans the block; darker means heavier.' : 'The number is that hour\'s snow; darker means heavier.'}</p>` : ''}
+    ${anySnow ? `<p class="small muted">Blue bars: snow. ${hs.some((h) => h.bSnow && h.bSnow[1] > 1) ? 'NWS gives snow as a total for each 2- to 6-hour block, so the number is the block\'s snow during the hours shown here and the bar spans the block; darker means heavier. The numbers add up to the Snow total above.' : 'The number is that hour\'s snow; darker means heavier.'}</p>` : ''}
     ${anyVis ? '<p class="small muted"><b class="vtag">fog</b> or <b class="vtag">½ mi</b> under an hour: visibility forecast below 1 mile (NWS). NWS only forecasts visibility a day or two ahead.</p>' : ''}
     <p class="small muted">Every hour: temperature, feels-like when wind or heat changes it, and chance of precipitation. Tap an hour for wind, humidity and amounts. From ${esc(F.hoursSrc || 'the forecast')}${F.elev ? ` at ${F.elev.toLocaleString()} ft` : ''}.</p>
     <div class="drive" data-g="${today && road ? Math.max(road.g, est.g) : est.g}">
@@ -3317,6 +3323,31 @@ async function shareSummary(btn) {
   } catch {}
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('#share'); if (b) shareSummary(b); });
+// share the app itself (top bar): the device's own share sheet where there is one (iPhone, Pixel, Mac Safari), else a small menu
+const APP_URL = `${location.origin}${location.pathname}`;
+const APP_TEXT = 'Pass Report: live road conditions, a 0-10 road rating, snow, avalanche and weather for the mountain passes.';
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('#shareapp'); if (!b) return;
+  if (navigator.share) { try { await navigator.share({ title: 'Pass Report', text: APP_TEXT, url: APP_URL }); return; } catch (err) { if (err?.name === 'AbortError') return; } }
+  let m = document.getElementById('sharemenu');
+  if (m) { m.remove(); return; }
+  m = document.createElement('div'); m.id = 'sharemenu'; m.setAttribute('role', 'menu');
+  const enc = encodeURIComponent;
+  m.innerHTML = `<p class="small muted">${esc(APP_URL)}</p>
+    <button type="button" role="menuitem" data-s="copy"><b>Copy link</b></button>
+    <a role="menuitem" href="sms:?&body=${enc(`${APP_TEXT} ${APP_URL}`)}"><b>Text message</b></a>
+    <a role="menuitem" href="mailto:?subject=${enc('Pass Report')}&body=${enc(`${APP_TEXT}\n\n${APP_URL}`)}"><b>Email</b></a>`;
+  document.body.append(m);
+  const r = b.getBoundingClientRect();
+  m.style.top = `${r.bottom + 8}px`; m.style.left = `${Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
+  m.addEventListener('click', async (ev) => {
+    const c = ev.target.closest('[data-s="copy"]');
+    if (c) { try { await navigator.clipboard.writeText(APP_URL); c.innerHTML = '<b>Copied ✓</b>'; setTimeout(() => m.remove(), 900); } catch {} return; }
+    if (ev.target.closest('a')) setTimeout(() => m.remove(), 300);
+  });
+});
+document.addEventListener('pointerdown', (e) => { const m = document.getElementById('sharemenu'); if (m && !m.contains(e.target) && !e.target.closest('#shareapp')) m.remove(); });
+
 
 function route() {
   const startId = !location.hash && SET.start !== 'last' ? SET.start : store.get('rw.current', '');
