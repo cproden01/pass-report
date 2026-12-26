@@ -1,7 +1,7 @@
 // Pass Report offline copy. Pages and data come from the network first; with no signal
 // (a dead zone on the pass) the last good copy is served, marked with the time it was saved.
-const SHELL = 'shell-v85', DATA = 'data-v1';
-const FILES = ['./', 'index.html', 'app.js', 'style.css', 'mountains.js', 'data/snotel-stations.json', 'data/oregon-roads.json', 'data/oregon-passes.json', 'data/routes.json', 'data/tide-stations.json', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
+const SHELL = 'shell-v86', DATA = 'data-v1';
+const FILES = ['./', 'index.html', 'app.js', 'style.css', 'mountains.js', 'map3d.js', 'data/snotel-stations.json', 'data/oregon-roads.json', 'data/oregon-passes.json', 'data/routes.json', 'data/tide-stations.json', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
 const KEEP_DAYS = 4;
 
 self.addEventListener('install', (e) => {
@@ -46,7 +46,7 @@ async function fromCache(cacheName, req, opts) {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== 'GET' || req.destination === 'image' || /claude\.ai$/.test(url.hostname)) return;
+  if (req.method !== 'GET' || req.destination === 'image' || /claude\.ai$/.test(url.hostname) || /(^|\.)(nationalmap\.gov|openfreemap\.org|eox\.at)$|^s3\.amazonaws\.com$/.test(url.hostname) /* map tiles go straight through */) return;
   const same = url.origin === location.origin;
   const isData = same ? url.pathname.includes('/data/') : true;
   const cacheName = same && !isData ? SHELL : DATA;

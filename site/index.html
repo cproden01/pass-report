@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=89">
+<link rel="stylesheet" href="style.css?v=90">
 </head>
 <body>
 <div class="top">
@@ -136,16 +136,7 @@
       </form>
     </div>
     <div id="tripout"></div></section>
-  <section id="s-map3d" class="card wide" data-v="map3d"><h2>3D map <span class="small muted">snow level and new snow on the mountains</span></h2>
-    <div class="m3tools" id="m3modes" role="group" aria-label="What to show"><button type="button" data-days="0" aria-pressed="true">Hour by hour</button><button type="button" data-days="3" aria-pressed="false">Snow, 3 days</button><button type="button" data-days="5" aria-pressed="false">5 days</button><button type="button" data-days="7" aria-pressed="false">7 days</button></div>
-    <div class="m3tools" id="m3tools"><button type="button" data-m3="sat" aria-pressed="true">Satellite</button><button type="button" data-m3="topo" aria-pressed="false">Topo</button><button type="button" data-m3="slope" aria-pressed="false">Steepness</button><button type="button" data-m3="aspect" aria-pressed="false">Slope direction</button><button type="button" data-m3="home">Reset view</button><button type="button" data-m3="full">Full screen</button></div>
-    <div class="m3wrap"><div id="m3map"></div><p id="m3msg" class="m3msg" hidden></p></div>
-    <p class="small m3key" id="m3slopekey" hidden><i style="background:#ffe600"></i>27–30° <i style="background:#ff9600"></i>30–35° <i style="background:#eb281e"></i>35–45° <i style="background:#9628c8"></i>over 45°<span class="m3long">. Most slab avalanches start on 30–45° slopes. This is steepness only, not today's danger, and it misses small steep spots, so real slopes can be steeper.</span></p>
-    <p class="small m3key" id="m3aspectkey" hidden>Faces: <i style="background:#3a6ee6"></i>N <i style="background:#3cbee1"></i>NE <i style="background:#4bc364"></i>E <i style="background:#bed732"></i>SE <i style="background:#ffc31e"></i>S <i style="background:#ff731e"></i>SW <i style="background:#e62d78"></i>W <i style="background:#9646d2"></i>NW<span class="m3long">. Match these with the directions the avalanche forecast warns about. Ground flatter than 5° is left clear.</span></p>
-    <div class="m3panel"><div id="m3tot" hidden></div><div id="m3hourly"><div class="m3bar"><button type="button" id="m3play" class="m3btn" aria-label="Play the hours">▶</button><button type="button" id="m3prev" class="m3btn" aria-label="One hour earlier">‹</button><b id="m3when" aria-live="off"></b><button type="button" id="m3next" class="m3btn" aria-label="One hour later">›</button></div>
-      <div id="m3chart" class="m3chart"></div><input type="range" id="m3range" min="0" max="1" value="0" step="1" aria-label="Forecast hour">
-      <p id="m3say" class="m3say"></p><div id="m3read" class="m3read"></div></div></div>
-    <details class="more"><summary>How this works</summary><p class="small">White on the mountains is ground above the forecast snow level, where rain or snow falls as snow; it's whiter in hours when something is falling. The blue line is the snow level itself. <b>It isn't snow on the ground,</b> and the satellite picture is an older one, usually from summer. In the chart, the blue line is the snow level, the dashed line is this place's elevation, blue bars are snow and grey bars are rain. Yellow lines are ski lifts. The snow level is one forecast for the area, so real mountains will differ from it, especially with cold air trapped in the passes. Heights are stretched 1.2 times.</p><p class="small">Mac: drag to move, right-drag or Control-drag to turn and tilt. Phone: one finger moves, two fingers turn, tilt and zoom.</p></details></section>
+  <section id="s-map3d" class="card wide" data-v="map3d"><h2>3D map</h2><div id="m3stage" class="m3stage nounits"></div></section>
   <section id="s-tide" class="card wide" data-v="coast"><h2>Tides</h2><div class="body"><p class="muted">Loading</p></div></section>
   <section id="s-cwind" class="card wide" data-v="coast"><h2>Wind and where it comes from</h2><div class="body"><p class="muted">Loading</p></div></section>
   <section id="s-baro" class="card wide" data-v="coast"><h2>Barometer</h2><div class="body"><p class="muted">Loading</p></div></section>
@@ -166,7 +157,7 @@
   <p id="install" hidden>On iPhone: tap Share, then <b>Add to Home Screen</b>, to open this like an app.</p>
 </footer>
 
-<script src="mountains.js?v=89"></script>
-<script src="app.js?v=89"></script>
+<script src="mountains.js?v=90"></script>
+<script src="app.js?v=90"></script>
 </body>
 </html>
