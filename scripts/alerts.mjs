@@ -14,9 +14,9 @@ const WATCH = [
   ['Willamette Pass', 'odot', 'ORE58', 'WILLAMETTE PASS', 'willamette'],
   ['Willamette Pass east side', 'odot', 'ORE58', 'WILLAMETTE PASS EAST', 'willamette'],
   ['Santiam Pass (Hoodoo)', 'odot', 'US20', 'SANTIAM PASS SMT', 'hoodoo'],
-  ['Mt Bachelor road', 'odot', 'HWY372', 'MT BACHELOR', ''],
+  ['Santiam Junction (OR 22 / OR 126, toward Hoodoo)', 'odot', 'ORE22', 'SANTIAM JCT', 'hoodoo'],
   ['Government Camp (Mt Hood)', 'odot', 'US26', 'GOVERNMENT CAMP', 'mthood'],
-  ['US 97 south of Bend', 'odot', 'US97', 'SOUTH OF BEND', ''],
+  ['Tombstone Pass (US 20)', 'odot', 'US20', 'TOMBSTONE', 'hoodoo'],
   ['Snoqualmie Pass', 'wsdot', '', 'Snoqualmie Pass I-90', 'snoqualmie'],
 ];
 

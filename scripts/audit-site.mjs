@@ -1,0 +1,117 @@
+// Daily check of the live app, run by .github/workflows/audit.yml in a real browser.
+// For each pass it opens every page and looks for: script errors, cards that couldn't load, broken text (NaN, undefined…),
+// and three accuracy checks against the original sources:
+//   1. the snow on each Day by day tile vs the NWS gridded forecast it comes from (next 3 days)
+//   2. "Snow on the ground" vs the SNOTEL sensor's latest reading
+//   3. the cards built on Open-Meteo have real numbers in them
+// Writes $HISTORY_DIR/audit.json (shown on the Sources page through source-health.mjs) and pushes to ntfy when something is wrong.
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright'); // CommonJS load, so a global install works too
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+
+const SITE = process.env.SITE || 'https://cproden01.github.io/pass-report/';
+const OUT = `${process.env.HISTORY_DIR || 'history'}/audit.json`;
+const TOPIC = process.env.NTFY_TOPIC;
+const PLACES = (process.env.PLACES || 'willamette,hoodoo,mthood,snoqualmie').split(',');
+const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'sources'];
+const OM_CARDS = { 's-powder': 'Snow coming', 's-bands': 'By elevation', 's-snow': 'Every source side by side', 's-level': 'Snow level', 's-spread': 'Every model, 10 days' };
+const BROKEN = /\bNaN\b|\bundefined\b|\[object |\bInfinity\b|null ?°|\bnull in\b/;
+const UA = { 'User-Agent': 'PassReport audit (github.com/cproden01/pass-report)', Accept: 'application/geo+json, application/json' };
+const get = async (u) => { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(`HTTP ${r.status} ${u}`); return r.json(); };
+const STATIONS = JSON.parse(readFileSync(new URL('../site/data/snotel-stations.json', import.meta.url), 'utf8')).stations || [];
+// each pass's coordinates, read from the app's own built-in list
+const APPJS = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+const COORD = Object.fromEntries(PLACES.map((id) => { const m = APPJS.match(new RegExp(`\\{ id: '${id}'[^}]*?lat: ([-\\d.]+), lon: ([-\\d.]+)`)); return [id, m ? { lat: +m[1], lon: +m[2] } : null]; }));
+
+const problems = [], notes = [], compared = [];
+let checks = 0;
+const bad = (place, where, what) => problems.push({ place, where, what: String(what).slice(0, 220) });
+
+// NWS gridded snow per local day, spread evenly over each period (the same way the app does it)
+async function nwsSnowDays(lat, lon) {
+  const pt = await get(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`);
+  const g = (await get(pt.properties.forecastGridData)).properties, tz = pt.properties.timeZone;
+  const day = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+  const dur = (d) => { const m = d.match(/P(?:(\d+)D)?T?(?:(\d+)H)?/); return (+(m[1] || 0)) * 24 + (+(m[2] || 0)) || 1; };
+  const out = {};
+  for (const { validTime, value } of g.snowfallAmount?.values || []) {
+    if (value == null) continue;
+    const [st, d] = validTime.split('/'), t0 = Date.parse(st), n = dur(d);
+    for (let i = 0; i < n; i++) { const k = day(t0 + i * 3600e3); out[k] = (out[k] || 0) + value / 25.4 / n; }
+  }
+  return out;
+}
+async function snotelDepth(name) {
+  const st = STATIONS.find((s) => s.n && name && s.n.toLowerCase() === name.toLowerCase()); if (!st) return null;
+  const t = Date.now(), f = (x) => new Date(x).toISOString().slice(0, 10);
+  const d = await get(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(st.t)}&elements=SNWD&duration=HOURLY&beginDate=${f(t - 2 * 864e5)}&endDate=${f(t + 864e5)}`);
+  const v = (d?.[0]?.data?.[0]?.values || []).filter((x) => x.value != null);
+  return v.length ? v[v.length - 1].value : null;
+}
+
+const b = await chromium.launch();
+for (const pl of PLACES) {
+  const c = await b.newContext({ viewport: { width: 1000, height: 900 }, timezoneId: 'America/Los_Angeles' });
+  const p = await c.newPage(), errs = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|favicon|images\.wsdot|radar\.weather\.gov/.test(m.text())) errs.push(m.text()); });
+  try {
+    await p.goto(`${SITE}#${pl}`, { waitUntil: 'load', timeout: 60000 });
+    await p.waitForTimeout(15000);
+    for (const v of VIEWS) {
+      await p.evaluate((v) => document.querySelector(`[data-goto-nav="${v}"]`)?.click(), v);
+      await p.waitForTimeout(v === 'today' ? 1500 : 7000);
+      const cards = await p.evaluate(() => [...document.querySelectorAll('main section.card')].filter((s) => s.offsetParent).map((s) => ({ id: s.id, h: s.querySelector('h2')?.innerText || s.id, t: s.innerText })));
+      for (const k of cards) {
+        checks++;
+        if (/Couldn.t reach/.test(k.t)) bad(pl, `${v} · ${k.h}`, k.t.match(/Couldn.t reach[^.]*\./)?.[0] || "couldn't load");
+        const m = k.t.match(BROKEN); if (m) bad(pl, `${v} · ${k.h}`, `broken text "${k.t.slice(Math.max(0, m.index - 40), m.index + 30).replace(/\s+/g, ' ')}"`);
+        if (OM_CARDS[k.id] && !/Couldn.t reach/.test(k.t) && !/\d/.test(k.t.replace(k.h, ''))) bad(pl, `${v} · ${k.h}`, 'card has no numbers (Open-Meteo data missing?)');
+      }
+      if (v === 'weather') {
+        // 1. day tiles vs NWS
+        const tiles = await p.evaluate(() => [...document.querySelectorAll('#s-days .day')].slice(0, 3).map((d) => ({ k: d.dataset.day, s: parseFloat(d.querySelector('.ds')?.innerText) || 0, snowText: /snow/.test(d.querySelector('.ds')?.innerText || '') })));
+        const src = await p.evaluate(() => document.querySelector('#s-days')?.innerText.match(/From ([^.]*?) at/)?.[1] || '');
+        if (/NWS/.test(src)) {
+          const place = COORD[pl];
+          if (place?.lat != null) {
+            try {
+              const nws = await nwsSnowDays(place.lat, place.lon);
+              for (const t of tiles) {
+                checks++;
+                const want = nws[t.k] || 0, have = t.snowText ? t.s : 0;
+                compared.push(`${pl} ${t.k}: tile ${have}", NWS ${want.toFixed(1)}"`);
+                if (Math.abs(have - want) > 0.3 + 0.1 * want) bad(pl, `weather · Day by day ${t.k}`, `tile says ${have}" snow, NWS gridded forecast says ${want.toFixed(1)}"`);
+              }
+            } catch (e) { notes.push(`${pl}: NWS check skipped (${e.message})`); }
+          }
+        } else notes.push(`${pl}: hours came from ${src || 'an unknown source'}, NWS snow check skipped`);
+      }
+      if (v === 'snow') {
+        // 2. snow on the ground vs SNOTEL
+        const o = await p.evaluate(() => { const t = document.querySelector('#s-obs')?.innerText || ''; return { depth: parseFloat(t.match(/On the ground\s*([\d.]+)/)?.[1]), st: t.match(/Measured by the (.+?) SNOTEL/)?.[1] }; });
+        if (o.st && Number.isFinite(o.depth)) {
+          try {
+            const d = await snotelDepth(o.st); checks++;
+            if (d != null) compared.push(`${pl} snow depth: app ${o.depth}", SNOTEL ${d}"`);
+            if (d == null) notes.push(`${pl}: SNOTEL ${o.st} had no recent depth`);
+            else if (Math.abs(d - o.depth) > 2) bad(pl, 'snow · Snow on the ground', `app says ${o.depth}" at ${o.st}, SNOTEL's latest reading is ${d}"`);
+          } catch (e) { notes.push(`${pl}: SNOTEL check skipped (${e.message})`); }
+        } else notes.push(`${pl}: couldn't read the snow depth or sensor name off the card, SNOTEL check skipped`);
+      }
+    }
+  } catch (e) { bad(pl, 'loading', e.message); }
+  for (const e of [...new Set(errs)].slice(0, 5)) bad(pl, 'script error', e);
+  await c.close();
+}
+await b.close();
+
+if (!compared.length) bad('all', 'audit', 'none of the accuracy comparisons ran: the audit needs fixing');
+const out = { at: Date.now(), checks, problems, notes, compared };
+writeFileSync(OUT, JSON.stringify(out, null, 1));
+console.log(`audit: ${checks} checks, ${problems.length} problems`); problems.forEach((x) => console.log(' ✗', x.place, '|', x.where, '|', x.what)); notes.forEach((n) => console.log(' ·', n)); compared.forEach((n) => console.log(' =', n));
+if (problems.length && TOPIC) {
+  const lines = problems.slice(0, 8).map((x) => `✗ ${x.place}, ${x.where}: ${x.what}`);
+  await fetch(`https://ntfy.sh/${encodeURIComponent(TOPIC)}`, { method: 'POST', body: `${lines.join('\n')}${problems.length > 8 ? `\n…and ${problems.length - 8} more` : ''}`,
+    headers: { Title: `Pass Report daily check: ${problems.length} problem${problems.length === 1 ? '' : 's'}`, Tags: 'mag', Click: `${SITE}#sources` } }).catch(() => {});
+}
