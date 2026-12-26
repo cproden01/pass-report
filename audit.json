@@ -1,36 +1,11 @@
 {
- "at": 1798317186598,
+ "at": 1798317722162,
  "checks": 160,
  "problems": [
   {
    "place": "willamette",
-   "where": "weather · Every model, 10 days",
+   "where": "sources · Every source, by page",
    "what": "Couldn't reach the model comparison right now."
-  },
-  {
-   "place": "willamette",
-   "where": "snow · Snow coming",
-   "what": "Couldn't reach the powder board right now."
-  },
-  {
-   "place": "willamette",
-   "where": "snow · By elevation",
-   "what": "Couldn't reach the forecast by elevation right now."
-  },
-  {
-   "place": "willamette",
-   "where": "snow · Snow forecast: every source side by side",
-   "what": "Couldn't reach the forecast models (Open-Meteo) right now."
-  },
-  {
-   "place": "willamette",
-   "where": "snow · Snow level vs. this spot",
-   "what": "Couldn't reach Open-Meteo right now."
-  },
-  {
-   "place": "willamette",
-   "where": "trip · Backpacking forecast",
-   "what": "Couldn't reach the backpacking forecast right now."
   },
   {
    "place": "willamette",
@@ -39,33 +14,8 @@
   },
   {
    "place": "hoodoo",
-   "where": "weather · Every model, 10 days",
+   "where": "sources · Every source, by page",
    "what": "Couldn't reach the model comparison right now."
-  },
-  {
-   "place": "hoodoo",
-   "where": "snow · Snow coming",
-   "what": "Couldn't reach the powder board right now."
-  },
-  {
-   "place": "hoodoo",
-   "where": "snow · By elevation",
-   "what": "Couldn't reach the forecast by elevation right now."
-  },
-  {
-   "place": "hoodoo",
-   "where": "snow · Snow forecast: every source side by side",
-   "what": "Couldn't reach the forecast models (Open-Meteo) right now."
-  },
-  {
-   "place": "hoodoo",
-   "where": "snow · Snow level vs. this spot",
-   "what": "Couldn't reach Open-Meteo right now."
-  },
-  {
-   "place": "hoodoo",
-   "where": "trip · Backpacking forecast",
-   "what": "Couldn't reach the backpacking forecast right now."
   },
   {
    "place": "hoodoo",
@@ -74,33 +24,8 @@
   },
   {
    "place": "mthood",
-   "where": "weather · Every model, 10 days",
+   "where": "sources · Every source, by page",
    "what": "Couldn't reach the model comparison right now."
-  },
-  {
-   "place": "mthood",
-   "where": "snow · Snow coming",
-   "what": "Couldn't reach the powder board right now."
-  },
-  {
-   "place": "mthood",
-   "where": "snow · By elevation",
-   "what": "Couldn't reach the forecast by elevation right now."
-  },
-  {
-   "place": "mthood",
-   "where": "snow · Snow forecast: every source side by side",
-   "what": "Couldn't reach the forecast models (Open-Meteo) right now."
-  },
-  {
-   "place": "mthood",
-   "where": "snow · Snow level vs. this spot",
-   "what": "Couldn't reach Open-Meteo right now."
-  },
-  {
-   "place": "mthood",
-   "where": "trip · Backpacking forecast",
-   "what": "Couldn't reach the backpacking forecast right now."
   },
   {
    "place": "mthood",
@@ -109,33 +34,8 @@
   },
   {
    "place": "snoqualmie",
-   "where": "weather · Every model, 10 days",
+   "where": "sources · Every source, by page",
    "what": "Couldn't reach the model comparison right now."
-  },
-  {
-   "place": "snoqualmie",
-   "where": "snow · Snow coming",
-   "what": "Couldn't reach the powder board right now."
-  },
-  {
-   "place": "snoqualmie",
-   "where": "snow · By elevation",
-   "what": "Couldn't reach the forecast by elevation right now."
-  },
-  {
-   "place": "snoqualmie",
-   "where": "snow · Snow forecast: every source side by side",
-   "what": "Couldn't reach the forecast models (Open-Meteo) right now."
-  },
-  {
-   "place": "snoqualmie",
-   "where": "snow · Snow level vs. this spot",
-   "what": "Couldn't reach Open-Meteo right now."
-  },
-  {
-   "place": "snoqualmie",
-   "where": "trip · Backpacking forecast",
-   "what": "Couldn't reach the backpacking forecast right now."
   },
   {
    "place": "snoqualmie",
