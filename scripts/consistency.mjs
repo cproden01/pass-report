@@ -1,0 +1,49 @@
+// Do the cards agree with each other? Runs inside the open page (page.evaluate) and returns what contradicts what.
+// Each number can match its own source and still clash with the card next to it, so this compares card with card.
+// Used by audit-site.mjs every day.
+export function cardsAgree() {
+  const out = [], n = { checks: 0 };
+  const txt = (s) => { const e = document.querySelector(s)?.cloneNode(true); if (!e) return ''; e.querySelectorAll('select,script,style,details.notes').forEach((x) => x.remove()); e.querySelectorAll('*').forEach((x) => x.append(' ')); return e.textContent.replace(/\s+/g, ' ').trim(); };
+  const num = (s, re) => { const m = re.exec(s); return m ? +m[1] : null; };
+  const same = (what, vals) => { const v = Object.entries(vals).filter(([, x]) => x != null && x !== ''); if (v.length < 2) return; n.checks++; if (new Set(v.map(([, x]) => String(x))).size > 1) out.push(`${what}: ${v.map(([k, x]) => `${k} ${x}`).join(', ')}`); };
+  const never = (what, cond) => { n.checks++; if (cond) out.push(what); };
+  const hero = txt('.hero') || txt('#hero'), sign = txt('#sign'), sum = txt('#s-sum .body'), tiles = txt('#s-tiles .body'), days = txt('#s-days .body'), plan = txt('#s-plan .ratehead'), ice = txt('#s-ice .body'),
+    rate = txt('#s-rate .ratehead'), rdays = txt('#s-rate .rdays'), road = txt('#s-road .body'), obs = txt('#s-obs .body'), snow = txt('#s-snowsum .body'), avy = txt('#s-avy .body'), route = txt('#s-route .body');
+  if (!sum || /Reading every/.test(sum)) return { out: ['the bottom line never finished loading'], checks: 1 };
+  const nowLine = (/Now (?:\d+\/10 )?(.*?) Next change/.exec(sum) || [])[1] || '', nowPt = (/More detail.* Now ([A-Z].*?°F)/.exec(sum) || [])[1] || '';
+  const planNow = /Now: the current/.test(plan), hr0 = document.querySelector('#daydetail button.hr'), hrNow = hr0 && /Now/.test(hr0.textContent) ? hr0 : null;
+  // 1. one rating everywhere
+  same('road rating', { top: num(sign, /^(\d+) ?\/10/), 'bottom line': num(sum, /Now (\d+)\/10/), tile: num(tiles, /Road (\d+) ?\/10/), card: num(rate, /^(\d+) ?\/10/), 'Today tile': num(rdays, /Today (\d+) ?\/10/),
+    planner: planNow ? num(plan, /^(\d+) ?\/10/) : null, 'planner now': num(txt('#s-plan .hstrip button'), /(\d+)$/), 'day list': num(txt('#s-days .day, #s-days [data-day]'), /Road (\d+)/) });
+  // 2. one temperature for now
+  same('temperature now', { top: num(hero, /(-?\d+)°F/), 'bottom line': num(nowLine, /(-?\d+)°F/), detail: num(nowPt, /(-?\d+)°F/), tile: num(tiles, /Weather (-?\d+)°F/), planner: planNow ? num(plan, /(-?\d+)°F/) : null, 'hourly Now': hrNow ? num(txt('#daydetail button.hr'), /(-?\d+)°/) : null });
+  // 3. is something falling right now?
+  const fall = (t) => (!t ? null : /no rain or snow/i.test(t) ? 'nothing' : /snowing|raining|freezing rain|\bsnow\b|\brain\b/i.test(t) ? 'something' : null);
+  same('falling now', { 'bottom line': fall((/(no rain or snow|snowing|raining|rain and snow|freezing rain)[^·]*$/i.exec(nowLine) || [])[0]), detail: fall(nowPt), planner: planNow ? fall((/°F, ([^·]*)/.exec(plan) || [])[1]?.split(';')[0].replace(/\([^)]*\)/g, '')) : null });
+  const crew = (/^Snow|^Rain|now, crews say/.test(nowPt) && /crews|WSDOT/.test(nowPt)), rep = [...document.querySelectorAll('#s-road .rep')].map((x) => x.textContent)[0] || '';
+  never(`crews report "${(/Weather ([A-Z][\w ]*)/.exec(rep) || [])[1]}" but the bottom line says "${nowPt.slice(0, 60)}"`, /WSDOT/.test(sign) && /Weather ?(Snowing|Light snow|Heavy snow|Raining|Light rain|Freezing rain)/i.test(rep) && !/season/i.test(rep) && !crew && !/freezing|snow|rain/i.test(nowPt.replace(/no rain or snow/i, '')));
+  // 4. words that fit the number
+  const s = num(sign, /^(\d+) ?\/10/), est = /estimate only/i.test(sign), lvl = (/^(High|Moderate|Low)/.exec(ice) || [])[1];
+  never('an estimate is called Excellent or Good', est && (/Excellent|Good/.test(rate) || (planNow && /Excellent|Good/.test(plan))));
+  same('estimate or crew report', { top: est, card: /estimate only/i.test(rate), planner: planNow ? /estimate only/i.test(plan) : null, tile: /estimate only/i.test(tiles) });
+  never(`black ice is High but the road is rated ${s}`, lvl === 'High' && s != null && s < 3);
+  never(`headline says Good at ${s}/10${lvl === 'High' ? ' with high black ice' : ''}`, /^Good\./.test(sum) && (s >= 3 || lvl === 'High'));
+  never(`headline "${sum.slice(0, 50)}" at ${s}/10`, /^(Hard driving|Closed)/.test(sum) && s < 6);
+  same('black ice level', { card: lvl, 'bottom line': (/ Black ice (High|Moderate)/.exec(sum) || [])[1] || (lvl === 'High' || lvl === 'Moderate' ? null : lvl) });
+  // 5. snow: forecast, fallen, on the ground
+  same('snow in the next 24 hours', { tile: num(tiles, /Snow report ([\d.]+) ?″/), days: /Snow, next 24 h None/.test(days) ? 0 : num(days, /Snow, next 24 h ([\d.]+) in/) });
+  never('the tile says no rain or snow, with snow in the forecast', /No rain or snow forecast/.test(tiles) && num(tiles, /Snow report ([\d.]+) ?″/) >= 0.1);
+  never('"no meaningful snow" next to a snow start time', /No meaningful snow/.test(snow) && /Snow starts around/.test(snow));
+  const d24 = num(snow, /\+(\d+) in in 24 h/) ?? num(obs, /Last 24 h \+(\d+) in/);
+  never(`black ice says no snow fell, the sensor gained ${d24} in`, d24 >= 1 && /No rain or snow in the last 24/.test(ice));
+  same('snow on the ground', { tile: num(tiles, /([\d.]+) ?″ on the ground/), card: num(obs, /On the ground ([\d.]+) in/), detail: num(snow, /Snow on the ground ([\d.]+) in/) });
+  // 6. avalanche danger
+  same('avalanche danger', { tile: num(tiles, /Avalanche (\d) /), card: num(avy, /^(\d) /) });
+  // 7. today's range holds the temperature now
+  const t = num(hero, /(-?\d+)°F/), hl = /High \/ low (-?\d+)° \/ (-?\d+)°F/.exec(days);
+  never(`it is ${t}°F now, outside today's ${hl?.[1]}° / ${hl?.[2]}°`, /^.*Today,/.test(days) && hl && t != null && (t > +hl[1] + 1 || t < +hl[2] - 1));
+  // 8. the pass in "Your drive" and in the rating come from one report
+  const wx = /WSDOT pass report/.test(route) && /WSDOT/.test(sign) ? (/(Bare|Compact|Mostly|Snow|Slush|Wet|Roadway)[^·]*?(?= · WSDOT)/.exec(sign) || [])[0]?.trim() : '';
+  if (wx && /snoqualmie/i.test(sign + hero) && /Snoqualmie/.test(route)) never(`the top says "${wx}", Your drive says something else`, !route.includes(wx));
+  return { out, checks: n.checks };
+}

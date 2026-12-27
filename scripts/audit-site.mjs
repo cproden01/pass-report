@@ -4,10 +4,12 @@
 //   1. the snow on each Day by day tile vs the NWS gridded forecast it comes from (next 3 days)
 //   2. "Snow on the ground" vs the SNOTEL sensor's latest reading
 //   3. the cards built on Open-Meteo have real numbers in them
+// At every built-in place it also checks that the cards don't contradict each other (consistency.mjs).
 // Writes $HISTORY_DIR/audit.json (shown on the Sources page through source-health.mjs) and pushes to ntfy when something is wrong.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright'); // CommonJS load, so a global install works too
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { cardsAgree } from './consistency.mjs';
 
 const SITE = process.env.SITE || 'https://cproden01.github.io/pass-report/';
 const OUT = `${process.env.HISTORY_DIR || 'history'}/audit.json`;
@@ -148,6 +150,25 @@ try {
   if (r.shared && d.places[pl]) { checks++; compared.push(`${pl} rating: page ${r.s}, shared ${d.places[pl].s}`); if (r.s !== d.places[pl].s) { const d2 = await get(`${SITE}data/ratings.json?t=${Date.now()}`); if (r.s !== d2.places[pl]?.s) bad(pl, 'road rating', `page shows ${r.s}, the shared rating is ${d.places[pl].s}`); } }
   await c.close();
 } catch (e) { bad('all', 'road ratings', e.message); }
+
+// 5b. at every built-in place, the cards agree with each other. Open-Meteo is left out at US places (their forecast is the
+// Weather Service's), so this doesn't use up its daily limit; Canadian places need it.
+try {
+  const c = await b.newContext({ viewport: { width: 1300, height: 1000 }, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
+  await c.route(/\.(png|jpg|jpeg|pbf|webp)(\?|$)/i, (r) => r.abort());
+  const p0 = await c.newPage(); await p0.goto(SITE); await p0.waitForTimeout(3000);
+  const ids = await p0.evaluate(() => [...PRESETS, ...MTNS].map((x) => [x.id, ['BC', 'AB'].includes(x.state)])); await p0.close();
+  const look = async ([id, ca]) => { const p = await c.newPage(); try {
+    if (!ca) await p.route(/open-meteo\.com/, (r) => r.abort());
+    await p.goto(`${SITE}?audit=${Date.now()}#${id}`);
+    await p.waitForFunction(() => { const t = document.querySelector('#s-sum .body')?.textContent || ''; return t && !/Reading every/.test(t) && !document.querySelector('#refresh.spin'); }, null, { timeout: 60000 }).catch(() => {});
+    await p.waitForTimeout(1500); return await p.evaluate(cardsAgree); } finally { await p.close(); } };
+  let n = 0, clash = 0; const todo = ids.filter(([, ca]) => !(ca && omLimited));
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let x; (x = todo.shift());) { try {
+    let r = await look(x); if (r.out.length) r = await look(x); // a card caught mid-refresh is not a contradiction: look again
+    n++; checks += r.checks; if (r.out.length) { clash++; r.out.forEach((o) => bad(x[0], 'cards disagree', o)); } } catch (e) { bad(x[0], 'cards disagree check', e.message); } } }));
+  await c.close(); compared.push(`cards compared with each other at ${n} places, ${clash} with a contradiction`);
+} catch (e) { bad('all', 'cards disagree check', e.message); }
 
 // 6. links to other sites still exist (only "not found" and dead addresses count: many sites refuse automated visits)
 {

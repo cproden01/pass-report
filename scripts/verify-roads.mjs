@@ -76,7 +76,7 @@ function dayRate(s0, hrs, k) {
   return { s: Math.min(9, s), noon: noon?.t };
 }
 // the app's etaScore
-function predict(s0, rule, hrs, target) {
+function predict(s0, rule, hrs, target, pave) {
   const dH = (target - now) / H, i = hrs.findIndex((h) => h.t <= target && target < h.t + H);
   if (i < 0) return null;
   const fc = fcRate(hrs, i);
@@ -93,6 +93,7 @@ function predict(s0, rule, hrs, target) {
   }
   if (s0 >= 7 && s0 < 10 && fc >= 5 && s < s0 - 1) s = s0 - 1;
   if (/carry chains|traction/i.test(rule) && s < 1) s = 1;
+  if (s < 3 && dH < 24 && hrs[i].temp <= 32 && /wet|slush|ice|icy|breaking up/i.test(pave || '')) s = 3; // water on the road now, freezing then
   return Math.min(9, s);
 }
 
@@ -129,7 +130,7 @@ if (now - lastMade > 55 * 60e3 && reps.length) {
       const hrs = d.time.slice(0, -1).map((s, i) => { const water = d.snowfall_water_equivalent[i + 1] || 0, temp = d.temperature_2m[i], snow = water * snowRatio(temp ?? 32), rain = Math.max(0, (d.precipitation[i + 1] || 0) - water);
         return { t: s * 1000, snow, rain, temp, gust: d.wind_gusts_10m[i + 1], type: snow >= 0.02 ? (rain >= 0.01 ? 'mix' : 'snow') : rain >= 0.01 ? (temp <= 34 ? 'mix' : 'rain') : 'dry' }; });
       const s0 = crew(r.pavement, r.chains);
-      for (const L of LEADS) { const s = predict(s0, r.chains, hrs, now + L * H); if (s != null) preds.push({ k: `${r.hwy}|${r.name}`, m: now, L, s, s0 }); }
+      for (const L of LEADS) { const s = predict(s0, r.chains, hrs, now + L * H, r.pavement); if (s != null) preds.push({ k: `${r.hwy}|${r.name}`, m: now, L, s, s0 }); }
       // the day-by-day ratings for the next 3 days, once a day (early morning), aimed at midday
       if (makeDays) for (const D of [1, 2, 3]) {
         const dr = dayRate(s0, hrs, dkey(now + D * 24 * H));
@@ -141,7 +142,7 @@ if (now - lastMade > 55 * 60e3 && reps.length) {
 
 // 3. score predictions whose target time now has a crew report within 90 minutes of it
 // only predictions made with the current rules count: when the rules change, move this date, or the page grades retired ones
-const RULES_SINCE = Date.UTC(2026, 11, 27, 19);
+const RULES_SINCE = Date.UTC(2026, 11, 27, 20, 30);
 const scored = load('scored.json', []);
 preds = preds.filter((p) => {
   const target = p.m + p.L * H;

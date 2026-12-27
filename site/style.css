@@ -967,3 +967,6 @@ body[data-view=map3d].m3full .side{display:none}body[data-view=map3d].m3full .ap
 .safebox a{display:inline-block;padding:3px 0;color:inherit;font-weight:600}
 #safeok{min-height:44px;padding:8px 24px;border:0;border-radius:10px;background:var(--ink);color:var(--bg);font:inherit;font-weight:700;cursor:pointer}
 @media print{#safety{display:none}}
+
+/* long web addresses in agency notes wrap instead of widening the page */
+#s-road .body, #s-inc .body, #s-route .body, #s-alerts .body { overflow-wrap: anywhere; }
