@@ -1,7 +1,13 @@
 {
- "at": 1798399866247,
+ "at": 1798401615082,
  "checks": 293,
- "problems": [],
+ "problems": [
+  {
+   "place": "all",
+   "where": "cards disagree check",
+   "what": "page.evaluate: ReferenceError: PRESETS is not defined\n    at eval (eval at evaluate (:377:30), <anonymous>:1:29)\n    at UtilityScript.evaluate (<anonymous>:379:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:47)"
+  }
+ ],
  "notes": [],
  "compared": [
   "willamette 2026-12-27: tile 0\", NWS 0.0\"",
