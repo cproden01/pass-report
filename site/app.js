@@ -3255,7 +3255,7 @@ function bottomThree(sc, road, nowH, bi, wintry, gust24) {
   const t = F.obsTemp ? Math.round(F.obsTemp.v) : nowH?.temp != null ? Math.round(nowH.temp) : null;
   rows.push(['Now', `${sc ? `${badge(sc.s)} ` : ''}${esc([rule, [wx, t != null ? `${t}°F` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}`]);
   const hs = (F.allHours || []).filter((h) => h.t >= Date.now() - 3600e3 && h.t < Date.now() + 48 * 3600e3);
-  let next = 'No big change in the next 24 hours.';
+  let next = sc && hs.length > 1 ? 'No big change in the next 24 hours.' : "The hourly forecast isn't here yet, so this can't be worked out.";
   if (sc && hs.length > 1) {
     const r = hs.map((h) => ({ h, s: crossScore(h).s })), s0 = r[0].s;
     const when = (o) => `around ${esc(hourOnly(o.h.t, tz))}${o.h.day !== r[0].h.day ? ` ${esc(fmtDay(o.h.day).split(',')[0])}` : ''}`;
@@ -3277,7 +3277,7 @@ function bottomThree(sc, road, nowH, bi, wintry, gust24) {
   if (bi && bi.lvl !== 'Low') watch.push(`${bi.lvl.toLowerCase()} black ice risk`);
   else if (bi?.later) watch.push('black ice after dark');
   if (gust24 >= 45) watch.push(`gusts to ${Math.round(gust24)} mph`);
-  rows.push(['Watch for', watch.length ? esc(watch.slice(0, 3).join(' · ').replace(/^./, (c) => c.toUpperCase())) : 'Nothing unusual.']);
+  rows.push(['Watch for', watch.length ? esc(watch.slice(0, 3).join(' · ').replace(/^./, (c) => c.toUpperCase())) : (hs.length > 1 ? 'Nothing unusual.' : 'Unknown without the hourly forecast.')]);
   return rows;
 }
 // ---------- links ----------
