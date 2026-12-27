@@ -1,12 +1,12 @@
 {
- "at": 1798340176894,
+ "at": 1798342018776,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 29,
-   "roadT": 31.8,
+   "roadT": 31.5,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -54,7 +54,7 @@
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 32,
-   "roadT": 31.8,
+   "roadT": 30.9,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -75,13 +75,13 @@
   },
   "Snoqualmie Pass": {
    "pave": "Snow and slush on roadway",
-   "rule": "Traction Tires Required, Chains required on Vehicles over 10,000 gross vehicle weight.  Oversize Vehicles Prohibited.",
-   "weather": "Snowing",
+   "rule": "Chains required on all vehicles except all wheel drive, Oversize Vehicles Prohibited.",
+   "weather": "Heavy snow",
    "temp": null,
    "roadT": null,
    "ice": false,
-   "s": 5,
-   "band": "fair",
+   "s": 7,
+   "band": "bad",
    "step": 3,
    "place": "snoqualmie"
   },
