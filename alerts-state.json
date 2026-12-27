@@ -1,12 +1,12 @@
 {
- "at": 1798343569991,
+ "at": 1798344442804,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 29,
-   "roadT": 31.6,
+   "roadT": 31.8,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -37,7 +37,7 @@
    "s": 5,
    "band": "fair",
    "step": 0,
-   "show": 8,
+   "show": 7,
    "place": "hoodoo"
   },
   "Mt Bachelor road": {
@@ -57,12 +57,12 @@
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 32,
-   "roadT": 31.1,
+   "roadT": 30.9,
    "ice": false,
    "s": 7,
    "band": "bad",
    "step": 3,
-   "show": 9,
+   "show": 8,
    "place": "mthood"
   },
   "US 97 south of Bend": {
@@ -113,7 +113,7 @@
    "s": 1,
    "band": "good",
    "step": 0,
-   "show": 8,
+   "show": 7,
    "place": "hoodoo"
   }
  },
