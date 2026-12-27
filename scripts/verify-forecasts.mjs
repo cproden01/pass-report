@@ -55,7 +55,7 @@ async function forecastsFor(st, days) {
       for (const [m, name] of Object.entries(set)) {
         const by = {};
         const swe = d.hourly[key('snowfall_water_equivalent', m)], tmp = d.hourly[key('temperature_2m', m)];
-        if (swe) d.hourly.time.forEach((tm, i) => { if (swe[i] != null) by[tm.slice(0, 10)] = (by[tm.slice(0, 10)] || 0) + swe[i] * slr(tmp?.[i] ?? 32); });
+        if (swe) d.hourly.time.forEach((tm, i) => { if (swe[i + 1] != null) by[tm.slice(0, 10)] = (by[tm.slice(0, 10)] || 0) + swe[i + 1] * slr(tmp?.[i] ?? 32); });
         d.daily.time.forEach((k, i) => {
           const prec = d.daily[dkey('precipitation_sum', m)]?.[i];
           if (!days.includes(k) || prec == null) return;

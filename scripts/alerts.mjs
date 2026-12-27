@@ -143,9 +143,11 @@ if (CFG.snowSpots?.length && Date.now() - (snowState.checked || 0) > 3 * 3600e3)
     const jm = rm?.ok ? await rm.json() : null, am = Array.isArray(jm) ? jm : jm ? [jm] : [];
     arr.forEach((d, k) => { const m = am[k]?.hourly; if (!m) return; const ks = Object.keys(m).filter((x) => x.startsWith('precipitation_')); const at = new Map(m.time.map((t, i) => [t, i]));
       d.hourly.precipitation = d.hourly.time.map((t, i) => { const j = at.get(t), v = j == null ? [] : ks.map((x) => m[x][j]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : d.hourly.precipitation[i] || 0; }); });
+    // Open-Meteo stamps amounts at the end of their hour: move them to its start
+    for (const d of arr) d.hourly.precipitation = [...d.hourly.precipitation.slice(1), 0];
     if (arr.length === sp.length) {
       snowState.checked = Date.now();
-      const nowS = Date.now() / 1000;
+      const nowS = Math.floor(Date.now() / 3600e3) * 3600;
       sp.forEach(([label, , , elev, place], k) => {
         const h = arr[k].hourly;
         let tot = 0; const byDay = {};

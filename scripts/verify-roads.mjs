@@ -109,6 +109,8 @@ for (const r of reps) {
 }
 save('actual.json', actual);
 
+const SLR = [[36, 5], [34, 6], [32, 8], [28, 10], [24, 12], [20, 14], [14, 15]];
+const snowRatio = (f) => { if (f >= 36) return 5; for (let i = 1; i < SLR.length; i++) if (f >= SLR[i][0]) { const [a, x] = SLR[i - 1], [b, y] = SLR[i]; return y + (x - y) * (f - b) / (a - b); } return 15; };
 // 2. new predictions, once an hour (and the day-by-day ones once a day, in the morning)
 let preds = load('preds.json', []);
 let dpreds = load('dpreds.json', []);
@@ -117,13 +119,14 @@ const lastMade = Math.max(0, ...preds.map((p) => p.m));
 if (now - lastMade > 55 * 60e3 && reps.length) {
   try {
     const q = (k) => reps.map((r) => (+r[k]).toFixed(3)).join(',');
-    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q('lat')}&longitude=${q('lon')}&hourly=temperature_2m,snowfall,rain,showers,wind_gusts_10m&past_days=2&forecast_days=5&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`);
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${q('lat')}&longitude=${q('lon')}&hourly=temperature_2m,precipitation,snowfall_water_equivalent,wind_gusts_10m&past_days=2&forecast_days=5&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`);
     if (!res.ok) throw new Error(`open-meteo ${res.status}`);
     let js = await res.json(); if (!Array.isArray(js)) js = [js];
     reps.forEach((r, k) => {
       const d = js[k].hourly;
-      const hrs = d.time.map((s, i) => { const snow = d.snowfall[i] || 0, rain = (d.rain[i] || 0) + (d.showers?.[i] || 0), temp = d.temperature_2m[i];
-        return { t: s * 1000, snow, rain, temp, gust: d.wind_gusts_10m[i], type: snow >= 0.02 ? (rain >= 0.01 ? 'mix' : 'snow') : rain >= 0.01 ? (temp <= 34 ? 'mix' : 'rain') : 'dry' }; });
+      // as in the app's omHours and omWet: amounts are stamped at the end of their hour, and snow depth depends on temperature
+      const hrs = d.time.slice(0, -1).map((s, i) => { const water = d.snowfall_water_equivalent[i + 1] || 0, temp = d.temperature_2m[i], snow = water * snowRatio(temp ?? 32), rain = Math.max(0, (d.precipitation[i + 1] || 0) - water);
+        return { t: s * 1000, snow, rain, temp, gust: d.wind_gusts_10m[i + 1], type: snow >= 0.02 ? (rain >= 0.01 ? 'mix' : 'snow') : rain >= 0.01 ? (temp <= 34 ? 'mix' : 'rain') : 'dry' }; });
       const s0 = crew(r.pavement, r.chains);
       for (const L of LEADS) { const s = predict(s0, r.chains, hrs, now + L * H); if (s != null) preds.push({ k: `${r.hwy}|${r.name}`, m: now, L, s, s0 }); }
       // the day-by-day ratings for the next 3 days, once a day (early morning), aimed at midday
@@ -137,7 +140,7 @@ if (now - lastMade > 55 * 60e3 && reps.length) {
 
 // 3. score predictions whose target time now has a crew report within 90 minutes of it
 // only predictions made with the current rules count: when the rules change, move this date, or the page grades retired ones
-const RULES_SINCE = Date.UTC(2026, 11, 26, 4);
+const RULES_SINCE = Date.UTC(2026, 11, 27, 19);
 const scored = load('scored.json', []);
 preds = preds.filter((p) => {
   const target = p.m + p.L * H;
