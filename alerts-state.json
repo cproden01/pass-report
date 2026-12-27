@@ -1,12 +1,12 @@
 {
- "at": 1798396250140,
+ "at": 1798396755073,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Clear, no precipitation",
    "temp": 25,
-   "roadT": 31.4,
+   "roadT": 31.5,
    "ice": false,
    "s": 7,
    "band": "bad",
