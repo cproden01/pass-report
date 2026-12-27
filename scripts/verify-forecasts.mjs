@@ -88,12 +88,11 @@ async function observed(st, from, to) {
   const d = await getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${st.id}&elements=PREC,SNWD&duration=DAILY&beginDate=${addDays(from, -1)}&endDate=${to}`);
   const el = (c) => Object.fromEntries((d[0]?.data || []).find((x) => x.stationElement.elementCode === c)?.values?.filter((v) => v.value != null).map((v) => [v.date.slice(0, 10), v.value]) || []);
   const pr = el('PREC'), sd = el('SNWD'), out = {};
+  // a daily value is the reading at the end of its date (checked against the hourly readings: Dec 24's daily value is the
+  // one at midnight going into Dec 25), so day k's precipitation is the change from the day before to k
   for (let k = from; k <= to; k = addDays(k, 1)) {
     const prev = addDays(k, -1);
-    // a daily value is the reading at midnight, so day k's precipitation is the change from k to k+1
-    const next = addDays(k, 1);
-    if (pr[next] != null && pr[k] != null) out[k] = { prec: Math.max(0, +(pr[next] - pr[k]).toFixed(2)), snow: sd[next] != null && sd[k] != null ? Math.max(0, sd[next] - sd[k]) : null };
-    void prev;
+    if (pr[k] != null && pr[prev] != null) out[k] = { prec: Math.max(0, +(pr[k] - pr[prev]).toFixed(2)), snow: sd[k] != null && sd[prev] != null ? Math.max(0, sd[k] - sd[prev]) : null };
   }
   return out;
 }

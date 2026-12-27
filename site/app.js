@@ -706,7 +706,7 @@ async function loadRoads(p, t) {
   set('s-road', out.join(''));
   drawIncidents().catch(() => {});
   camList = cams.slice(0, 9); placeCams = camList;
-  set('s-cams', cams.length ? `<div class="cams">${camList.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
+  set('s-cams', cams.length ? `<div class="cams">${camList.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('figure').classList.add('camoff')" onload="this.closest('figure').classList.remove('camoff')"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
     <p class="small muted">Tap a camera to watch it: the newest photo loads every 30 seconds. These are still cameras that the DOT updates about once a minute, not video.</p>` : '<p class="muted">No DOT cameras found near this spot.</p>');
   const c1 = cams[0];
   set('s-cam1', c1 ? (() => { const u = `${c1.url}${c1.url.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 120e3)}`;
@@ -1848,7 +1848,7 @@ async function drawRoadVerify() {
     const n = v.leads.reduce((a, l) => a + l.n, 0);
     const rows = v.leads.filter((l) => l.n >= 10);
     el.innerHTML = `${rows.length ? `<table class="rvt"><thead><tr><th>Ahead</th><th>Within 1 point</th><th>"No change" guess</th><th>Leans</th><th>Checks</th></tr></thead><tbody>${rows.map((l) => `<tr><td>${l.L} h</td><td><b>${l.app.within1}%</b></td><td>${l.same.within1}%</td><td>${l.app.bias > 0.3 ? `high by ${l.app.bias}` : l.app.bias < -0.3 ? `low by ${-l.app.bias}` : 'even'}</td><td>${l.n}</td></tr>`).join('')}</tbody></table>
-      <p class="small muted">Every hour the app's rating for ${v.leads.map((l) => l.L).join(', ')} hours ahead is saved for 7 Oregon pass stretches, then checked against the ODOT crew report that comes in near that time (last ${Number.isFinite(v.days) ? v.days : 60} days). "No change" is the score from just assuming the current report stays the same: the ratings ahead are only worth trusting where they beat it.</p>`
+      <p class="small muted">Every hour the app's rating for ${v.leads.map((l) => l.L).join(', ')} hours ahead is saved for 7 Oregon pass stretches, then checked against the ODOT crew report that comes in near that time (since ${esc(new Date(v.since || Date.now() - 60 * 864e5).toLocaleDateString([], { month: 'short', day: 'numeric' }))}, when the rules last changed). The rating counts falling snow and a crew report doesn't, so in a storm it reads a little high here. "No change" is the score from just assuming the current report stays the same: the ratings ahead are only worth trusting where they beat it.</p>`
       : `<p class="small muted">Still collecting: ${n} check${n === 1 ? '' : 's'} so far. Every hour the app saves its rating for 3, 6, 12 and 24 hours ahead on 7 Oregon pass stretches and later checks it against the ODOT crew report. Results show here after 10 checks at a lead time, usually within a week or two.</p>`}
       <h3 class="avysub">Day-by-day ratings</h3>
       ${(() => { const dl = v.dayScores || (Array.isArray(v.days) ? v.days : []), ds = dl.filter((l) => l.n >= 10), dn = dl.reduce((a, l) => a + l.n, 0);

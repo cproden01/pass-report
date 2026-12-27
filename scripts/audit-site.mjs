@@ -116,6 +116,48 @@ for (const pl of PLACES) {
   for (const e of [...new Set(errs)].slice(0, 5)) bad(pl, 'script error', e);
   await c.close();
 }
+// 4. phone sizes: every page fits the screen (nothing slides sideways) and has no broken text
+await Promise.all([['iPhone', 393, 'bellsbeach'], ['Pixel', 412, 'snoqualmie'], ['small phone', 320, 'willamette']].map(async ([name, width, pl]) => {
+  const c = await b.newContext({ viewport: { width, height: 760 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' }), p = await c.newPage(), errs = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  try {
+    await p.goto(`${SITE}?audit=${Date.now()}#${pl}`, { waitUntil: 'load', timeout: 60000 });
+    await p.waitForTimeout(12000);
+    for (const v of ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources']) {
+      await p.evaluate((v) => document.querySelector(`[data-goto-nav="${v}"]`)?.click(), v);
+      await p.waitForTimeout(v === 'coast' ? 8000 : 2500); checks++;
+      const r = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, t: document.querySelector('main').innerText }));
+      if (r.wide > 2) bad(name, `${v} (${pl})`, `page is ${r.wide} px wider than the screen`);
+      const m = v !== 'sources' && r.t.match(BROKEN); if (m) bad(name, `${v} (${pl})`, `broken text "${r.t.slice(Math.max(0, m.index - 40), m.index + 30).replace(/\s+/g, ' ')}"`);
+    }
+  } catch (e) { bad(name, 'loading', e.message); }
+  for (const e of [...new Set(errs)].slice(0, 3)) bad(name, 'script error', e);
+  await c.close();
+}));
+
+// 5. the shared road ratings are fresh, and the page shows that number
+try {
+  const d = await get(`${SITE}data/ratings.json?t=${Date.now()}`), min = Math.round((Date.now() - d.at) / 60e3); checks++;
+  if (min > 110) bad('all', 'road ratings', `the shared ratings are ${min} minutes old`);
+  const gone = PLACES.filter((x) => !d.places[x]); if (gone.length) notes.push(`no shared rating for ${gone.join(', ')} right now`);
+  const c = await b.newContext({ timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' }), p = await c.newPage(), pl = PLACES[0];
+  await p.goto(`${SITE}?audit=${Date.now()}#${pl}`); await p.waitForSelector('#s-rate .score b', { state: 'attached', timeout: 60000 }); await p.waitForTimeout(12000);
+  const r = await p.evaluate(() => ({ s: +document.querySelector('#s-rate .score b').textContent, shared: /same on every device/.test(document.querySelector('#s-rate').textContent) }));
+  if (r.shared && d.places[pl]) { checks++; compared.push(`${pl} rating: page ${r.s}, shared ${d.places[pl].s}`); if (r.s !== d.places[pl].s) { const d2 = await get(`${SITE}data/ratings.json?t=${Date.now()}`); if (r.s !== d2.places[pl]?.s) bad(pl, 'road rating', `page shows ${r.s}, the shared rating is ${d.places[pl].s}`); } }
+  await c.close();
+} catch (e) { bad('all', 'road ratings', e.message); }
+
+// 6. links to other sites still exist (only "not found" and dead addresses count: many sites refuse automated visits)
+{
+  const src = ['app.js', 'mountains.js', 'index.html'].map((f) => readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8')).join('\n');
+  const links = [...new Set(src.match(/https:\/\/[^\s'"`<>${}\\]+/g))].map((x) => x.replace(/[.,)]+$/, ''))
+    .filter((x) => !/\/\/(api|data|air-quality|marine|basemap|elevation|tiles|services\d*|mapservices)[.-]|MapServer|FeatureServer|ImageServer|\/rest\/|awdbRest|[=?@/]cams\/$|[=?@]$|github\.com\/$/.test(x));
+  const dead = [];
+  const one = async (x) => { for (let i = 0; i < 2; i++) { try { const r = await fetch(x, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15' }, signal: AbortSignal.timeout(20000) }); return r.status === 404 || r.status === 410 ? dead.push(`${x} (${r.status})`) : 0; } catch (e) { if (i && /ENOTFOUND/.test(String(e.cause?.code))) dead.push(`${x} (no such site)`); } } };
+  const todo = [...links]; await Promise.all(Array.from({ length: 10 }, async () => { while (todo.length) await one(todo.shift()); }));
+  checks += links.length; compared.push(`${links.length} links checked, ${dead.length} dead`);
+  if (dead.length) notes.push(`Dead links: ${dead.join(', ')}`);
+}
 await b.close();
 
 if (!compared.length) bad('all', 'audit', 'none of the accuracy comparisons ran: the audit needs fixing');

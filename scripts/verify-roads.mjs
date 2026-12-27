@@ -136,6 +136,8 @@ if (now - lastMade > 55 * 60e3 && reps.length) {
 }
 
 // 3. score predictions whose target time now has a crew report within 90 minutes of it
+// only predictions made with the current rules count: when the rules change, move this date, or the page grades retired ones
+const RULES_SINCE = Date.UTC(2026, 11, 26, 4);
 const scored = load('scored.json', []);
 preds = preds.filter((p) => {
   const target = p.m + p.L * H;
@@ -162,7 +164,7 @@ save('scored.json', keep);
 
 // 4. the summary the app shows
 const stat = (xs, f) => { const e = xs.map(f); const n = e.length; return n ? { within1: Math.round(100 * e.filter((x) => Math.abs(x) <= 1).length / n), bias: Math.round(10 * e.reduce((a, b) => a + b, 0) / n) / 10 } : null; };
-const out = { updated: now, days: 60, leads: LEADS.map((L) => { const xs = keep.filter((x) => x.L === L);
+const out = { updated: now, days: 60, since: RULES_SINCE, leads: LEADS.map((L) => { const xs = keep.filter((x) => x.L === L && x.t - L * H >= RULES_SINCE);
   return { L, n: xs.length, app: stat(xs, (x) => x.s - x.a), same: stat(xs, (x) => x.s0 - x.a) }; }),
   dayScores: [1, 2, 3].map((D) => { const xs = dkeep.filter((x) => x.D === D); return { D, n: xs.length, app: stat(xs, (x) => x.s - x.a), same: stat(xs, (x) => x.s0 - x.a) }; }) };
 writeFileSync(OUT, JSON.stringify(out));

@@ -950,3 +950,10 @@ body[data-view=map3d].m3full .side{display:none}body[data-view=map3d].m3full .ap
 @media(max-width:760px){#m3total{max-height:52%;overflow-y:auto}.m3dp{margin-bottom:3px}.m3dp small{font-size:11px}}
 .m3stage .m3round.lost{background:#2f7df0}
 @media(max-width:360px){.m3stage .m3tl .m3pill{max-width:128px}}
+
+/* narrow phones and large text: wide tables scroll inside their card instead of pushing the page sideways */
+.stab,.rvt{display:block;overflow-x:auto;max-width:100%}
+#tidepick{max-width:100%;min-width:0}.tpick{min-width:0;max-width:100%;flex-wrap:wrap}
+.linkish,.linkbtn{min-height:26px}
+@media (pointer:coarse){#tidepick{min-height:36px}.linkish,.linkbtn{padding-top:6px;padding-bottom:6px;margin:-6px 0}}
+.camoff .camopen img{display:none}.camoff .camopen::before{content:"This camera isn't sending a picture right now";display:grid;place-items:center;min-height:120px;padding:12px;font-size:13px;color:var(--muted);text-align:center}
