@@ -1,12 +1,12 @@
 {
- "at": 1798382429032,
+ "at": 1798384241929,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Clear, no precipitation",
    "temp": 28,
-   "roadT": 29.9,
+   "roadT": 29.8,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -57,7 +57,7 @@
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Overcast",
    "temp": 29,
-   "roadT": 31.3,
+   "roadT": 30.6,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -87,7 +87,7 @@
    "s": 5,
    "band": "fair",
    "step": 1,
-   "show": 6,
+   "show": 5,
    "place": "snoqualmie"
   },
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
@@ -107,7 +107,7 @@
    "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
-   "temp": 31,
+   "temp": 30,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -122,7 +122,7 @@
   "Government Camp (Mt Hood)": 1798309561065
  },
  "snow": {
-  "checked": 1798372733612,
+  "checked": 1798384241924,
   "Mt Bachelor (mid-mountain)": {
    "at": 1798255723956,
    "inches": 11
