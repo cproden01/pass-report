@@ -33,6 +33,24 @@ jobs:
       - name: Read the ski areas' own snow reports
         run: node scripts/fetch-ski.mjs
         continue-on-error: true
+      # the snow depth grid is big and changes once a day, so it's kept between runs
+      - uses: actions/cache/restore@v4
+        with:
+          path: site/data/depth
+          key: depth-newest
+          restore-keys: depth-
+        continue-on-error: true
+      - name: Copy NOAA's daily snow depth estimate
+        id: depth
+        run: node scripts/fetch-snow-depth.mjs
+        timeout-minutes: 4
+        continue-on-error: true
+      - uses: actions/cache/save@v4
+        if: steps.depth.outputs.date
+        with:
+          path: site/data/depth
+          key: depth-${{ steps.depth.outputs.date }}
+        continue-on-error: true
       - uses: actions/checkout@v4
         with:
           ref: history
