@@ -25,12 +25,13 @@ function crew(pave, rule) {
   if (/black ice|spots? of ice|patch(y|es)( of)? ice|icy spots|isolated ice|scattered ice/.test(pave) || (/\bice|icy/.test(pave) && /in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave))) s = 6;
   else if (/ice|icy/.test(pave)) s = 8;
   else if (/packed|compact/.test(pave)) s = 6;
+  else if (/snow(,| and| &| or) slush|slush(,| and| &| or) snow\b(?! pack)/.test(pave) && !/in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave)) s = 6;
   else if (/slush|breaking up/.test(pave)) s = 5;
   else if (/snow/.test(pave)) s = 6;
   else if (/wet/.test(pave)) s = 1;
   else if (/dry|bare/.test(pave) || !pave) s = 0;
   else s = 2;
-  if (/chains? (are )?required/.test(rule) && /required on (vehicles )?(towing|over 10,?000)/.test(rule) && !/chains required\.|all vehicles/.test(rule)) s = Math.max(s, 3);
+  if (/chains? (are )?required/.test(rule) && /required on (vehicles )?(towing|over 10,?000)/.test(rule) && !/chains required\.|all vehicles/.test(rule)) s = Math.max(s, /traction tires (are )?required/.test(rule) ? 5 : 3);
   else if (/chains? (are )?required/.test(rule)) s = Math.max(s, /all vehicles(?! except)/.test(rule) ? 8 : 7);
   else if (/traction tires required/.test(rule)) s = Math.max(s, 5);
   else if (/advised/.test(rule)) s = Math.max(s, 3);
