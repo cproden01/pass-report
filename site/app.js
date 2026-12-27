@@ -514,7 +514,8 @@ async function loadRoads(p, t) {
       if (top) {
         const at = parseLocal(top.updated);
         const pv = noRep(top.pavement);
-        verdict = { g: top.g || 1, text: top.chains || pv || 'See report', sub: `${pv ? `${pv} · ` : ''}ODOT crew report, ${ago(at) || top.updated}`, at, src: 'ODOT crews', pave: pv, snowDepth: top.snowDepth };
+        const rule = String(top.chains || pv || 'See report').split(/\.\s+/), brief = rule.length > 1 ? shortRule(rule.slice(1).join('. ')) : '';
+        verdict = { g: top.g || 1, text: rule[0].replace(/\.$/, ''), rule: rule.length > 1 ? rule.join('. ') : '', sub: `${brief ? `${brief} · ` : ''}${pv ? `${pv} · ` : ''}ODOT crew report, ${ago(at) || top.updated}`, at, src: 'ODOT crews', pave: pv, snowDepth: top.snowDepth };
         srcNote('ODOT crew report', at);
       }
       out.push(`<p class="take">__TAKE__</p>
@@ -740,7 +741,7 @@ async function loadECCC(p, t, usMsg) {
       <h3>${esc(name(x))}</h3><p class="small muted">${x.event_end_datetime ? `Until about ${esc(fmtTime(x.event_end_datetime))}` : `Issued ${esc(fmtTime(x.publication_datetime))}`} · Environment Canada${x.feature_name_en ? ` · ${esc(x.feature_name_en)}` : ''}</p>
       <p class="awhat">${esc((x.alert_text_en || '').split('\n')[0].slice(0, 200))}</p><details><summary>Full alert text</summary><pre>${esc(x.alert_text_en || '')}</pre></details></div>`).join('')
       : '<p class="muted">No Environment Canada alerts for this spot right now.</p>');
-  }).catch(() => { F.alerts = null; set('s-alerts', fail('Environment Canada alerts', 'https://weather.gc.ca/warnings/')); });
+  }).catch(() => { F.alerts = null; set('s-alerts', fail('Environment Canada alerts', 'https://weather.gc.ca/?layers=alert')); });
   // forecast: the nearest Environment Canada forecast town within about 60 miles
   const fP = (async () => {
     let feats = [];
@@ -768,7 +769,7 @@ async function loadNWS(p, t) {
     const msg = '<p class="muted">The US National Weather Service only covers the United States. The model forecasts still work here.</p>';
     set('s-alerts', inBC(p) || p.lat > 41.6 ? `${msg}<p><a href="https://weather.gc.ca/" target="_blank" rel="noopener">Environment Canada alerts</a></p>` : msg);
     set('s-fcst', msg); set('s-afd', '<p class="muted">Not available outside the US.</p>');
-    set('s-radar', '<p class="muted">NWS radar only covers the US. <a href="https://weather.gc.ca/radar/" target="_blank" rel="noopener">Environment Canada radar</a></p>');
+    set('s-radar', '<p class="muted">NWS radar only covers the US. <a href="https://weather.gc.ca/?layers=radar" target="_blank" rel="noopener">Environment Canada radar</a></p>');
     hero.alerts = []; F.alerts = []; drawHero();
     if (p.lat > 41.6) await loadECCC(p, t, msg);
     return;
@@ -793,7 +794,7 @@ async function loadNWS(p, t) {
       ${alertWhat(x.description, x.event) ? `<p class="awhat">${esc(alertWhat(x.description, x.event))}</p>` : ''}
       <details><summary>Full alert text</summary><pre>${esc(x.description)}${x.instruction ? `\n\n${esc(x.instruction)}` : ''}</pre></details></div>`).join('')
       : '<p class="muted">None right now for this spot.</p>');
-  }).catch(() => { F.alerts = null; set('s-alerts', fail('NWS alerts', 'https://alerts.weather.gov/')); });
+  }).catch(() => { F.alerts = null; set('s-alerts', fail('NWS alerts', 'https://www.weather.gov/alerts')); });
 
   const a2 = getJSON(pr.forecast).then((d) => {
     if (t !== token) return;
@@ -1089,7 +1090,7 @@ function drawDay(k) {
     <div class="scroll"><div class="hours" role="tablist" aria-label="Pick an hour">${hs.map((h, hi) => { const lh = localHour(h.t, tz), ic = icon(h.type, h.code, lh < 7 || lh >= 17), fl = h.feels;
       const sb = sbs[hi], lowVis = h.vis != null && h.vis < 1;
       return `<button type="button" role="tab" class="hr" data-hour="${h.t}" aria-selected="${h.t === selHour}">
-        <span class="ht">${esc(today && h.t === now ? 'Now' : today && h.day !== k && lh === 0 ? `${fmtDay(h.day)} 12 AM` : hourOnly(h.t, tz))}</span>
+        <span class="ht">${esc(today && h.t === now ? 'Now' : today && h.day !== k && lh === 0 ? `${fmtDay(h.day)} ${hourOnly(h.t, tz)}` : hourOnly(h.t, tz))}</span>
         <span class="hi" aria-label="${esc(iconWord[ic])}">${ic}</span>
         <b>${h.temp != null ? `${r(h.temp)}°` : '–'}</b>
         <span class="hf">${fl?.k && Math.abs(fl.v - h.temp) >= 2 ? `feels ${r(fl.v)}°` : '&nbsp;'}</span>
@@ -1462,7 +1463,7 @@ async function loadSnotel(p, t) {
       ${far ? `<p class="small"><b>Note:</b> this sensor is ${esc(far)}.</p>` : ''}
       <p class="small muted">Hourly sensor data is provisional (not yet checked by NRCS), and gauges catch 20–50% less snow than falls in strong wind.</p>`);
   } catch {
-    if (t === token) set('s-obs', fail('the SNOTEL snow sensor', 'https://www.nrcs.usda.gov/snow-survey'));
+    if (t === token) set('s-obs', fail('the SNOTEL snow sensor', 'https://www.nrcs.usda.gov/programs-initiatives/sswsf-snow-survey-and-water-supply-forecasting-program'));
   }
 }
 
@@ -2373,11 +2374,12 @@ function crossScore(h) {
   if (F.road?.g === 2 && s < 1) { s = 1; why.push('The carry-chains rule is in place now and usually stays all winter: at least 1.'); }
   // hours out, today's crew report still counts. Snow and ice on the road melt only above freezing: count the hours
   // since now that were warm enough (a point for each hour at 35°F or more, half at 33-34°F), and keep it while it stays cold
-  if (F.score && !F.score.est && F.score.s < 10 && dH >= 3 && dH < 48) {
-    const c = carryRate(F.score.s, all, Date.now(), h.t), carry = c.s;
+  // an estimate carries too, less a point: part of it is snow falling right now
+  if (F.score && F.score.s < 10 && dH >= 3 && dH < 48) {
+    const est = F.score.est, from = est ? F.score.s - 1 : F.score.s, c = carryRate(from, all, Date.now(), h.t), carry = c.s, now = est ? `It's estimated at ${F.score.s} now` : `The current report rates ${F.score.s}`;
     if (carry > s) {
-      why.push(c.melt < 0.5 && c.wear < 0.5 ? `The current report rates ${F.score.s}, and it stays below freezing until then, so the snow and ice on the road should still be there: ${carry}.`
-        : `The current report rates ${F.score.s}; ${c.melt >= 1 ? `about ${Math.round(c.melt)} hour${Math.round(c.melt) > 1 ? 's' : ''} above freezing` : 'plowing and traffic'} before then should ease it: ${carry}.`);
+      why.push(c.melt < 0.5 && c.wear < 0.5 ? `${now}, and it stays below freezing until then, so the snow and ice on the road should still be there: ${carry}.`
+        : `${now}; ${c.melt >= 1 ? `about ${Math.round(c.melt)} hour${Math.round(c.melt) > 1 ? 's' : ''} above freezing` : 'plowing and traffic'} before then should ease it: ${carry}.`);
       s = carry;
     }
   }
@@ -3046,7 +3048,7 @@ function summarize(p) {
   if (road?.g === 4 || F.closureNearby) { lvl = 4; head = 'Closed. Don\'t plan to cross right now.'; }
   else if (road?.g === 3 || alerts.some((a) => /Blizzard|Ice Storm/i.test(a.event))) { lvl = 3; head = 'Hard driving. Expect to need chains.'; }
   else if (road?.g === 2 || snow24 >= 1 || wintry.length || nowH?.type === 'snow') { lvl = 2; head = 'Go prepared. Carry chains or have traction tires.'; }
-  else if (road || hrs.length) { lvl = 1; head = 'Good. Normal driving for now.'; }
+  else if (hrs.length || (road && road.src !== 'DriveBC')) { lvl = 1; head = 'Good. Normal driving for now.'; }
   else { lvl = 0; head = 'Not enough data for a summary here.'; }
   // the headline never sounds better than the rating under it
   const rs = roadScore()?.s ?? 0;
@@ -3141,7 +3143,7 @@ const SOURCES = [
   ['Today', [
     ['NWS gridded forecast', 'hourly temperature, wind, gusts, humidity, snow and snow level (US)', 'https://www.weather.gov/documentation/services-web-api', /NWS gridded/],
     ['Open-Meteo weather models', 'GFS, ECMWF, Canadian GEM, German ICON and the NBM blend; the forecast outside the US', 'https://open-meteo.com/', /Open-Meteo models/],
-    ['NWS alerts', 'warnings, watches and advisories for the spot', 'https://alerts.weather.gov/', /^NWS alerts/],
+    ['NWS alerts', 'warnings, watches and advisories for the spot', 'https://www.weather.gov/alerts', /^NWS alerts/],
     ['Road rating', "this app's own 0 to 10 score from the crew report, chain rules and the next 3 hours of snow", null, null]]],
   ['Road', [
     ['ODOT TripCheck', 'Oregon crew reports, chain rules, road sensors, cameras, crashes and closures (copied by GitHub about every 40 minutes)', 'https://tripcheck.com/', /ODOT/],
@@ -3185,7 +3187,7 @@ const SOURCES = [
   ['Coast', [
     ['NOAA tide predictions', 'high and low tides and the tide curve at the nearest NOAA station (Greenbank for Bells Beach)', 'https://tidesandcurrents.noaa.gov/', /NOAA tide/],
     ['NOAA live water level', 'how far the sea is running above or below the tide table (Seattle gauge for Puget Sound)', 'https://tidesandcurrents.noaa.gov/stationhome.html?id=9447130', /NOAA live/],
-    ['NWS marine forecast and alerts', 'wind and waves on the water, small craft and gale warnings, coastal flooding', 'https://www.weather.gov/sew/marine', /marine forecast/],
+    ['NWS marine forecast and alerts', 'wind and waves on the water, small craft and gale warnings, coastal flooding', 'https://forecast.weather.gov/product.php?site=SEW&issuedby=SEW&product=CWF', /marine forecast/],
     ['NWS gridded forecast', 'wind speed, gusts and direction, humidity, and the rain amounts that check Open-Meteo', 'https://www.weather.gov/documentation/services-web-api', /NWS gridded|NWS rain/],
     ['NWS station observations', 'the barometer and measured humidity (the nearest airport, Paine Field for Bells Beach)', 'https://www.weather.gov/', /station observations/],
     ['Open-Meteo', 'rain coming, the pressure forecast, the past week, sunrise and sunset', 'https://open-meteo.com/', /Open-Meteo \(rain/],
