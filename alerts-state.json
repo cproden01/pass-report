@@ -1,5 +1,5 @@
 {
- "at": 1798415035432,
+ "at": 1798415646100,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -18,7 +18,7 @@
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
-   "temp": 26,
+   "temp": 30,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -53,16 +53,16 @@
    "place": ""
   },
   "Government Camp (Mt Hood)": {
-   "pave": "Packed Snow",
+   "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Partly Cloudy",
-   "temp": 32,
-   "roadT": 32.2,
+   "weather": "Clear, no precipitation",
+   "temp": 33,
+   "roadT": 33.1,
    "ice": false,
-   "s": 6,
-   "band": "bad",
+   "s": 5,
+   "band": "fair",
    "step": 0,
-   "show": 6,
+   "show": 5,
    "place": "mthood"
   },
   "US 97 south of Bend": {
