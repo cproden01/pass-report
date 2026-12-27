@@ -1,61 +1,11 @@
 {
- "at": 1798414922999,
- "checks": 1464,
+ "at": 1798415485531,
+ "checks": 1436,
  "problems": [
   {
-   "place": "m-cypress-mountain",
+   "place": "m-revelstoke-mountain",
    "where": "cards disagree",
-   "what": "snow in the next 24 hours: tile 0.8, days 0.9"
-  },
-  {
-   "place": "m-grouse-mountain",
-   "where": "cards disagree",
-   "what": "temperature now: top 31, bottom line 31, detail 31, tile 31, planner 32, hourly Now 32"
-  },
-  {
-   "place": "m-mt-seymour",
-   "where": "cards disagree",
-   "what": "snow in the next 24 hours: tile 0.5, days 0.4"
-  },
-  {
-   "place": "m-rogers-pass",
-   "where": "cards disagree",
-   "what": "snow in the next 24 hours: tile 0.1, days 0"
-  },
-  {
-   "place": "m-sun-peaks",
-   "where": "cards disagree",
-   "what": "temperature now: top 28, bottom line 28, detail 28, tile 28, planner 30, hourly Now 30"
-  },
-  {
-   "place": "m-big-white",
-   "where": "cards disagree",
-   "what": "temperature now: top 22, bottom line 22, detail 22, tile 22, planner 23, hourly Now 23"
-  },
-  {
-   "place": "m-lake-louise",
-   "where": "cards disagree",
-   "what": "temperature now: top 19, bottom line 19, detail 19, tile 19, planner 20, hourly Now 20"
-  },
-  {
-   "place": "m-sunshine-village",
-   "where": "cards disagree",
-   "what": "temperature now: top 21, bottom line 21, detail 21, tile 21, planner 23, hourly Now 23"
-  },
-  {
-   "place": "m-manning-park",
-   "where": "cards disagree",
-   "what": "temperature now: top 33, bottom line 33, detail 33, tile 33, planner 34, hourly Now 34"
-  },
-  {
-   "place": "m-allison-pass",
-   "where": "cards disagree",
-   "what": "temperature now: top 31, bottom line 31, detail 31, tile 31, planner 32, hourly Now 32"
-  },
-  {
-   "place": "m-kootenay-pass",
-   "where": "cards disagree",
-   "what": "temperature now: top 23, bottom line 23, detail 23, tile 23, planner 24, hourly Now 24"
+   "what": "black ice is High but the road is rated 0"
   }
  ],
  "notes": [],
@@ -77,7 +27,7 @@
   "snoqualmie 2026-12-29: tile 0.8\", NWS 0.8\"",
   "snoqualmie snow depth: app 54\", SNOTEL 54\"",
   "willamette rating: page 7, shared 7",
-  "cards compared with each other at 63 places, 11 with a contradiction",
+  "cards compared with each other at 63 places, 1 with a contradiction",
   "104 links checked, 0 dead"
  ]
 }
