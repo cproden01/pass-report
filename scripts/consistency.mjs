@@ -37,6 +37,10 @@ export function cardsAgree() {
   const d24 = num(snow, /\+(\d+) in in 24 h/) ?? num(obs, /Last 24 h \+(\d+) in/);
   never(`black ice says no snow fell, the sensor gained ${d24} in`, d24 >= 1 && /No rain or snow in the last 24/.test(ice));
   same('snow on the ground', { tile: num(tiles, /([\d.]+) ?″ on the ground/), card: num(obs, /On the ground ([\d.]+) in/), detail: num(snow, /Snow on the ground ([\d.]+) in/) });
+  // 5b. best snow days: the "most snow" day is the day tile with the most
+  const most = document.querySelector('#s-best [data-most]')?.dataset.most, dayIn = [...document.querySelectorAll('#s-days .day .ds')].map((x) => num(x.textContent, /([\d.]+)″ snow/) ?? 0);
+  if (dayIn.length) same('most snow in a day', { 'best days': most == null ? null : +most, tiles: Math.max(...dayIn) });
+  never('best days says little or no snow, a day tile has more', /Little or no snow/.test(document.getElementById('s-best')?.textContent || '') && Math.max(0, ...dayIn) >= 0.5);
   // 6. avalanche danger
   same('avalanche danger', { tile: num(tiles, /Avalanche (\d) /), card: num(avy, /^(\d) /) });
   // 7. today's range holds the temperature now

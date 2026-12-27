@@ -966,3 +966,10 @@ body[data-view=map3d].m3full .side{display:none}body[data-view=map3d].m3full .ap
 .devsteps li{margin:6px 0}
 #devtext{display:block;width:100%;min-height:72px;margin:10px 0;padding:10px;box-sizing:border-box;border:1px solid var(--fline);border-radius:10px;background:var(--field);color:var(--ink);font:inherit;font-size:16px}
 #devtext[hidden],#devmsg:empty{display:none}
+
+/* Snow report: best snow days */
+.best{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
+.best li{display:grid;grid-template-columns:104px 1fr;gap:4px 14px;padding:7px 0 0;border-top:1px solid var(--line)}
+.best .bd{font-weight:700}
+.best .bt{line-height:1.45}
+@media (max-width:560px){.best li{grid-template-columns:1fr;gap:0}}
