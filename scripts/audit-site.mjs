@@ -156,8 +156,12 @@ try {
 try {
   const c = await b.newContext({ viewport: { width: 1300, height: 1000 }, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
   await c.route(/\.(png|jpg|jpeg|pbf|webp)(\?|$)/i, (r) => r.abort());
-  const p0 = await c.newPage(); await p0.goto(SITE); await p0.waitForTimeout(3000);
-  const ids = await p0.evaluate(() => [...PRESETS, ...MTNS].map((x) => [x.id, ['BC', 'AB'].includes(x.state)])); await p0.close();
+  // place ids from the shared ratings; Canadian ones by their region in the mountain list
+  const slug = (x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const p0 = await c.newPage(); await p0.goto(SITE); const mt = await p0.evaluate(() => (window.MOUNTAINS || []).map((m) => [m[0], m[1]])); await p0.close();
+  const ca = new Set(mt.filter(([, r]) => /(British Columbia|Alberta|\bBC|\bAB)$/.test(r)).map(([x]) => `m-${slug(x)}`));
+  const ids = [...new Set([...Object.keys((await get(`${SITE}data/ratings.json?t=${Date.now()}`)).places), ...mt.map(([x]) => `m-${slug(x)}`)])].map((id) => [id, ca.has(id)]);
+  if (ids.length < 40) throw new Error(`only ${ids.length} places found`);
   const look = async ([id, ca]) => { const p = await c.newPage(); try {
     if (!ca) await p.route(/open-meteo\.com/, (r) => r.abort());
     await p.goto(`${SITE}?audit=${Date.now()}#${id}`);
