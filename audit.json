@@ -1,24 +1,24 @@
 {
- "at": 1798319962475,
+ "at": 1798344287057,
  "checks": 160,
  "problems": [],
  "notes": [],
  "compared": [
-  "willamette 2026-12-26: tile 6.5\", NWS 6.5\"",
+  "willamette 2026-12-26: tile 2.8\", NWS 2.8\"",
   "willamette 2026-12-27: tile 0.1\", NWS 0.1\"",
-  "willamette 2026-12-28: tile 0.5\", NWS 0.6\"",
-  "willamette snow depth: app 27\", SNOTEL 27\"",
-  "hoodoo 2026-12-26: tile 7.5\", NWS 7.5\"",
+  "willamette 2026-12-28: tile 0.5\", NWS 0.5\"",
+  "willamette snow depth: app 29\", SNOTEL 29\"",
+  "hoodoo 2026-12-26: tile 4.8\", NWS 4.8\"",
   "hoodoo 2026-12-27: tile 0.6\", NWS 0.6\"",
   "hoodoo 2026-12-28: tile 0.5\", NWS 0.6\"",
-  "hoodoo snow depth: app 35\", SNOTEL 36\"",
-  "mthood 2026-12-26: tile 3.8\", NWS 3.8\"",
+  "hoodoo snow depth: app 41\", SNOTEL 41\"",
+  "mthood 2026-12-26: tile 2.8\", NWS 2.8\"",
   "mthood 2026-12-27: tile 0.4\", NWS 0.4\"",
   "mthood 2026-12-28: tile 0\", NWS 0.0\"",
-  "mthood snow depth: app 67\", SNOTEL 67\"",
-  "snoqualmie 2026-12-26: tile 2.9\", NWS 2.9\"",
+  "mthood snow depth: app 69\", SNOTEL 70\"",
+  "snoqualmie 2026-12-26: tile 2.7\", NWS 2.7\"",
   "snoqualmie 2026-12-27: tile 0.7\", NWS 0.7\"",
   "snoqualmie 2026-12-28: tile 0.2\", NWS 0.2\"",
-  "snoqualmie snow depth: app 52\", SNOTEL 51\""
+  "snoqualmie snow depth: app 52\", SNOTEL 53\""
  ]
 }
