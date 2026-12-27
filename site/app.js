@@ -1796,6 +1796,15 @@ function roadScore0() {
     if (/ice|icy/.test(pave) && age >= 2 * 3600e3 && tNow != null && tNow >= 38 && !hrs.some((h) => h.type !== 'dry')) {
       s -= 2; why.push(`That report is from ${ago(r.at)}, and it has since warmed to ${Math.round(tNow)}°F with nothing falling, so much of the ice has probably melted (shaded spots can stay icy): -2.`); }
     if (age > 6 * 3600e3 && hrs.some((h) => h.type === 'snow')) { s += 1; why.push(`The report is ${ago(r.at)} and it is snowing now, so it is likely worse: +1.`); }
+    // a day-old report no longer describes the road (or a feed has frozen): the forecast takes over, and until three days
+    // the old report can only keep the rating higher, never lower. No forecast either means no rating.
+    if (age > 24 * 3600e3) {
+      const d = F.allHours?.length ? dayStats(F.allHours[0].day) : null, e = d && dayScore(d), old = s;
+      if (!e) return null;
+      est = true; why.length = 0;
+      if (age < 72 * 3600e3 && old > e.s) why.push(`The last crew report is ${ago(r.at)}, so this is uncertain. It was ${old}, and the forecast alone gives ${e.s}: keeping the higher.`);
+      else { s = e.s; why.push(`The last crew report is ${ago(r.at)}, too old to use, so this is estimated from today's forecast.`, ...e.why); }
+    }
   } else if (F.allHours?.length) {
     const d = dayStats(F.allHours[0].day);
     if (d) { const e = dayScore(d); s = e.s; est = true; why.push('No crew report here, so this is estimated from today\'s forecast.', ...e.why); }
@@ -3159,7 +3168,7 @@ function summarize(p) {
   set('s-sum', `${F.offline ? (!navigator.onLine || !F.freshN ? `<p class="offline">No connection. Showing what was saved ${esc(ago(F.offline))} (${esc(fmtTime(F.offline))}). Road reports may have changed since.</p>` : `<p class="offline soft">${esc([...(F.oldSrc || [])].join(', '))} did not answer, so its part uses the copy saved ${esc(ago(F.offline))}. The rest is current.</p>`) : ''}<p class="bl">${esc(head)}</p>
     <dl class="three">${three.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>
     <details class="more"><summary>More detail</summary><dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>
-    <p class="small muted">A guide, not a guarantee. Check the official road report before you leave. <button type="button" class="linkish" data-goto-nav="snow">Snow in detail</button></p>`);
+    <p class="small muted">A guide, not a guarantee. Check the official road report before you leave. <button type="button" class="linkish" data-safety>Safety note</button> · <button type="button" class="linkish" data-goto-nav="snow">Snow in detail</button></p>`);
   // freshness
   drawSources();
 }
@@ -3368,6 +3377,15 @@ function startSources(p) {
   P.meteo.then((d) => { roundSun(d); F.om = d; }).catch(() => {});
 }
 // one place's rating worked out for everyone (only in the GitHub job)
+// the safety note: shown until "Got it" on this device, and again from the links at the bottom line and the foot of each page
+{
+  const box = document.getElementById('safety');
+  if (box) {
+    box.hidden = RATE || !!store.get('rw.safety', 0);
+    document.getElementById('safeok').addEventListener('click', () => { store.set('rw.safety', Date.now()); box.hidden = true; });
+    document.addEventListener('click', (e) => { if (!e.target.closest('[data-safety]')) return; box.hidden = false; box.scrollIntoView({ block: 'center' }); box.focus({ preventScroll: true }); });
+  }
+}
 async function ratePlace(id) {
   const p = PRESETS.find((x) => x.id === id) || MTNS.find((x) => x.id === id);
   current = p; const t = ++token; hero = {}; F = {}; P = {};
