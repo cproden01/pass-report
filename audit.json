@@ -1,14 +1,10 @@
 {
- "at": 1798401615082,
- "checks": 293,
- "problems": [
-  {
-   "place": "all",
-   "where": "cards disagree check",
-   "what": "page.evaluate: ReferenceError: PRESETS is not defined\n    at eval (eval at evaluate (:377:30), <anonymous>:1:29)\n    at UtilityScript.evaluate (<anonymous>:379:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:47)"
-  }
+ "at": 1798402307157,
+ "checks": 1290,
+ "problems": [],
+ "notes": [
+  "Dead links: https://pass-report-live (no such site)"
  ],
- "notes": [],
  "compared": [
   "willamette 2026-12-27: tile 0\", NWS 0.0\"",
   "willamette 2026-12-28: tile 0.2\", NWS 0.2\"",
@@ -27,6 +23,7 @@
   "snoqualmie 2026-12-29: tile 0.8\", NWS 0.8\"",
   "snoqualmie snow depth: app 54\", SNOTEL 54\"",
   "willamette rating: page 7, shared 7",
-  "104 links checked, 0 dead"
+  "cards compared with each other at 63 places, 0 with a contradiction",
+  "104 links checked, 1 dead"
  ]
 }
