@@ -3052,8 +3052,8 @@ function summarize(p) {
   else { lvl = 0; head = 'Not enough data for a summary here.'; }
   // the headline never sounds better than the rating under it
   const rs = roadScore()?.s ?? 0;
-  if (rs >= 8 && lvl && lvl < 3) { lvl = 3; head = 'Hard driving. Expect snow or ice on the road, and carry chains.'; }
-  else if (rs >= 4 && lvl === 1) { lvl = 2; head = 'Go prepared. Snow or ice on the road is likely.'; }
+  if (rs >= 8 && lvl < 3) { lvl = 3; head = 'Hard driving. Expect snow or ice on the road, and carry chains.'; }
+  else if (rs >= 4 && lvl < 2) { lvl = 2; head = 'Go prepared. Snow or ice on the road is likely.'; }
   if (lvl && lvl < 3 && (snow48 >= 6 || snow24 >= 6)) {
     lvl = 3;
     const soon = !firstSnow || firstSnow.t - Date.now() < 3 * 3600e3;
