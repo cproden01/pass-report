@@ -463,7 +463,7 @@ function crewSky() {
 }
 // the hour under way shows what is measured and reported now, not the forecast for it, so every card says the same
 const isNowHr = (h) => h.t <= Date.now() && Date.now() < h.t + 3600e3;
-const hrTemp = (h) => (isNowHr(h) && F.obsTemp && !F.obsTemp.model ? F.obsTemp.v : h.temp);
+const hrTemp = (h) => (isNowHr(h) && F.obsTemp ? F.obsTemp.v : h.temp); // the temperature at the top of the page, measured or not
 const hrType = (h) => { const w = isNowHr(h) && h.type === 'dry' ? crewSky()?.w : ''; return w ? (/and/.test(w) ? 'mix' : /snow/.test(w) ? 'snow' : 'rain') : h.type; };
 const paveTxt = (p) => String(p || '').trim().replace(/[.\s]+$/, '').toLowerCase();
 // a road the crews call wet, slushy or icy has water on it to freeze; packed snow alone does not
@@ -1039,7 +1039,7 @@ function dayStats(k) {
   const om = F.om?.daily, i = om ? om.time.findIndex((x) => dayKeyOM(x) === k) : -1;
   const temps = hs.map((h) => h.temp).filter((x) => x != null);
   // today: a measured reading outside the forecast range widens it (the forecast high can't be below what the sensor saw)
-  if (F.obsTemp && !F.obsTemp.model && F.hours?.[0]?.day === k) temps.push(F.obsTemp.v);
+  if (F.obsTemp && F.hours?.[0]?.day === k) temps.push(F.obsTemp.v);
   const snow = hs.reduce((s, h) => s + h.snow, 0);
   const rain = hs.filter((h) => h.type !== 'snow').reduce((s, h) => s + h.qpf, 0);
   const lv = hs.map((h) => h.level).filter((x) => x != null);
@@ -1095,7 +1095,8 @@ async function loadAir(p, t) {
   } catch {}
 }
 // a day's snow as the hourly row shows it (each block's part, rounded the same way), so tile, total and row agree
-function shownSnow(d) { const hs = d.hs || []; return hs.reduce((a, h, i) => { const b = snowBlock(h, hs, i); return a + (b.first && b.v >= 0.05 ? inch(b.v) : 0); }, 0); }
+const sumShown = (hs) => (!hs.some((h) => h.bSnow) ? hs.reduce((a, h) => a + (h.snow || 0), 0) : hs.reduce((a, h, i) => { const b = snowBlock(h, hs, i); return a + (b.first && b.v >= 0.05 ? inch(b.v) : 0); }, 0));
+const shownSnow = (d) => sumShown(d.hs || []);
 function drawDays() {
   if (!F.allHours?.length) return;
   const keys = [...new Set(F.allHours.map((h) => h.day))].slice(0, 7);
@@ -1199,8 +1200,8 @@ function drawDay(k) {
   // today runs on through the next 24 hours, like a phone weather app, so late evening still shows the night
   const hs = today ? F.allHours.filter((h) => h.t >= now && h.t < now + 24 * 3600e3) : d.hs;
   const sbs = hs.map((h, i) => snowBlock(h, hs, i));
-  const rowSnow = sbs.reduce((a, b) => a + (b.first && b.v >= 0.05 ? inch(b.v) : 0), 0);
-  const anySnow = rowSnow > 0, anyVis = hs.some((h) => (h.vis != null && h.vis < 1) || h.fog);
+  const rowSnow = sumShown(hs);
+  const anySnow = rowSnow >= 0.05, anyVis = hs.some((h) => (h.vis != null && h.vis < 1) || h.fog);
   const aqDay = airDay(k);
   if (!hs.some((h) => h.t === selHour)) selHour = hs[0]?.t ?? null;
   el.innerHTML = `<h3 class="dh">${esc(today ? `Today, ${date}` : date)}</h3>
@@ -1915,7 +1916,7 @@ function roadScore0() {
     if (cf.f && s < cf.f) { why.push(cf.why); s = cf.f; }
     const age = r.at ? Date.now() - r.at : 0;
     // ice reported in the cold of early morning often melts by midday: if it has warmed well above freezing since, ease off
-    const tNow = F.obsTemp && !F.obsTemp.model ? F.obsTemp.v : hrs[0]?.temp;
+    const tNow = F.obsTemp ? F.obsTemp.v : hrs[0]?.temp;
     if (/ice|icy/.test(pave) && age >= 2 * 3600e3 && tNow != null && tNow >= 38 && !hrs.some((h) => h.type !== 'dry')) {
       s -= 2; why.push(`That report is from ${ago(r.at)}, and it has since warmed to ${Math.round(tNow)}°F with nothing falling, so much of the ice has probably melted (shaded spots can stay icy): -2.`); }
     if (age > 6 * 3600e3 && hrs.some((h) => h.type === 'snow')) { s += 1; why.push(`The report is ${ago(r.at)} and it is snowing now, so it is likely worse: +1.`); }
@@ -1947,7 +1948,7 @@ function roadScore0() {
   else if (F.surface == null && F.obsTemp && !F.obsTemp.model && F.obsTemp.v <= 32 && (wetPave || rainNow || hrs.some(liq))) {
     s += 1; why.push(`Air ${Math.round(F.obsTemp.v)}°F at the nearest sensor, and ${wetPave ? `crews report "${paveTxt(r.pave)}"` : 'rain'}: ice risk, +1.`); }
   // no sensor here: rain the crews report, with the Weather Service putting the air at freezing, can ice the road
-  if (rainNow && s < 4 && F.surface == null && !(F.obsTemp && !F.obsTemp.model) && hrs[0]?.temp <= 32) { s = 4; why.push(`Crews report rain and it is about ${Math.round(hrs[0].temp)}°F, so it may freeze on the road: at least 4.`); }
+  if (rainNow && s < 4 && F.surface == null && !(F.obsTemp && !F.obsTemp.model) && tNow <= 32) { s = 4; why.push(`Crews report rain and it is about ${Math.round(tNow)}°F, so it may freeze on the road: at least 4.`); }
   const gust = Math.max(0, ...hrs.map((h) => h.gust || 0));
   if (gust >= 45) { s += 1; why.push(`Gusts to ${Math.round(gust)} mph (blowing snow, poor visibility): +1.`); }
   if (s < 3 && blackIce()?.lvl === 'High') { s = 3; why.push('Black ice risk is high (see the Black ice card): at least 3.'); }
@@ -2438,7 +2439,7 @@ function blackIce() {
   if (!hrs.length) return null;
   const pave = paveTxt(r?.pave), sky = crewSky()?.w || '', sn = nearSnow();
   const iceRep = /ice|icy/.test(pave), age = r?.at ? Date.now() - r.at : null;
-  const T = F.obsTemp && !F.obsTemp.model ? F.obsTemp.v : hrs[0].temp, Ts = F.surface;
+  const T = F.obsTemp ? F.obsTemp.v : hrs[0].temp, Ts = F.surface;
   const cold = (Ts != null ? Ts : T) <= 32, nearCold = (Ts != null ? Ts : T) <= 36.5;
   // Black ice is liquid water that freezes: rain, drizzle, slush or melt. Snow alone leaves a snowy road, not black ice.
   const wet24 = past.reduce((s, h) => s + (h.rain ?? h.qpf ?? 0), 0);
@@ -3192,8 +3193,8 @@ function summarize(p) {
   const road = F.road, hrs = F.hours || [], tz = F.tz, elev = F.elev || p.elevFt;
   const alerts = F.alerts || [];
   const sum = (a) => a.reduce((s, h) => s + h.snow, 0);
-  const snow24 = sum(hrs.slice(0, 24)), snow48 = sum(hrs.slice(0, 48));
-  const all48 = hrs.slice(0, 48).reduce((s, h) => s + (h.snowAll ?? h.snow), 0), high48 = all48 - snow48;
+  const snow24 = sumShown(hrs.slice(0, 24)), snow48 = sumShown(hrs.slice(0, 48)); // the same totals the day row shows
+  const all48 = hrs.slice(0, 48).reduce((s, h) => s + (h.snowAll ?? h.snow), 0), high48 = all48 - sum(hrs.slice(0, 48));
   // forecasters' range, scaled down by the share that falls above the snow level at this spot
   const rng = nwsRange48(), share = all48 > 0.5 ? snow48 / all48 : 1;
   // the NWS text forecast and its hourly grid often differ; show the spread between them as the range
