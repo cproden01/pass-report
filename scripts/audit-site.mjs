@@ -30,7 +30,9 @@ const bad = (place, where, what) => problems.push({ place, where, what: String(w
 // NWS gridded snow per local day, spread evenly over each period (the same way the app does it)
 async function nwsSnowDays(lat, lon) {
   const pt = await get(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`);
-  const g = (await get(pt.properties.forecastGridData)).properties, tz = pt.properties.timeZone;
+  // NWS servers can hold copies hours apart in age: like the app, take the newest of three
+  const gs = []; for (let i = 0; i < 3; i++) gs.push((await get(pt.properties.forecastGridData)).properties);
+  const g = gs.reduce((x, y) => (Date.parse(y.updateTime) > Date.parse(x.updateTime) ? y : x)), tz = pt.properties.timeZone;
   const day = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
   const dur = (d) => { const m = d.match(/P(?:(\d+)D)?T?(?:(\d+)H)?/); return (+(m[1] || 0)) * 24 + (+(m[2] || 0)) || 1; };
   const out = {};
