@@ -1876,6 +1876,8 @@ function roadScore() {
   if (!sh) return live;
   const shut = !!F.closureNearby || F.road?.g === 4;
   if ((F.wsig != null && F.wsig !== sh.w) || (shut && sh.s < 10) || (sh.s === 10 && !shut && F.waOK)) return live;
+  // the shared number can be half an hour old: high black ice risk right now still counts
+  if (sh.s < 3 && live && blackIce()?.lvl === 'High') return { s: 3, est: sh.est, why: live.s === 3 ? live.why : [...(sh.why || []), 'Black ice risk is high (see the Black ice card): at least 3.'], at: sh.at };
   return { s: sh.s, est: sh.est, why: live?.s === sh.s ? live.why : sh.why, at: sh.at };
 }
 // Today's rating with no crew report: the forecast, but never forgetting the snow that already fell. Fresh snow in the last
@@ -1950,7 +1952,7 @@ function roadScore0() {
   // no sensor here: rain the crews report, with the Weather Service putting the air at freezing, can ice the road
   if (rainNow && s < 4 && F.surface == null && !(F.obsTemp && !F.obsTemp.model) && tNow <= 32) { s = 4; why.push(`Crews report rain and it is about ${Math.round(tNow)}°F, so it may freeze on the road: at least 4.`); }
   const gust = Math.max(0, ...hrs.map((h) => h.gust || 0));
-  if (gust >= 45) { s += 1; why.push(`Gusts to ${Math.round(gust)} mph (blowing snow, poor visibility): +1.`); }
+  if (gust >= 45 && !why.some((w) => /^Gusts/.test(w))) { s += 1; why.push(`Gusts to ${Math.round(gust)} mph (blowing snow, poor visibility): +1.`); }
   if (s < 3 && blackIce()?.lvl === 'High') { s = 3; why.push('Black ice risk is high (see the Black ice card): at least 3.'); }
   return { s: Math.max(0, Math.min(9, Math.round(s))), why, est };
 }
@@ -3525,6 +3527,8 @@ async function ratePlace(id) {
   current = p; const t = ++token; hero = {}; F = {}; P = {};
   startSources(p); P.meteo.catch(() => {});
   await Promise.allSettled([loadRoads(p, t), loadHours(p, t), loadSnotel(p, t)]);
+  // no sensor and no Weather Service: the model's temperature for right now, the same one the page shows
+  if (!F.hours?.[0]?.grid && (hero.temp == null || hero.rank > 9)) { const m = await P.meteo.catch(() => null); if (m?.current?.temperature_2m != null) { hero.rank = null; setTemp(m.current.temperature_2m, 'model estimate', 9); } }
   const sc = roadScore0();
   // no number at all beats one missing a source
   const need = [F.hours?.length, F.hoursSrc?.startsWith('NWS') || !(await P.point), !(p.tc || p.wsdot) || F.road, !inWA(p) || F.waOK];
