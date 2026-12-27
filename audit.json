@@ -1,8 +1,10 @@
 {
- "at": 1798344287057,
- "checks": 160,
+ "at": 1798344807678,
+ "checks": 293,
  "problems": [],
- "notes": [],
+ "notes": [
+  "Dead links: https://weather.gc.ca/warnings/ (404), https://alerts.weather.gov/ (no such site), https://weather.gc.ca/radar/ (404), https://www.nrcs.usda.gov/snow-survey (404), https://www.weather.gov/sew/marine (404)"
+ ],
  "compared": [
   "willamette 2026-12-26: tile 2.8\", NWS 2.8\"",
   "willamette 2026-12-27: tile 0.1\", NWS 0.1\"",
@@ -19,6 +21,8 @@
   "snoqualmie 2026-12-26: tile 2.7\", NWS 2.7\"",
   "snoqualmie 2026-12-27: tile 0.7\", NWS 0.7\"",
   "snoqualmie 2026-12-28: tile 0.2\", NWS 0.2\"",
-  "snoqualmie snow depth: app 52\", SNOTEL 53\""
+  "snoqualmie snow depth: app 52\", SNOTEL 53\"",
+  "willamette rating: page 8, shared 8",
+  "104 links checked, 5 dead"
  ]
 }
