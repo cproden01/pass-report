@@ -1075,3 +1075,21 @@
 {"made":"2026-12-26","st":"791:WA:SNTL","lead":2,"src":"App (4-model average)","day":"2026-12-28","prec":0.02,"snow":0.3}
 {"made":"2026-12-26","st":"791:WA:SNTL","lead":3,"src":"App (4-model average)","day":"2026-12-29","prec":0.26,"snow":2.7}
 {"made":"2026-12-26","st":"791:WA:SNTL","lead":0,"src":"App (4-model average)","day":"2026-12-25","prec":0.25,"snow":null}
+{"made":"2026-12-27","st":"388:OR:SNTL","lead":1,"src":"NWS","day":"2026-12-28","prec":0.08,"snow":0.4}
+{"made":"2026-12-27","st":"388:OR:SNTL","lead":2,"src":"NWS","day":"2026-12-29","prec":0.25,"snow":2.1}
+{"made":"2026-12-27","st":"388:OR:SNTL","lead":3,"src":"NWS","day":"2026-12-30","prec":0.48,"snow":4.4}
+{"made":"2026-12-27","st":"526:OR:SNTL","lead":1,"src":"NWS","day":"2026-12-28","prec":0.09,"snow":0.4}
+{"made":"2026-12-27","st":"526:OR:SNTL","lead":2,"src":"NWS","day":"2026-12-29","prec":0.26,"snow":2.2}
+{"made":"2026-12-27","st":"526:OR:SNTL","lead":3,"src":"NWS","day":"2026-12-30","prec":0.36,"snow":3.6}
+{"made":"2026-12-27","st":"651:OR:SNTL","lead":1,"src":"NWS","day":"2026-12-28","prec":0.08,"snow":0.5}
+{"made":"2026-12-27","st":"651:OR:SNTL","lead":2,"src":"NWS","day":"2026-12-29","prec":0.26,"snow":2.5}
+{"made":"2026-12-27","st":"651:OR:SNTL","lead":3,"src":"NWS","day":"2026-12-30","prec":0.44,"snow":4.5}
+{"made":"2026-12-27","st":"815:OR:SNTL","lead":1,"src":"NWS","day":"2026-12-28","prec":0.05,"snow":0.3}
+{"made":"2026-12-27","st":"815:OR:SNTL","lead":2,"src":"NWS","day":"2026-12-29","prec":0.21,"snow":1.9}
+{"made":"2026-12-27","st":"815:OR:SNTL","lead":3,"src":"NWS","day":"2026-12-30","prec":0.19,"snow":1.8}
+{"made":"2026-12-27","st":"672:WA:SNTL","lead":1,"src":"NWS","day":"2026-12-28","prec":0,"snow":0}
+{"made":"2026-12-27","st":"672:WA:SNTL","lead":2,"src":"NWS","day":"2026-12-29","prec":0.07,"snow":0.7}
+{"made":"2026-12-27","st":"672:WA:SNTL","lead":3,"src":"NWS","day":"2026-12-30","prec":0.24,"snow":2.2}
+{"made":"2026-12-27","st":"791:WA:SNTL","lead":1,"src":"NWS","day":"2026-12-28","prec":0.01,"snow":0.1}
+{"made":"2026-12-27","st":"791:WA:SNTL","lead":2,"src":"NWS","day":"2026-12-29","prec":0.1,"snow":1.2}
+{"made":"2026-12-27","st":"791:WA:SNTL","lead":3,"src":"NWS","day":"2026-12-30","prec":0.23,"snow":2.6}
