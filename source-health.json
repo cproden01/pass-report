@@ -1,5 +1,5 @@
 {
- "at": 1798414484278,
+ "at": 1798415035476,
  "sources": {
   "ODOT TripCheck": {
    "fails": 0
@@ -11,17 +11,13 @@
    "fails": 0
   },
   "Open-Meteo": {
-   "fails": 1,
-   "since": 1798414484278,
-   "why": "fetch failed"
+   "fails": 0
   },
   "Avalanche centers": {
    "fails": 0
   },
   "SNOTEL (USDA)": {
-   "fails": 1,
-   "since": 1798414484278,
-   "why": "fetch failed"
+   "fails": 0
   },
   "NOAA tides": {
    "fails": 0
