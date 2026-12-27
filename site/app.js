@@ -2582,6 +2582,7 @@ function drawLog() {
       <input id="lognote" maxlength="140" placeholder="Note (optional), e.g. heavy rain, standing water">
       <button type="button" id="logsave" class="go"${logPick.you == null ? ' disabled' : ''}>Save for ${esc(p.name)}</button>
     </form>
+    <p class="small"><button type="button" class="linkish" data-devs>Get my log and settings on another device</button></p>
     ${log.length ? `${pairs.length >= 3 ? `<p class="take">${Math.abs(diff) < 0.75 ? `Across ${pairs.length} drives the app has been close to you (off by ${Math.abs(diff).toFixed(1)} on average).` : `Across ${pairs.length} drives the app rated roads ${Math.abs(diff).toFixed(1)} ${diff > 0 ? 'worse' : 'better'} than you did on average.`}</p>` : `<p class="small muted">${pairs.length} of 3 drives needed before a comparison means anything.</p>`}
       <table class="vt"><thead><tr><th>When</th><th>Place</th><th>You</th><th>App</th><th>Road</th></tr></thead><tbody>
       ${log.slice().reverse().slice(0, 15).map((x) => `<tr><td>${esc(fmtTime(x.t))}</td><td>${esc(x.name)}</td><td><b>${x.you}</b></td><td>${x.app ?? '–'}</td><td>${esc([x.surf, x.note].filter(Boolean).join(': '))}</td></tr>`).join('')}</tbody></table>
@@ -3251,7 +3252,7 @@ function summarize(p) {
   set('s-sum', `${F.offline ? (!navigator.onLine || !F.freshN ? `<p class="offline">No connection. Showing what was saved ${esc(ago(F.offline))} (${esc(fmtTime(F.offline))}). Road reports may have changed since.</p>` : `<p class="offline soft">${esc([...(F.oldSrc || [])].join(', '))} did not answer, so its part uses the copy saved ${esc(ago(F.offline))}. The rest is current.</p>`) : ''}<p class="bl">${esc(head)}</p>
     <dl class="three">${three.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>
     <details class="more"><summary>More detail</summary><dl class="pts">${pts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>
-    <p class="small muted">A guide, not a guarantee. Check the official road report before you leave. <button type="button" class="linkish" data-safety>Safety note</button> · <button type="button" class="linkish" data-goto-nav="snow">Snow in detail</button></p>`);
+    <p class="small muted">A guide, not a guarantee. Check the official road report before you leave. <button type="button" class="linkish" data-goto-nav="snow">Snow in detail</button></p>`);
   // freshness
   drawSources();
 }
@@ -3460,15 +3461,6 @@ function startSources(p) {
   P.meteo.then((d) => { roundSun(d); F.om = d; }).catch(() => {});
 }
 // one place's rating worked out for everyone (only in the GitHub job)
-// the safety note: shown until "Got it" on this device, and again from the links at the bottom line and the foot of each page
-{
-  const box = document.getElementById('safety');
-  if (box) {
-    box.hidden = RATE || !!store.get('rw.safety', 0);
-    document.getElementById('safeok').addEventListener('click', () => { store.set('rw.safety', Date.now()); box.hidden = true; });
-    document.addEventListener('click', (e) => { if (!e.target.closest('[data-safety]')) return; box.hidden = false; box.scrollIntoView({ block: 'center' }); box.focus({ preventScroll: true }); });
-  }
-}
 async function ratePlace(id) {
   const p = PRESETS.find((x) => x.id === id) || MTNS.find((x) => x.id === id);
   current = p; const t = ++token; hero = {}; F = {}; P = {};
@@ -3786,7 +3778,7 @@ const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'
   ['Snow report', [['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-ski', 'Ski area snow reports'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 const SET_GROUPS = [['look', 'Look', 'Color, dark mode, text size, contrast'], ['layout', 'Layout', 'Page menu, saved places, where the app opens'],
   ['units', 'Units and clock', '°F or °C, 12- or 24-hour time'], ['drive', 'Driving', 'Your vehicle and speed'],
-  ['snow', 'Snow and maps', 'Ski-area snow height, map style'], ['cards', 'Cards', 'Hide cards you never use'], ['data', 'Alerts and data', 'Phone alerts, clearing saved data']];
+  ['snow', 'Snow and maps', 'Ski-area snow height, map style'], ['cards', 'Cards', 'Hide cards you never use'], ['devices', 'My devices', 'Same settings and road log on your phone and computer'], ['data', 'Alerts and data', 'Phone alerts, clearing saved data']];
 function showSetTab(k) {
   const d = $('#settings'); if (!d) return;
   d.querySelectorAll('[data-stab]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.stab === k)));
@@ -3833,9 +3825,16 @@ function settingsHTML() {
     <section data-g="drive"><h3>Driving speed for "when you get there"</h3><div class="sseg">${opt('mph', 45, 'Careful, 45 mph')}${opt('mph', 55, 'Normal, 55 mph')}${opt('mph', 65, 'Freeway, 65 mph')}</div></section>
     <section data-g="layout"><h3>Open the app on</h3><div class="srow"><label>Place <select id="setstart"><option value="last"${SET.start === 'last' ? ' selected' : ''}>The last place I looked at</option>${places.map((p) => `<option value="${esc(p.id)}"${SET.start === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['map3d', '3D map'], ['avalanche', 'Avalanche'], ['trip', 'Backpacking'], ['coast', 'Coast']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
+    <section data-g="devices"><h3>Make another device match this one</h3>
+      <ol class="devsteps small"><li>On the device that is set up the way you like, tap <b>Copy from this device</b>.</li><li>On the other one, open this same page and tap <b>Paste onto this device</b>.</li></ol>
+      <div class="sbtns"><button type="button" class="sbtn" data-dev="copy">Copy from this device</button><button type="button" class="sbtn" data-dev="paste">Paste onto this device</button>${navigator.share ? '<button type="button" class="sbtn" data-dev="share">Send it another way</button>' : ''}${store.get('rw.before', null) ? '<button type="button" class="sbtn" data-dev="undo">Undo the last paste</button>' : ''}</div>
+      <textarea id="devtext" aria-label="Paste the copied text here" placeholder="Paste the copied text here" hidden></textarea>
+      <p class="small" id="devmsg" role="status"></p>
+      <p class="small">Your settings, page and card order, page names, groups and "More detail" folds replace the ones there. Saved places, your road log and rating checks from both are kept.</p>
+      <p class="small muted">An iPhone and a Mac signed in to the same Apple Account, near each other with Wi-Fi and Bluetooth on, share what you copy. For any other device, send the text to yourself and paste it there. It is a one-time copy, so do it again after you change something. Nothing is sent to a server.</p></section>
     <section data-g="data"><h3>Phone alerts</h3><p class="small">Alerts come through the free <b>ntfy</b> app: a message when a chain rule, closure, road rating band or black-ice risk changes on Willamette, Santiam, Mt Bachelor road, Government Camp, US 97 south of Bend or Snoqualmie. Subscribe in ntfy to your alert topic, the same name saved as the NTFY_TOPIC secret on GitHub. The topic is not shown here because this page is public.</p></section>
     <section data-g="data"><h3>Your data on this device</h3><div class="sbtns"><button type="button" class="sbtn" data-set="clearchecks"${checks ? '' : ' disabled'}>Clear my rating checks (${checks})</button><button type="button" class="sbtn" data-set="clearcache">Clear saved offline data</button><button type="button" class="sbtn" data-set="reset">Reset all settings</button></div>
-      <p class="small muted">Saved places, settings and your rating checks stay in this browser only.</p></section></div></div>`;
+      <p class="small muted">Saved places, settings and your rating checks stay in this browser only. To copy them to another device, use <b>My devices</b>.</p></section></div></div>`;
 }
 function openSettings() {
   let d = $('#settings');
@@ -3845,6 +3844,67 @@ function openSettings() {
   showSetTab(store.get('rw.settab', 'look'));
   if (!d.open) d.showModal();
 }
+// ---------- my devices: everything saved here as text, to paste into the app on another device ----------
+// Copy and paste rather than a link: on an iPhone or Mac, the app on the Home Screen or in the Dock keeps its own storage,
+// which a link opened in Safari can't reach. What comes in is checked piece by piece, since it could be any text.
+const DEV_HEAD = 'PASSREPORT1:', DEV_KEYS = ['rw.settings', 'rw.navOrder', 'rw.navGroups', 'rw.navNames', 'rw.navShut', 'rw.cardOrder', 'rw.cardMoved', 'rw.folds', 'rw.route', 'rw.tide', 'rw.m3'], DEV_ALL = [...DEV_KEYS, 'rw.places', 'rw.extra', LOG, CHECKS];
+const b64 = (s) => { let o = ''; for (const c of new TextEncoder().encode(s)) o += String.fromCharCode(c); return btoa(o); };
+const unb64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
+const devPack = () => DEV_HEAD + b64(JSON.stringify(Object.fromEntries(DEV_ALL.map((k) => [k, k === 'rw.places' ? saved : k === 'rw.extra' ? Object.fromEntries(saved.filter((x) => extra[x]).map((x) => [x, extra[x]])) : store.get(k, null)]))));
+function devClean(raw) {
+  const m = /PASSREPORT1:([A-Za-z0-9+/=\s]+)/.exec(String(raw || '')); if (!m) return null;
+  let d; try { d = JSON.parse(unb64(m[1].replace(/\s+/g, ''))); } catch { return null; }
+  if (!d || typeof d !== 'object') return null;
+  const ID = /^[\w@.,:+-]{1,80}$/, id = (x) => typeof x === 'string' && ID.test(x), arr = (x) => (Array.isArray(x) ? x : []), obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  const str = (x, n) => (typeof x === 'string' ? x.replace(/[<>]/g, '').slice(0, n) : ''), num = (x) => (typeof x === 'number' && isFinite(x) ? x : null), when = (x) => num(x) > 1.6e12 && x < Date.now() + 864e5;
+  const ids = (x) => arr(x).filter(id), orNull = (x) => (Array.isArray(x) ? (x.length ? x : null) : Object.keys(x).length ? x : null), o = {};
+  const st = obj(d['rw.settings']);
+  o['rw.settings'] = Object.fromEntries(Object.entries(SET_DEF).map(([k, v]) => [k, k === 'hide' ? ids(st.hide) : typeof st[k] === typeof v && ID.test(String(st[k])) ? st[k] : v]));
+  o['rw.navOrder'] = orNull(ids(d['rw.navOrder']).filter((x) => NAV_DEFAULT.includes(x)));
+  o['rw.navGroups'] = orNull(arr(d['rw.navGroups']).slice(0, 20).map((g) => ({ name: str(g?.name, 24) || 'Group', ids: ids(g?.ids).filter((x) => NAV_DEFAULT.includes(x)) })));
+  o['rw.navNames'] = orNull(Object.fromEntries(Object.entries(obj(d['rw.navNames'])).filter(([k, v]) => NAV_DEFAULT.includes(k) && str(v, 20)).map(([k, v]) => [k, str(v, 20)])));
+  o['rw.navShut'] = arr(d['rw.navShut']).map((x) => str(x, 24)).filter(Boolean);
+  o['rw.cardOrder'] = orNull(ids(d['rw.cardOrder'])); o['rw.cardMoved'] = orNull(ids(d['rw.cardMoved']));
+  o['rw.folds'] = orNull(arr(d['rw.folds']).slice(0, 200).filter((r) => id(r?.id) && id(r.card) && Array.isArray(r.paths)).map((r) => ({ id: r.id, card: r.card, name: str(r.name, 40) || undefined,
+    paths: r.paths.slice(0, 50).map((p) => arr(p).filter((x) => typeof x === 'string' && /^[^<>"'&]{1,200}$/.test(x)).slice(0, 30)).filter((p) => p.length) })).filter((r) => r.paths.length));
+  const rt = obj(d['rw.route']); o['rw.route'] = id(rt.id) ? { id: rt.id, rev: !!rt.rev } : null;
+  o['rw.tide'] = Object.fromEntries(Object.entries(obj(d['rw.tide'])).filter(([k, v]) => id(k) && ID.test(String(v))));
+  o['rw.m3'] = Object.fromEntries(Object.entries(obj(d['rw.m3'])).filter(([k, v]) => id(k) && (num(v) != null || typeof v === 'boolean')));
+  const ex = obj(d['rw.extra']); o['rw.places'] = []; o['rw.extra'] = {};
+  for (const x of ids(d['rw.places']).slice(0, 200)) {
+    const mt = MTNS.find((p) => p.id === x), e = obj(ex[x]), la = num(e.lat), lo = num(e.lon);
+    if (mt) o['rw.extra'][x] = mt;
+    else if (!PRESETS.some((p) => p.id === x)) { if (la == null || lo == null || Math.abs(la) > 90 || Math.abs(lo) > 180) continue;
+      o['rw.extra'][x] = { id: x, name: str(e.name, 80) || 'Saved place', sub: str(e.sub, 120), lat: la, lon: lo, elevFt: num(e.elevFt) ?? undefined, admin1: str(e.admin1, 60) || undefined, cc: str(e.cc, 4) || undefined }; }
+    o['rw.places'].push(x);
+  }
+  o[LOG] = arr(d[LOG]).slice(-300).filter((x) => when(x?.t) && id(x.id) && num(x.you) >= 0 && x.you <= 10).map((x) => ({ t: x.t, id: x.id, name: str(x.name, 80), you: Math.round(x.you), app: num(x.app), surf: str(x.surf, 20), note: typeof x.note === 'string' ? x.note.slice(0, 140) : '' }));
+  o[CHECKS] = arr(d[CHECKS]).slice(-500).filter((x) => when(x?.t) && id(x.place) && [-1, 0, 1].includes(x.v) && num(x.s) != null).map((x) => ({ t: x.t, place: x.place, name: str(x.name, 80), s: Math.round(x.s), v: x.v, pave: str(x.pave, 200) }));
+  return o;
+}
+function devApply(raw) {
+  const o = devClean(raw), say = (t) => { $('#devmsg').textContent = t; };
+  if (!o) { say('That isn\'t a copy from this app. On your other device, open Settings, My devices, and tap Copy from this device. Then try again here.'); return; }
+  // both logs, oldest first, each entry once
+  const both = (k, who, max) => { const m = new Map(); for (const x of [...store.get(k, []), ...o[k]]) m.set(`${x.t}|${x[who]}`, x); return [...m.values()].sort((a, b) => a.t - b.t).slice(-max); };
+  const log = both(LOG, 'id', 300), chk = both(CHECKS, 'place', 500), places = [...new Set([...o['rw.places'], ...saved])], n = (x, w) => `${x} ${w}${x === 1 ? '' : 's'}`;
+  if (!confirm(`Use the other device's settings and layout here? You will have ${n(places.length, 'saved place')}, ${n(log.length, 'road log entry').replace('entrys', 'entries')} and ${n(chk.length, 'rating check')}. You can undo this.`)) return;
+  store.set('rw.before', Object.fromEntries(DEV_ALL.map((k) => [k, store.get(k, null)])));
+  for (const k of DEV_KEYS) store.set(k, o[k]);
+  store.set('rw.places', places); store.set('rw.extra', { ...extra, ...o['rw.extra'] }); store.set(LOG, log); store.set(CHECKS, chk); store.set('rw.addedBells', true);
+  location.reload();
+}
+document.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-devs]')) { store.set('rw.settab', 'devices'); openSettings(); return; }
+  const a = e.target.closest('[data-dev]')?.dataset.dev; if (!a) return;
+  const say = (t) => { $('#devmsg').textContent = t; }, box = $('#devtext');
+  const byHand = () => { box.hidden = false; box.focus(); };
+  if (a === 'copy') { const t = devPack(); try { await navigator.clipboard.writeText(t); say('Copied. Now open Settings, My devices on your other device and tap Paste onto this device.'); } catch { byHand(); box.value = t; box.select(); say('Copying is blocked here. Select all of the text in the box and copy it.'); } }
+  if (a === 'share') { try { await navigator.share({ text: devPack() }); } catch {} }
+  if (a === 'paste') { if (!box.hidden && box.value.trim()) { devApply(box.value); return; } let t = ''; try { t = await navigator.clipboard.readText(); } catch {}
+    if (devClean(t)) devApply(t); else { byHand(); say('Paste the text into the box, then tap Paste onto this device again.'); } }
+  if (a === 'undo' && confirm('Put back what this device had before the last paste?')) { const b = store.get('rw.before', null) || {}; for (const k of DEV_ALL) if (b[k] == null) localStorage.removeItem(k); else store.set(k, b[k]); localStorage.removeItem('rw.before'); location.reload(); }
+});
 function saveSettings(redraw) {
   store.set('rw.settings', SET); applySettings();
   if (redraw && current && F.allHours) { summarize(current); drawRoute(); }

@@ -957,16 +957,12 @@ body[data-view=map3d].m3full .side{display:none}body[data-view=map3d].m3full .ap
 .linkish,.linkbtn{min-height:26px}
 @media (pointer:coarse){#tidepick{min-height:36px}.linkish,.linkbtn{padding-top:6px;padding-bottom:6px;margin:-6px 0}}
 .camoff .camopen img{display:none}.camoff .camopen::before{content:"This camera isn't sending a picture right now";display:grid;place-items:center;min-height:120px;padding:12px;font-size:13px;color:var(--muted);text-align:center}
-/* safety note */
-#safety{padding-top:16px;outline:0}
-#safety[hidden],body[data-view=map3d] #safety{display:none}
-.safebox{border:1px solid light-dark(#e3b341,#7a5c12);border-left-width:6px;border-radius:14px;padding:14px 18px 16px;background:light-dark(#fff8e6,#221c0c)}
-.safebox h2{margin:0 0 6px;font-size:18px}
-.safebox ul{margin:0 0 12px;padding-left:20px;max-width:80ch}
-.safebox li{margin:6px 0}
-.safebox a{display:inline-block;padding:3px 0;color:inherit;font-weight:600}
-#safeok{min-height:44px;padding:8px 24px;border:0;border-radius:10px;background:var(--ink);color:var(--bg);font:inherit;font-weight:700;cursor:pointer}
-@media print{#safety{display:none}}
 
 /* long web addresses in agency notes wrap instead of widening the page */
 #s-road .body, #s-inc .body, #s-route .body, #s-alerts .body { overflow-wrap: anywhere; }
+
+/* Settings, My devices: copy everything from one device to another */
+.devsteps{margin:0 0 12px;padding-left:20px}
+.devsteps li{margin:6px 0}
+#devtext{display:block;width:100%;min-height:72px;margin:10px 0;padding:10px;box-sizing:border-box;border:1px solid var(--fline);border-radius:10px;background:var(--field);color:var(--ink);font:inherit;font-size:16px}
+#devtext[hidden],#devmsg:empty{display:none}
