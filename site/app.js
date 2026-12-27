@@ -6,9 +6,11 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // WARM: this copy runs in a hidden frame only to fill the offline cache for a saved place, so it changes nothing
 const WARM = new URLSearchParams(location.search).has('warm');
+// RATE: the GitHub job (scripts/rate-places.mjs) opens the app this way to work out the shared road ratings
+const RATE = new URLSearchParams(location.search).has('rate');
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { if (WARM) return; try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set(k, v) { if (WARM || RATE) return; try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
 // ---------- settings (kept on this device) ----------
@@ -36,19 +38,25 @@ applySettings();
 const isDark = () => SET.mode === 'dark' || (SET.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 // the floor a chain rule puts on the rating. "Chains required on vehicles towing or over 10,000 GVW" is a rule for
 // trucks and trailers only; ODOT and WSDOT accept traction tires / AWD in place of chains on some rules.
+// The number describes the road, so it is the same on every device: the vehicle setting only adds a note (vehicleNote).
 function chainFloor(rule) {
   rule = String(rule || '').toLowerCase();
-  const tt = SET.vehicle === 'traction';
   if (/chains? (are )?required/.test(rule)) {
     if (/required on (vehicles )?(towing|over 10,?000)/.test(rule) && !/chains required\.|all vehicles/.test(rule)) return { f: 3, why: 'Chains are required only on trucks over 10,000 lb and on vehicles towing. For a car that still means poor conditions: at least 3.' };
-    if (tt && /traction tires allowed|except all.wheel drive/.test(rule)) return { f: 5, why: 'Chains are required, but this rule accepts your AWD or 4WD with traction tires in place of chains (your setting): at least 5.' };
     const all = /all vehicles(?! except)/.test(rule);
     return { f: all ? 8 : 7, why: `Chains are required${all ? ' on all vehicles' : ''}: at least ${all ? 8 : 7}.` };
   }
-  if (/traction tires required/.test(rule)) return tt ? { f: 3, why: 'Traction tires are required, and your setting says you have them: at least 3.' } : { f: 5, why: 'Traction tires are required: at least 5.' };
+  if (/traction tires required/.test(rule)) return { f: 5, why: 'Traction tires are required: at least 5.' };
   if (/advised/.test(rule)) return { f: 3, why: 'Traction tires advised: at least 3.' };
   if (/carry chains/.test(rule)) return { f: 1, why: 'Carry chains or traction tires (a standing winter rule on passes, not a sign of bad road): at least 1.' };
   return { f: 0, why: '' };
+}
+function vehicleNote(rule) {
+  rule = String(rule || '').toLowerCase();
+  if (SET.vehicle !== 'traction') return '';
+  if (/chains? (are )?required/.test(rule) && /traction tires allowed|except all.wheel drive/.test(rule)) return 'This chain rule accepts AWD or 4WD with traction tires in place of chains, which your settings say you have. The rating is for the road itself.';
+  if (/traction tires required/.test(rule)) return 'Traction tires are required, and your settings say you have them. The rating is for the road itself.';
+  return '';
 }
 
 const PRESETS = [
@@ -231,29 +239,37 @@ let token = 0;
 
 const allPlaces = () => saved.map((id) => PRESETS.find((p) => p.id === id) || extra[id]).filter(Boolean);
 
-// each saved place's rating on its chip: the full rating for places opened in the last 30 minutes,
-// else the nearest DOT crew report on the same 0-10 scale (no forecast snow added)
+// each saved place's rating on its chip: the shared rating every device shows, or this device's own full rating from the
+// last 30 minutes for places without one. A crew report alone never shows as the rating (it leaves the snow out).
 const CHIPSC = store.get('rw.chipsc', {});
 function chipScore(id, s, full) { CHIPSC[id] = { s, t: Date.now(), full }; store.set('rw.chipsc', CHIPSC); }
+async function crewReports(needWA) {
+  const [d, wd] = await Promise.all([oregonRoads().catch(() => null), needWA ? wsdotPasses().catch(() => null) : null]);
+  return [...(d?.reports || []), ...((wd?.features || []).map(wsdotReport))].filter((x) => x.lat != null);
+}
+const nearCrew = (p, reps) => reps.map((r) => [r, km(p.lat, p.lon, r.lat, r.lon)]).filter(([, k]) => k < 12).sort((a, b) => a[1] - b[1])[0]?.[0];
 let chipT = 0;
 async function loadChipScores() {
-  if (Date.now() - chipT < 10 * 60e3) return;
+  if (Date.now() - chipT < 2 * 60e3) return;
   chipT = Date.now();
+  await loadRates();
   const list = allPlaces();
-  const needWA = list.some((p) => p.lat > 45.6 && p.lon > -124.8 && p.lon < -116.9 && !inOR(p));
-  const [d, wd] = await Promise.all([oregonRoads().catch(() => null), needWA ? wsdotPasses().catch(() => null) : null]);
-  const reps = [...(d?.reports || []), ...((wd?.features || []).map(wsdotReport))].filter((x) => x.lat != null);
+  const reps = await crewReports(list.some((p) => inWA(p) && !inOR(p)));
   for (const p of list) {
-    const c = CHIPSC[p.id];
-    if (c?.full && Date.now() - c.t < 30 * 60e3) continue;
-    const x = reps.map((r) => [r, km(p.lat, p.lon, r.lat, r.lon)]).filter(([, k]) => k < 12).sort((a, b) => a[1] - b[1])[0]?.[0];
-    if (x) chipScore(p.id, segScore(x, x.temp ?? null).s, false); else delete CHIPSC[p.id];
+    if (p.id === current?.id && F.score) continue; // the open place shows the number on its page
+    const sh = sharedRate(p.id), x = nearCrew(p, reps), c = CHIPSC[p.id];
+    if (sh) {
+      // the crews changed their report after the shared rating: their new one, plus what the weather added
+      const moved = x?.wsdot && sh.w && x.sig !== sh.w, cs = moved ? segScore(x, null).s : 0;
+      chipScore(p.id, moved ? (cs >= 10 ? 10 : Math.max(0, Math.min(9, cs + (sh.add || 0)))) : sh.s, true);
+    } else if (x && segScore(x, null).s >= 10) chipScore(p.id, 10, true);
+    else if (!c?.full || Date.now() - c.t > 30 * 60e3) delete CHIPSC[p.id];
   }
   drawChips();
 }
 function drawChips() {
   $('#chips').innerHTML = allPlaces().map((p) => { const c = CHIPSC[p.id], fresh = c && Date.now() - c.t < 3 * 3600e3;
-    return `<a href="#${esc(p.id)}" aria-current="${current && current.id === p.id}">${fresh ? `<span class="chipsc" style="--sc:${SCORE_COL[c.s]}" title="Road ${c.s}/10${c.full ? '' : ' (crew report now)'}">${c.s}</span>` : ''}${esc(p.name)}</a>`; }).join('');
+    return `<a href="#${esc(p.id)}" aria-current="${current && current.id === p.id}">${fresh ? `<span class="chipsc" style="--sc:${SCORE_COL[c.s]}" title="Road ${c.s}/10">${c.s}</span>` : ''}${esc(p.name)}</a>`; }).join('');
   const isSaved = current && saved.includes(current.id);
   $('#star').setAttribute('aria-pressed', String(!!isSaved));
   $('#star').textContent = isSaved ? '★ Saved' : '☆ Save';
@@ -298,7 +314,11 @@ const oregonRoads = () => cached('orr', 3 * 60e3, async () => {
 const wsdotPasses = () => cached('wa', 5 * 60e3, () => getJSON('https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoMtPassReports/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json'));
 const avyLayer = () => cached('avy', 30 * 60e3, () => getJSON('https://api.avalanche.org/v2/public/products/map-layer'));
 const nwsPoint = (p) => cached(`pt${p.lat.toFixed(4)},${p.lon.toFixed(4)}`, 60 * 60e3, () =>
-  getJSON(`https://api.weather.gov/points/${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).catch(() => null));
+  again(() => getJSON(`https://api.weather.gov/points/${p.lat.toFixed(4)},${p.lon.toFixed(4)}`))).catch(() => null);
+// NWS often fails for a moment: two more tries before the app settles for another forecast (outside the US it says 404: no retry)
+async function again(fn, n = 2) {
+  for (let i = 0; ; i++) try { return await fn(); } catch (e) { if (i >= n || /HTTP 4(?!29)/.test(e.message) || !navigator.onLine) throw e; await new Promise((ok) => setTimeout(ok, 1200 * (i + 1))); }
+}
 
 const inOR = (p) => p.lat > 41.9 && p.lat < 46.4 && p.lon > -124.8 && p.lon < -116.3;
 const inWA = (p) => p.lat > 45.5 && p.lat < 49.1 && p.lon > -124.9 && p.lon < -116.8;
@@ -464,9 +484,12 @@ async function drawIncidents() {
     <p class="small muted">From ODOT TripCheck, WSDOT and DriveBC. Crews add a crash when they hear of it, so a fresh one can take a few minutes to show, and the site's ODOT copy updates about every 40 minutes.</p>`);
   if (typeof summarize === 'function' && F.allHours && F.incWatchShown !== (F.incWatch?.text || '')) { F.incWatchShown = F.incWatch?.text || ''; summarize(current); }
 }
+// nearest point of a closure's marker or line, in km (coordinates are [lon, lat], nested or not)
+const geoKm = (p, c) => (!Array.isArray(c) ? Infinity : typeof c[0] === 'number' ? km(p.lat, p.lon, c[1], c[0]) : Math.min(Infinity, ...c.map((x) => geoKm(p, x))));
+const CLOSE_KM = 15; // a closure makes this spot "closed" only this near, or on the pass's own highway
 async function loadRoads(p, t) {
   const out = [];
-  let verdict = null;
+  let verdict = null, passRoad = '';
   const cams = [];
   const links = [];
 
@@ -578,6 +601,7 @@ async function loadRoads(p, t) {
         if (k < min) { min = k; best = a; }
       }
       if (best) {
+        F.wsig = wsig(best); passRoad = (/\b(I|US|SR)[- ]?\d+/.exec(best.PassName) || [''])[0].replace(/[- ]/g, '');
         const msgs = [[best.TravelDirection1, best.PublicMessage1], [best.TravelDirection2, best.PublicMessage2]].filter((m) => m[1]);
         const g = Math.max(grade(best.RoadCondition) === 4 ? 4 : 0, ...msgs.map((m) => grade(m[1])), grade(best.RoadCondition) ? 1 : 0);
         const worst = msgs.slice().sort((a, b) => grade(b[1]) - grade(a[1]))[0];
@@ -610,11 +634,11 @@ async function loadRoads(p, t) {
       ]);
       const seen = new Set();
       const untag = (x) => String(x || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-      const alerts = [...cl.features, ...pt.features].map((f) => ({ ...f.attributes, HeadlineMessage: untag(f.attributes.HeadlineMessage) }))
+      const alerts = [...cl.features, ...pt.features].map((f) => ({ ...f.attributes, HeadlineMessage: untag(f.attributes.HeadlineMessage), km: geoKm(p, f.geometry?.paths || (f.geometry?.x != null ? [f.geometry.x, f.geometry.y] : null)) }))
         .filter((a) => a.HeadlineMessage && !seen.has(a.HeadlineMessage) && seen.add(a.HeadlineMessage) && !/rest area/i.test(a.EventCategoryDescription || ''))
         .sort((a, b) => (b.RoadClosedFlag || 0) - (a.RoadClosedFlag || 0) || (a.EventPriorityID || 9) - (b.EventPriorityID || 9)).slice(0, 8);
-      F.roadAlerts = alerts.length;
-      const realClosure = alerts.find((a) => a.RoadClosedFlag && !/for the season|seasonal|winter closure/i.test(a.HeadlineMessage));
+      F.roadAlerts = alerts.length; F.waOK = true;
+      const realClosure = alerts.find((a) => a.RoadClosedFlag && (a.km <= CLOSE_KM || (passRoad && String(a.Road || '').replace(/[- ]/g, '') === passRoad)) && !/for the season|seasonal|winter closure/i.test(a.HeadlineMessage));
       if (realClosure) F.closureNearby = realClosure.HeadlineMessage;
       for (const f of [...cl.features, ...pt.features]) { const x = wsdotInc(f, untag); if (x) addInc(x); }
       cm.features.slice(0, 8).forEach((f) => cams.push({ title: f.attributes.CameraTitle, url: f.attributes.ImageURL, src: 'WSDOT', page: p.wsdotUrl || 'https://wsdot.com/travel/real-time/mountainpasses', pageName: 'WSDOT' }));
@@ -634,9 +658,9 @@ async function loadRoads(p, t) {
       const r = await getJSON(`https://api.open511.gov.bc.ca/events?status=ACTIVE&limit=30&bbox=${p.lon - d},${p.lat - d},${p.lon + d},${p.lat + d}`);
       const order = ['MAJOR', 'MODERATE', 'MINOR', 'UNKNOWN'];
       const ev = r.events.sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity)).slice(0, 10);
-      const closed = ev.find((e) => (e.roads || []).some((x) => /CLOSED/.test(x.state || '')));
+      const closed = r.events.find((e) => (e.roads || []).some((x) => /CLOSED/.test(x.state || '')) && geoKm(p, e.geography?.coordinates) <= CLOSE_KM);
       if (closed && (!verdict || verdict.g < 4)) verdict = { g: 4, text: 'Road closure nearby', sub: `${closed.roads[0].name} · DriveBC`, src: 'DriveBC' };
-      else if (!verdict) verdict = { g: 0, text: ev.length ? `${ev.length} DriveBC event${ev.length > 1 ? 's' : ''} nearby` : 'No DriveBC events nearby', sub: 'No closures reported within about 40 miles · DriveBC', src: 'DriveBC' };
+      else if (!verdict) verdict = { g: 0, text: ev.length ? `${ev.length} DriveBC event${ev.length > 1 ? 's' : ''} nearby` : 'No DriveBC events nearby', sub: 'No closures reported close to this spot · DriveBC', src: 'DriveBC' };
       srcNote('DriveBC events', Date.now());
       for (const e of r.events) {
         const c = e.geography?.type === 'Point' ? e.geography.coordinates : e.geography?.coordinates?.[0];
@@ -1694,7 +1718,28 @@ async function drawAvyMap(p, a) {
 // A translation of the DOT crews' words plus current weather into one number. Not an official score.
 const SCORE_WORD = (s) => (s >= 10 ? 'Closed' : s >= 8 ? 'Very poor' : s >= 6 ? 'Poor' : s >= 4 ? 'Fair' : s >= 2 ? 'Good' : 'Excellent');
 const SCORE_COL = ['#2e9d5b', '#46a85a', '#8cbf3f', '#c2c62f', '#f2c40f', '#f6a313', '#f2820f', '#ea5a12', '#d9361a', '#b81d1d', '#7a0f14'];
+// ---------- one rating for everyone ----------
+// Each device used to work out its own number, and they came apart: a forecast that failed to load on one, a saved place
+// showing only the crew report on another. The GitHub job now works it out once for every built-in place (data/ratings.json)
+// and all devices, the place chips and the iPhone widget show that one. A device falls back to its own only when the shared
+// number is old, the place isn't in the list, or the crews have changed their report since.
+const RATE_MAX = 80 * 60e3;
+let RATES = null;
+const wsig = (a) => [a.RoadCondition, a.PublicMessage1, a.PublicMessage2].map((x) => String(x || '').trim()).join('|');
+async function loadRates() {
+  if (RATE) return null;
+  try { const d = await cached('rates', 60e3, () => getJSON(`data/ratings.json?t=${Math.floor(Date.now() / 60e3)}`)); if (d?.places) RATES = d; } catch {}
+  return RATES;
+}
+const sharedRate = (id) => { const x = RATES && Date.now() - RATES.at < RATE_MAX ? RATES.places[id] : null; return x ? { ...x, at: RATES.at } : null; };
 function roadScore() {
+  const sh = current && sharedRate(current.id), live = roadScore0();
+  if (!sh) return live;
+  const shut = !!F.closureNearby || F.road?.g === 4;
+  if ((F.wsig != null && F.wsig !== sh.w) || (shut && sh.s < 10) || (sh.s === 10 && !shut && F.waOK)) return live;
+  return { s: sh.s, est: sh.est, why: live?.s === sh.s ? live.why : sh.why, at: sh.at };
+}
+function roadScore0() {
   const r = F.road, why = [];
   const hrs = (F.hours || []).slice(0, 3);
   let s = null, est = false;
@@ -1780,7 +1825,8 @@ function drawRate0(sc) {
   const days = keys.map(dayStats).filter(Boolean);
   days.forEach((d, i) => { d.prevWet = i > 0 ? days[i - 1].snow >= 0.3 || days[i - 1].rain >= 0.1 : F.snotel?.d24 > 0; d.prevSnow = (days[i - 1]?.snow || 0) + (days[i - 2]?.snow || 0); });
   set('s-rate', `${sc ? `<div class="ratehead">${scoreBadge(sc, true)}<div><p class="rw">${esc(SCORE_WORD(sc.s))}${sc.est ? ' <span class="small muted">(estimated from the forecast)</span>' : ''}</p>
-      <p class="small muted">0 is a dry road, 10 is closed</p></div></div>
+      <p class="small muted">0 is a dry road, 10 is closed${sc.at ? ` · worked out ${esc(ago(sc.at))}, the same on every device` : ' · worked out on this device just now'}</p></div></div>
+      ${vehicleNote(F.road?.rule || F.road?.text) ? `<p class="note small">${esc(vehicleNote(F.road?.rule || F.road?.text))}</p>` : ''}
       <h3 class="avysub">Why ${sc.s}</h3><ul class="why">${sc.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '<p class="muted">Not enough road data here for a rating.</p>'}
     ${days.length ? `<h3 class="avysub">Next 7 days (forecast estimate)</h3><div class="rdays">${days.map((d, i) => { const e = i === 0 && sc ? sc : dayScore(d); return `<button type="button" class="rday" data-day="${d.k}" data-goto="weather">
       <span>${esc(i === 0 ? 'Today' : fmtDay(d.k))}</span>${scoreBadge(e)}<small>${esc(SCORE_WORD(e.s))}</small></button>`; }).join('')}</div>` : ''}
@@ -1936,7 +1982,7 @@ function wsdotReport(f) {
   const rank = (m) => /closed/i.test(m) ? 4 : /chains? (are )?required/i.test(m) ? 3 : /required/i.test(m) ? 2 : /advised/i.test(m) ? 1 : 0;
   const worst = msgs.sort((p, q) => rank(q) - rank(p))[0];
   return { hwy: 'WSDOT', name: a.PassName, pavement: a.RoadCondition, chains: worst || 'No restrictions', weather: a.Weather, temp: null,
-    updated: a.DisplayDate || null, lat: f.geometry.y, lon: f.geometry.x, wsdot: true, elevFt: a.Elevation };
+    updated: a.DisplayDate || null, lat: f.geometry.y, lon: f.geometry.x, wsdot: true, sig: wsig(a), elevFt: a.Elevation };
 }
 // distance along the route (miles) from its start to the middle of each reported stretch
 function legMiles(runs, rev) {
@@ -3281,16 +3327,34 @@ document.addEventListener('click', (e) => {
   if (vEl?.classList.contains('off')) { setView(vEl.dataset.v.split(' ')[0], el.id); return; }
   el.scrollIntoView({ behavior: SET.motion === 'less' ? 'auto' : 'smooth', block: 'start' });
 });
+// the sources the road rating needs
+function startSources(p) {
+  P.point = nwsPoint(p);
+  P.grid = P.point.then((pt) => (pt?.properties?.forecastGridData ? again(() => getJSON(pt.properties.forecastGridData, { timeout: 20000 })) : null)).catch(() => null);
+  P.omBase = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
+  P.meteo = getJSON(`${P.omBase}&forecast_days=7&past_days=1&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,snowfall,rain,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`);
+  P.meteo.then((d) => { roundSun(d); F.om = d; }).catch(() => {});
+}
+// one place's rating worked out for everyone (only in the GitHub job)
+async function ratePlace(id) {
+  const p = PRESETS.find((x) => x.id === id) || MTNS.find((x) => x.id === id);
+  current = p; const t = ++token; hero = {}; F = {}; P = {};
+  startSources(p); P.meteo.catch(() => {});
+  await Promise.allSettled([loadRoads(p, t), loadHours(p, t), loadSnotel(p, t)]);
+  const sc = roadScore0();
+  // no number at all beats one missing a source
+  const need = [F.hours?.length, F.hoursSrc?.startsWith('NWS') || !(await P.point), !(p.tc || p.wsdot) || F.road, !inWA(p) || F.waOK];
+  if (!sc || need.some((x) => !x)) return { id, miss: need.map((x) => !!x) };
+  const list = await crewReports(true), x = nearCrew(p, list);
+  return { id, s: sc.s, est: !!sc.est, why: sc.why, w: F.wsig || '', add: x ? sc.s - segScore(x, x.temp ?? null).s : 0 };
+}
+if (RATE) { window.rateIds = [...PRESETS, ...MTNS].map((p) => p.id); window.ratePlace = ratePlace; }
 function show(p) {
   current = p;
   const t = ++token;
   hero = {}; roadLinks = []; nwsLink = null; avyLink = null; F = {};
   P = {};
-  P.point = nwsPoint(p);
-  P.grid = P.point.then((pt) => (pt?.properties?.forecastGridData ? getJSON(pt.properties.forecastGridData, { timeout: 20000 }) : null)).catch(() => null);
-  P.omBase = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
-  P.meteo = getJSON(`${P.omBase}&forecast_days=7&past_days=1&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,snowfall,rain,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`);
-  P.meteo.then((d) => { roundSun(d); F.om = d; }).catch(() => {});
+  startSources(p);
   P.prof = getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${skiSpot(p).lat}&longitude=${skiSpot(p).lon}&forecast_days=4&${OM_UNITS}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}`);
   P.prof.catch(() => {});
   P.precip = getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${skiSpot(p).lat}&longitude=${skiSpot(p).lon}&forecast_days=4&${OM_UNITS}&hourly=precipitation&models=${MEAN_MODELS}`);
@@ -3309,7 +3373,7 @@ function show(p) {
   drawRoute(); drawCompare();
   loadBands(p, t); loadSpread(p, t); loadWssi(p, t); lazyViews();
   checkHealth();
-  Promise.allSettled([loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadSki(p, t), loadAir(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
+  Promise.allSettled([loadRates(), loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadSki(p, t), loadAir(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
     if (t === token) { drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(() => {}); }
     if (t !== token) return;
     drawDays();
@@ -3587,7 +3651,7 @@ const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'
   ['Coast', [['s-cwind', 'Wind and where it comes from'], ['s-baro', 'Barometer'], ['s-crain', 'Rain coming'], ['s-humid', 'Humidity and dew point'], ['s-sun', 'Sun and beach lows'], ['s-cpast', 'The past week and the week ahead']]],
   ['Snow report', [['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-ski', 'Ski area snow reports'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 const SET_GROUPS = [['look', 'Look', 'Color, dark mode, text size, contrast'], ['layout', 'Layout', 'Page menu, saved places, where the app opens'],
-  ['units', 'Units and clock', '°F or °C, 12- or 24-hour time'], ['drive', 'Driving', 'Your vehicle and speed, used in the ratings'],
+  ['units', 'Units and clock', '°F or °C, 12- or 24-hour time'], ['drive', 'Driving', 'Your vehicle and speed'],
   ['snow', 'Snow and maps', 'Ski-area snow height, map style'], ['cards', 'Cards', 'Hide cards you never use'], ['data', 'Alerts and data', 'Phone alerts, clearing saved data']];
 function showSetTab(k) {
   const d = $('#settings'); if (!d) return;
@@ -3631,7 +3695,7 @@ function settingsHTML() {
     <section data-g="snow"><h3>Maps start on</h3><div class="sseg">${opt('map', 'topo', 'Topo map')}${opt('map', 'sat', 'Satellite')}</div><p class="small muted">You can still switch with the layer button on each map.</p></section>
     <section data-g="cards"><h3>Cards to show</h3><p class="small muted">Turn off cards you never use. Each page's main card always stays.</p>
       ${CARDS.map(([pg, list]) => `<p class="small"><b>${pg}</b></p><div class="schecks">${list.map(([id, n]) => `<label class="scheck"><input type="checkbox" data-card="${id}"${(SET.hide || []).includes(id) ? '' : ' checked'}> ${esc(n)}</label>`).join('')}</div>`).join('')}</section>
-    <section data-g="drive"><h3>Your vehicle</h3><div class="slist">${opt('vehicle', 'std', 'Standard', 'Ratings assume chains when a rule requires them.')}${opt('vehicle', 'traction', 'AWD or 4WD with traction tires', 'Mountain-snowflake or M+S tires. Where a chain rule accepts traction tires or AWD in place of chains, the rating counts that (it is still a snowy road).')}</div></section>
+    <section data-g="drive"><h3>Your vehicle</h3><div class="slist">${opt('vehicle', 'std', 'Standard', 'You carry chains and put them on when a rule requires them.')}${opt('vehicle', 'traction', 'AWD or 4WD with traction tires', 'Mountain-snowflake or M+S tires. The Road page tells you when a chain rule accepts them in place of chains. The rating itself stays the same on every device.')}</div></section>
     <section data-g="drive"><h3>Driving speed for "when you get there"</h3><div class="sseg">${opt('mph', 45, 'Careful, 45 mph')}${opt('mph', 55, 'Normal, 55 mph')}${opt('mph', 65, 'Freeway, 65 mph')}</div></section>
     <section data-g="layout"><h3>Open the app on</h3><div class="srow"><label>Place <select id="setstart"><option value="last"${SET.start === 'last' ? ' selected' : ''}>The last place I looked at</option>${places.map((p) => `<option value="${esc(p.id)}"${SET.start === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label>Page <select id="setpage">${[['last', 'The last page I used'], ['today', 'Today'], ['road', 'Road'], ['weather', 'Weather'], ['snow', 'Snow report'], ['map3d', '3D map'], ['avalanche', 'Avalanche'], ['trip', 'Backpacking'], ['coast', 'Coast']].map(([v, n]) => `<option value="${v}"${SET.page === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div></section>
@@ -3679,9 +3743,20 @@ document.addEventListener('click', async (e) => {
 });
 $('#refresh').addEventListener('click', () => { for (const k in cache) delete cache[k]; if (current) show(current); });
 addEventListener('hashchange', route);
+// a new shared rating comes out every half hour or so: look for it every 2 minutes, and when the app comes back on screen,
+// so devices left open change together
+let rateBusy = false;
+async function checkRates() {
+  if (rateBusy || document.visibilityState !== 'visible' || !current || !navigator.onLine || $('#refresh').classList.contains('spin')) return;
+  rateBusy = true;
+  const was = RATES?.at; await loadRates(); rateBusy = false;
+  if (RATES?.at && RATES.at !== was) { for (const k of ['or', 'orr', 'wa']) delete cache[k]; chipT = 0; show(current); }
+}
+setInterval(checkRates, 2 * 60e3);
 setInterval(() => { if (document.visibilityState === 'visible' && current) { for (const k of ['or', 'wa']) delete cache[k]; show(current); } }, 10 * 60e3);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && current && cache.or && Date.now() - cache.or.t > 10 * 60e3) { for (const k in cache) delete cache[k]; show(current); }
+  else checkRates();
 });
 
 // ======================================================================================
@@ -4805,5 +4880,5 @@ document.addEventListener('change', (e) => {
 });
 
 watchUnits();
-route();
+if (!RATE) route();
 }

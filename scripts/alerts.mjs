@@ -55,6 +55,12 @@ try {
   if (r.ok) wsdot = await r.json();
 } catch {}
 
+// the number in a message is the shared rating every device shows (it adds the weather); what sets off a message is still
+// the crew report alone, so passing snow showers don't send one after another
+let shared = {};
+try { const d = JSON.parse(readFileSync('site/data/ratings.json', 'utf8')); if (Date.now() - d.at < 30 * 60e3) shared = d.places; } catch {}
+const SAME = { 'Willamette Pass': 'willamette', 'Santiam Pass (Hoodoo)': 'hoodoo', 'Government Camp (Mt Hood)': 'mthood', 'Tombstone Pass (US 20)': 'm-tombstone-pass', 'Snoqualmie Pass': 'snoqualmie' };
+const word = (s) => (s >= 10 ? 'closed' : s >= 8 ? 'very poor' : s >= 6 ? 'poor' : s >= 4 ? 'fair' : s >= 2 ? 'good' : 'excellent'); // the app's words
 const now = {};
 for (const [label, src, hwy, name, place] of WATCH) {
   let x = null;
@@ -78,12 +84,13 @@ for (const [label, src, hwy, name, place] of WATCH) {
   }
   if (!x) continue;
   x.s = score(x.pave, x.rule); x.band = band(x.s); x.step = chainStep(x.rule);
+  x.show = x.s >= 10 ? 10 : shared[SAME[label]]?.s ?? x.s;
   now[label] = { ...x, place };
 }
 
 const before = existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : null;
 const msgs = [];
-const line = (label, x) => `${label}: ${x.s}/10. ${String(x.rule).split(/\.\s+/)[0]}. ${x.pave || 'Pavement not reported'}${x.temp != null ? `, ${x.temp}°F` : ''}.`;
+const line = (label, x) => `${label}: ${x.show}/10. ${String(x.rule).split(/\.\s+/)[0]}. ${x.pave || 'Pavement not reported'}${x.temp != null ? `, ${x.temp}°F` : ''}.`;
 if (!before) {
   msgs.push({ title: 'Pass Report alerts are on', body: `You'll get a message when a pass changes. Right now:\n${Object.entries(now).map(([l, x]) => line(l, x)).join('\n')}`, pri: 3, place: '' });
 } else {
@@ -99,8 +106,8 @@ if (!before) {
     else if (ruleUp) title = `${label}: ${String(x.rule).split(/[,.]/)[0].toLowerCase()}`;
     else if (ruleDown) title = `${label}: chain rule eased`;
     else if (iceNew) title = `${label}: black ice likely`;
-    else title = `${label} is now ${x.band === 'good' ? 'good' : x.band === 'fair' ? 'fair' : 'poor'} (${x.s}/10)`;
-    const body = `${line(label, x)}${x.ice ? `\nRoad sensor reads ${Math.round(x.roadT)}°F at the surface on a wet road: black ice likely.` : ''}\nWas ${b.s}/10.`;
+    else title = `${label} is now ${word(x.show)} (${x.show}/10)`;
+    const body = `${line(label, x)}${x.ice ? `\nRoad sensor reads ${Math.round(x.roadT)}°F at the surface on a wet road: black ice likely.` : ''}\nWas ${b.show ?? b.s}/10.`;
     msgs.push({ title, body, pri: x.band === 'closed' || x.step >= 3 ? 4 : 3, place: x.place });
     if (iceNew) { before.iceAt ||= {}; before.iceAt[label] = Date.now(); }
   }
