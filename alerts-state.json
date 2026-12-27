@@ -1,5 +1,5 @@
 {
- "at": 1798345770231,
+ "at": 1798348521685,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -17,8 +17,8 @@
   "Willamette Pass east side": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Partly Cloudy",
-   "temp": 31,
+   "weather": "Snow Flurries",
+   "temp": 28,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -56,8 +56,8 @@
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
-   "temp": 32,
-   "roadT": 30.9,
+   "temp": 30,
+   "roadT": 31.3,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -104,14 +104,14 @@
    "place": "hoodoo"
   },
   "Tombstone Pass (US 20)": {
-   "pave": "",
+   "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "No Report",
-   "temp": null,
+   "weather": "Snow Flurries",
+   "temp": 31,
    "roadT": null,
    "ice": false,
-   "s": 1,
-   "band": "good",
+   "s": 6,
+   "band": "bad",
    "step": 0,
    "show": 7,
    "place": "hoodoo"
@@ -122,7 +122,7 @@
   "Government Camp (Mt Hood)": 1798309561065
  },
  "snow": {
-  "checked": 1798337651980,
+  "checked": 1798348521449,
   "Mt Bachelor (mid-mountain)": {
    "at": 1798255723956,
    "inches": 11
