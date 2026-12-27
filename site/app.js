@@ -1744,7 +1744,8 @@ function roadScore0() {
   const hrs = (F.hours || []).slice(0, 3);
   let s = null, est = false;
   if (F.closureNearby) return { s: 10, why: [`Closure reported nearby: ${F.closureNearby.slice(0, 140)}`], est: false };
-  if (r && (r.pave || r.text)) {
+  // DriveBC lists events, not road conditions: no closure there says nothing about snow or ice, so use the forecast
+  if (r && (r.pave || r.text) && !(r.src === 'DriveBC' && r.g !== 4)) {
     const pave = String(r.pave || '').toLowerCase(), rule = String(r.text || '').toLowerCase(), g = r.g;
     if (r.paveFrom) why.push(`No pavement report for this segment, so using the nearest crew report on the same highway: ${r.paveFrom.name}, ${r.paveFrom.mi} mi away, ${ago(r.paveFrom.at)}.`);
     if (g === 4 || /\bclosed\b/.test(pave)) return { s: 10, why: ['The road is reported closed.'], est: false };
@@ -3047,6 +3048,10 @@ function summarize(p) {
   else if (road?.g === 2 || snow24 >= 1 || wintry.length || nowH?.type === 'snow') { lvl = 2; head = 'Go prepared. Carry chains or have traction tires.'; }
   else if (road || hrs.length) { lvl = 1; head = 'Good. Normal driving for now.'; }
   else { lvl = 0; head = 'Not enough data for a summary here.'; }
+  // the headline never sounds better than the rating under it
+  const rs = roadScore()?.s ?? 0;
+  if (rs >= 8 && lvl && lvl < 3) { lvl = 3; head = 'Hard driving. Expect snow or ice on the road, and carry chains.'; }
+  else if (rs >= 4 && lvl === 1) { lvl = 2; head = 'Go prepared. Snow or ice on the road is likely.'; }
   if (lvl && lvl < 3 && (snow48 >= 6 || snow24 >= 6)) {
     lvl = 3;
     const soon = !firstSnow || firstSnow.t - Date.now() < 3 * 3600e3;
