@@ -945,3 +945,6 @@ body[data-view=map3d].m3full .side{display:none}body[data-view=map3d].m3full .ap
   .m3low{max-width:calc(100% - 20px)}.m3low.m3land{width:172px}.m3land svg{width:112px}
 }
 @media(max-height:500px){body[data-view=map3d] .m3rail>div:last-child{display:none}.m3foot{grid-template-columns:176px minmax(0,1fr)}.m3foot .m3info div{font-size:11.5px;line-height:1.35}.m3chart{height:96px}.m3bar{height:40px}.m3low p:not(.m3nums):not(.m3ends){display:none}}
+.m3dp{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;align-items:baseline;margin:0 0 5px;font-size:12.5px;line-height:1.3}.m3dp>b{font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}.m3dp small{display:block;color:#b9c2ce;font-size:11.5px}.m3sub{margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.14)}#m3total .m3ramp{margin-top:8px}
+@media(max-width:760px){#m3days:not([hidden])~#m3model{left:calc(var(--gp) + 205px)}}
+@media(max-width:760px){#m3total{max-height:52%;overflow-y:auto}.m3dp{margin-bottom:3px}.m3dp small{font-size:11px}}

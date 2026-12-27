@@ -21,6 +21,9 @@ window.Pass3D = function Pass3D(A) {
 
   // new snow, inches → color; steepness, degrees → color; direction → color
   const SNOW = [[0.1, 223, 233, 251], [1, 185, 208, 251], [2, 143, 178, 250], [4, 109, 147, 245], [6, 99, 118, 234], [10, 106, 85, 214], [14, 138, 63, 200], [20, 179, 47, 174], [30, 217, 39, 104], [40, 236, 75, 52], [50, 245, 138, 42], [60, 247, 207, 53], [80, 88, 214, 106]];
+  // snow on the ground, inches → color
+  const DEEP = [[0.5, 223, 233, 251], [2, 185, 208, 251], [4, 143, 178, 250], [10, 109, 147, 245], [20, 99, 100, 230], [40, 118, 74, 208], [60, 150, 54, 192], [100, 204, 44, 140], [200, 232, 70, 60]];
+  const RESORT = { hoodoo: [44.4087, -121.8706], timberline: [45.3311, -121.711], willamette: [43.5966, -122.0336], summit: [47.4245, -121.4165] };
   const STEEP = [[0, 62, 92, 224], [5, 72, 190, 98], [15, 214, 206, 62], [25, 247, 158, 40], [30, 246, 104, 32], [35, 222, 28, 40], [45, 200, 34, 130], [55, 140, 60, 200], [65, 60, 34, 120]];
   const FACE = [[58, 84, 230], [52, 188, 224], [64, 198, 92], [186, 222, 44], [255, 196, 32], [255, 112, 32], [226, 28, 110], [146, 56, 208]];
 
@@ -38,7 +41,7 @@ window.Pass3D = function Pass3D(A) {
       return `<path d="M${f(14, a)}L${f(48, a)}A48 48 0 0 1 ${f(48, b)}L${f(14, b)}A14 14 0 0 0 ${f(14, a)}z" fill="rgb(${FACE[i]})"/><text x="${50 + 34 * Math.cos(m)}" y="${50 + 34 * Math.sin(m) + 3.5}">${C8[i]}</text>`; };
     $('m3stage').innerHTML = `<div id="m3map"></div>
       <div class="m3tl"><button type="button" class="m3pill" id="m3place" aria-haspopup="true"><span></span><i>▾</i></button><button type="button" class="m3round" id="m3full" aria-label="Full screen" title="Full screen">${ic(I.full)}</button><button type="button" class="m3round" id="m3orbit" aria-label="Circle around" title="Circle around" aria-pressed="false">${ic(I.orbit)}</button></div>
-      <div class="m3tr"><span class="m3seg" id="m3days" hidden><button type="button" data-d="3">3d</button><button type="button" data-d="5">5d</button><button type="button" data-d="7">7d</button></span>
+      <div class="m3tr"><span class="m3seg" id="m3days" hidden><button type="button" data-d="0">Depth</button><button type="button" data-d="3">3d</button><button type="button" data-d="5">5d</button><button type="button" data-d="7">7d</button></span>
         <span class="m3seg" id="m3kind" hidden><button type="button" data-k="slope">Steepness</button><button type="button" data-k="aspect">Direction</button></span>
         <span class="m3seg" id="m3mode"><button type="button" data-m="hour">Hourly</button><button type="button" data-m="total">Total</button><button type="button" data-m="land">Slopes</button></span>
         <button type="button" class="m3pill" id="m3model" aria-haspopup="true"><span></span><i>▾</i></button><button type="button" class="m3round" id="m3gear" aria-label="Map options" title="Map options">${ic(I.gear)}</button></div>
@@ -259,12 +262,14 @@ window.Pass3D = function Pass3D(A) {
       slope: { type: 'raster', tileSize: 256, minzoom: 10, maxzoom: DEMZ, tiles: ['m3://slope/{z}/{x}/{y}'] }, aspect: { type: 'raster', tileSize: 256, minzoom: 10, maxzoom: DEMZ, tiles: ['m3://aspect/{z}/{x}/{y}'] },
       contours: { type: 'vector', tiles: [dem.contourProtocolUrl({ ...ft, contourLayer: 'c', elevationKey: 'ele', levelKey: 'level', overzoom: 1 })], maxzoom: 15 },
       osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
+      deep: { type: 'image', url: BLANK, coordinates: [[-1, 1], [1, 1], [1, -1], [-1, -1]] },
       fine: { type: 'image', url: BLANK, coordinates: [[-1, 1], [1, 1], [1, -1], [-1, -1]] },
       lifts: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }, peaks: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': '#4c5a52' } },
       { ...flat('sat2', 'sat2', { 'raster-saturation': -0.05 }), layout: off }, flat('sat', 'sat', { 'raster-contrast': 0.06 }), { ...flat('topo', 'topo'), layout: off },
       { id: 'cover', type: 'color-relief', source: 'shade', paint: { 'color-relief-color': ['interpolate', ['linear'], ['elevation'], 0, 'rgba(230,238,250,0)', 9000, 'rgba(230,238,250,0)'] } },
+      { id: 'deep', type: 'raster', source: 'deep', paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 300 }, 'raster-fade-duration': 0 } },
       { id: 'water', type: 'fill', source: 'osm', 'source-layer': 'water', paint: { 'fill-color': '#2c4964', 'fill-opacity': 0 } },
       { ...flat('slope', 'slope', { 'raster-opacity': 0.86 }), layout: off }, { ...flat('aspect', 'aspect', { 'raster-opacity': 0.8 }), layout: off },
       { id: 'hills', type: 'hillshade', source: 'shade', paint: { 'hillshade-exaggeration': 0.3, 'hillshade-illumination-anchor': 'map', 'hillshade-shadow-color': '#0d2468', 'hillshade-accent-color': '#1b3a8c', 'hillshade-highlight-color': 'rgba(255,255,255,.75)' } },
@@ -320,12 +325,12 @@ window.Pass3D = function Pass3D(A) {
       m.on('styleimagemissing', () => {}); const stem = () => { if (m.hasImage('stem')) return; const cv = document.createElement('canvas'); cv.width = 14; cv.height = 76; const g = cv.getContext('2d'); g.strokeStyle = g.fillStyle = 'rgba(255,255,255,.92)'; g.lineWidth = 2; g.beginPath(); g.moveTo(7, 2); g.lineTo(7, 68); g.stroke(); g.beginPath(); g.arc(7, 70, 4, 0, 7); g.fill(); m.addImage('stem', g.getImageData(0, 0, 14, 76), { pixelRatio: 2 }); }; m.on('style.load', stem);
       m.on('load', () => { stem();
         m.addLayer(skyLayer, 'bg'); m.addLayer(lifts3, 'contourlab'); m.addLayer(flakes);
-        S.ready = true; S.hour = -1; read(); apply(); pictures(p); paint(true); drawLifts(true).then(pills); loop();
+        S.ready = true; S.hour = -1; read(); apply(); groundSnow(); pictures(p); paint(true); drawLifts(true).then(pills); loop();
         const go = () => { if (S.shown) return; S.shown = true; msg(''); if (!calm()) m.easeTo({ ...S.home, duration: 2600, easing: (t) => 1 - (1 - t) ** 3 }); }; m.once('idle', go); setTimeout(go, 5000);
         let tries = 0; const roads = () => { if (m.getSource('osm')?.tiles) return; if (tries++ < 3) { m.getSource('osm')?.setUrl('https://tiles.openfreemap.org/planet'); setTimeout(roads, 6000); } else peaksHere(); }; setTimeout(roads, 4000); // roads and names come from a free service: ask again, then make do
         document.querySelector('#m3map .maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
       });
-      m.on('moveend', () => { if (S.ready) drawLifts(); }); m.on('rotate', () => { $('m3needle').style.transform = `rotate(${-m.getBearing()}deg)`; });
+      m.on('moveend', () => { if (S.ready) { drawLifts(); if (S.mode === 'total' && !S.days) deepMap(); } }); m.on('rotate', () => { $('m3needle').style.transform = `rotate(${-m.getBearing()}deg)`; });
       for (const e of ['mousedown', 'touchstart', 'wheel']) m.on(e, () => orbit(false));
       m.on('mousemove', (e) => { S.probe = e.point; }); m.on('click', (e) => { if (S.pin) { S.pin = false; m.getCanvas().style.cursor = ''; const { lat, lng } = e.lngLat; A.go({ id: `@${lat.toFixed(4)},${lng.toFixed(4)}`, name: 'Dropped pin', sub: `${lat.toFixed(3)}, ${lng.toFixed(3)}`, lat: +lat.toFixed(4), lon: +lng.toFixed(4) }); return; } S.probe = e.point; });
       new ResizeObserver(() => { if (A.on()) { m.resize(); chart(); } }).observe($('m3stage'));
@@ -336,7 +341,7 @@ window.Pass3D = function Pass3D(A) {
     S.place = p.id; S.since = performance.now(); S.hs = []; S.x = S.to = 0; stop(); clearProbe(); S.model = 'nws'; S.modelHs = null; head();
     const h = await home(p); if (S.place !== p.id) return; S.home = h; S.light = h.bearing - 62; S.hour = -1; read(); const c = S.map.getCenter(), far = km(c.lat, c.lng, h.center[1], h.center[0]);
     if (far > 60 || calm()) S.map.jumpTo(h); else S.map.flyTo({ ...h, duration: 2600 });
-    if (S.ready) { pictures(p); S.map.setPaintProperty('hills', 'hillshade-illumination-direction', (S.light + 360) % 360); drawLifts(true).then(pills); hours(); }
+    if (S.ready) { pictures(p); S.map.setPaintProperty('hills', 'hillshade-illumination-direction', (S.light + 360) % 360); drawLifts(true).then(pills); hours(); groundSnow(); }
   }
   // US pictures come from USGS; elsewhere use the Sentinel-2 mosaic
   async function pictures(p) {
@@ -356,6 +361,47 @@ window.Pass3D = function Pass3D(A) {
     for (let y = 0, i = 0; y < n; y++) { const fy = clamp(((y + 0.5) * G) / n - 0.5, 0, G - 1.001), j = fy | 0, v = fy - j; for (let x = 0; x < n; x++, i += 4) { const fx = clamp(((x + 0.5) * G) / n - 0.5, 0, G - 1.001), q = fx | 0, u = fx - q, k = j * G + q;
       const t = a[i] - (sum[k] * (1 - u) * (1 - v) + sum[k + 1] * u * (1 - v) + sum[k + G] * (1 - u) * v + sum[k + G + 1] * u * v), e = Math.min(1, Math.min(x, y, n - x, n - y) / (n * 0.09)), o = Math.min(190, Math.max(0, Math.abs(t) - 2) * 3.4) * e; a[i] = t < 0 ? 24 : 255; a[i + 1] = t < 0 ? 44 : 255; a[i + 2] = t < 0 ? 104 : 255; a[i + 3] = t < 0 ? o : o * 0.8; } }
     g.putImageData(d, 0, 0); const blob = await new Promise((ok) => cv.toBlob(ok)); if (S.place !== p.id) return; const [x, y] = merc(...at), c = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([i, j]) => back(x + i * FINE, y + j * FINE)), old = S.fineUrl; S.fineUrl = URL.createObjectURL(blob); S.map.getSource('fine').updateImage({ url: S.fineUrl, coordinates: c }); if (old) setTimeout(() => URL.revokeObjectURL(old), 3000); S.fine = true; paint();
+  }
+  // ---------- snow on the ground now ----------
+  // the ski area's own report first, then a snow sensor, then NOAA's daily estimate (SNODAS, about half-mile squares)
+  // the site keeps a daily copy cut in 2-degree tiles: 240 x 240 cells, each pixel is inches, 255 = no data
+  let deepIx = null; const deepTiles = new Map();
+  function deepTile(tx, ty) {
+    const k = `${tx}_${ty}`; let c = deepTiles.get(k); if (c) return c; c = { px: undefined }; deepTiles.set(k, c);
+    c.p = (async () => { deepIx ||= A.cached('depthix', 36e5, () => A.getJSON('data/depth/index.json')); const ix = await deepIx; S.deepDate = ix.date; if (!(k in ix.tiles)) { c.px = null; return; } if (!ix.tiles[k]) { c.px = new Uint8Array(57600); return; }
+      const res = await fetch(`data/depth/${k}.png?d=${ix.date}`); if (!res.ok) throw new Error('depth'); const im = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), cv = document.createElement('canvas'); cv.width = cv.height = 240; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const a = g.getImageData(0, 0, 240, 240).data, o = new Uint8Array(57600); for (let i = 0; i < 57600; i++) o[i] = a[i * 4]; c.px = o; })().catch(() => { deepTiles.delete(k); deepIx = null; });
+    return c;
+  }
+  function deepAt(lon, lat) { // {v: inches, null = no estimate, undefined = still loading}
+    const x = (lon + 180) / 2, y = (90 - lat) / 2, c = deepTile(Math.floor(x), Math.floor(y)), q = c.px?.[Math.floor((y % 1) * 240) * 240 + Math.floor((x % 1) * 240)]; return { v: c.px === undefined ? undefined : c.px === null || q === 255 ? null : q, p: c.p };
+  }
+  async function groundSnow() {
+    const p = A.place(), g = { p: p.id, rep: null, near: null, est: null }, at = S.base?.at || [p.lon, p.lat], c = deepAt(...at);
+    try { const rs = (await A.cached('ski', 6e5, () => A.getJSON('data/ski.json'))).resorts || [], d = (x) => (x.place === p.id ? 0 : RESORT[x.id] ? km(p.lat, p.lon, ...RESORT[x.id]) : 99), b = rs.filter((x) => x.base != null).sort((x, y) => d(x) - d(y))[0]; if (b && d(b) < 7) g.near = b; if (b && d(b) < 2.5) g.rep = b; } catch { /* no reports */ }
+    await c.p; if (A.place() !== p) return; g.est = deepAt(...at).v ?? null; S.deep = g; S.hour = -1; read(); if (S.mode === 'total') total();
+  }
+  const sensor = () => { const s = A.F().snotel; return s && s.depth != null && !s.depthBad ? s : null; };
+  function onGround() { const g = S.deep?.p === A.place()?.id ? S.deep : null, s = sensor(); if (g?.rep) return fSnow(g.rep.base); if (s && !s.far) return fSnow(s.depth); return g?.est != null ? `about ${fDeep(g.est)}` : null; }
+  const fDeep = (i) => (metric() ? `${Math.round(i * 2.54)} cm` : i < 1 ? 'under 1 in' : `${Math.round(i)} in`);
+  function groundRows() {
+    const g = S.deep?.p === A.place()?.id ? S.deep : null, s = sensor(), out = [], row = (v, what, how) => out.push(`<div class="m3dp"><b>${v}</b><span>${what}<small>${how}</small></span></div>`);
+    if (g?.near) { const x = g.near; row(fSnow(x.base), esc(x.baseAt && !/^[\d,]/.test(x.baseAt) ? x.baseAt : x.name) + (/^[\d,]/.test(x.baseAt || '') ? `, ${esc(x.baseAt)}` : ''), `ski area report${x.at ? `, ${esc(A.ago(x.at))}` : ', no time given'}${x.stale ? ', older copy' : ''}`); const more = (x.areas || []).filter((a) => a.base != null && a.name !== x.baseAt); if (more.length) row(fSnow(Math.max(...more.map((a) => a.base))), esc(more.reduce((a, b) => (b.base > a.base ? b : a)).name), 'deepest spot in the same report'); }
+    if (s) row(fSnow(s.depth), `${esc(s.name.replace(/ \(daily report\)$/, ''))}, ${fElev(s.elev)}`, `measured${s.daily ? ' by a daily observer' : ' by a snow sensor'}${s.far ? ', farther away' : ''}`);
+    if (g?.est != null) row(`~${fDeep(g.est)}`, S.base ? 'Bottom of the lifts' : 'Right here', 'NOAA daily estimate');
+    return out.join('') || `<p class="m3dim">${g ? 'No snow depth reports here.' : 'Reading the snow depth…'}</p>`;
+  }
+  // color the land by NOAA's estimate
+  let deepJob = 0; const DEEPR = 75000;
+  async function deepMap() {
+    const c = S.map.getCenter(); if (S.deepAt && km(c.lat, c.lng, ...S.deepAt) < 18) return; const job = ++deepJob, [x, y] = merc(c.lng, c.lat), N = 800, [w0, n0] = back(x - DEEPR, y + DEEPR), [e0, s0] = back(x + DEEPR, y - DEEPR), wait = [];
+    for (let tx = Math.floor((w0 + 180) / 2 - 0.01); tx <= Math.floor((e0 + 180) / 2 + 0.01); tx++) for (let ty = Math.floor((90 - n0) / 2 - 0.01); ty <= Math.floor((90 - s0) / 2 + 0.01); ty++) wait.push(deepTile(tx, ty));
+    await Promise.all(wait.map((t) => t.p)); if (job !== deepJob) return; S.deepBad = !wait.some((t) => t.px); if (S.deepBad) { total(); return; }
+    const cell = (i, j) => { const t = deepTiles.get(`${Math.floor(i / 240)}_${Math.floor(j / 240)}`)?.px; const v = t ? t[(j % 240) * 240 + (i % 240)] : 255; return v === 255 ? 0 : v; };
+    const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), o = g.createImageData(N, N), d = o.data, X = Array.from({ length: N }, (_, i) => (back(x - DEEPR + ((i + 0.5) / N) * 2 * DEEPR, y)[0] + 180) * 120 - 0.5);
+    for (let j = 0; j < N; j++) { const fy = (90 - back(x, y + DEEPR - ((j + 0.5) / N) * 2 * DEEPR)[1]) * 120 - 0.5, y0 = Math.floor(fy), v = fy - y0; let was = -1, a = 0, b = 0, e = 0, f = 0;
+      for (let i = 0; i < N; i++) { const x0 = Math.floor(X[i]), u = X[i] - x0; if (x0 !== was) { was = x0; a = cell(x0, y0); b = cell(x0 + 1, y0); e = cell(x0, y0 + 1); f = cell(x0 + 1, y0 + 1); } const q = a * (1 - u) * (1 - v) + b * u * (1 - v) + e * (1 - u) * v + f * u * v; let z = null; for (const t of DEEP) if (q >= t[0]) z = t; if (!z) continue;
+        const w = (j * N + i) * 4; d[w] = z[1]; d[w + 1] = z[2]; d[w + 2] = z[3]; d[w + 3] = 242 * Math.min(1, Math.min(i, j, N - i, N - j) / 50); } }
+    g.putImageData(o, 0, 0); const blob = await new Promise((ok) => cv.toBlob(ok)); if (job !== deepJob) return; const old = S.deepUrl; S.deepUrl = URL.createObjectURL(blob); S.deepAt = [c.lat, c.lng]; S.map.getSource('deep').updateImage({ url: S.deepUrl, coordinates: [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([i, j]) => back(x + i * DEEPR, y + j * DEEPR)) }); if (old) setTimeout(() => URL.revokeObjectURL(old), 3000); paint(); total();
   }
   function peaksHere() { const s = S.map?.getSource('peaks'); if (s && !S.pk) { S.pk = true; s.setData({ type: 'FeatureCollection', features: A.PEAKS.map((k) => ({ type: 'Feature', properties: { name: k[0], e: metric() ? Math.round(k[3] * 0.3048) : k[3], ele: k[3] }, geometry: { type: 'Point', coordinates: [k[2], k[1]] } })) }); } }
 
@@ -415,12 +461,13 @@ window.Pass3D = function Pass3D(A) {
       for (let e = 0; e <= 15000; e += 500) { if (lv != null && !line && e > lv - half - 8) cut(); put(e, col(e, lv != null && e > lv)); }
       const q = st.join(); if (q !== S._cover) { S._cover = q; m.setPaintProperty('cover', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...st], { validate: false }); }
       snowy = Math.max(eye + 900 > (lv ?? 1e9) ? now : 0, fresh(lerp(got(clamp(Math.round((eye + 900) / 500), 0, 30)), 0, 0)));
-    } else if (S.mode === 'total' && S.hs.length) {
+    } else if (S.mode === 'total' && S.days && S.hs.length) {
       const n = S.hs.filter((h) => h.t < Date.now() + S.days * 864e5).length, st = [], c = (v) => { let k = null; for (const r of SNOW) if (v >= r[0]) k = r; return k ? `rgba(${k.slice(1)},.95)` : NO; }; let was = null, wv = 0;
       for (let e = 0; e <= 15000; e += 50) { const k = Math.min(e / 500, 29.99), a = Math.floor(k), v = lerp(S.cum[a][n], S.cum[a + 1][n], k - a), q = c(v); if (q !== was) { if (was != null) st.push((e - 1) / 3.28084, was); st.push(e / 3.28084 + 0.01, q); was = q; } wv = v; }
       if (st.length < 4) st.push(15000 / 3.28084, was); void wv; const q = st.join(); if (q !== S._cover) { S._cover = q; m.setPaintProperty('cover', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...st], { validate: false }); } snowy = 1;
     } else if (S._cover !== 'no') { S._cover = 'no'; m.setPaintProperty('cover', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], 0, NO, 9000, NO], { validate: false }); }
     say('hills', 'hills', 'hillshade-exaggeration', Math.round((S.mode === 'land' ? 0.3 : lerp(0.28, 0.85, snowy)) * 20) / 20);
+    const dp = S.mode === 'total' && !S.days && !!S.deepAt; if (dp) snowy = 1; say('deep', 'deep', 'raster-opacity', dp ? 0.95 : 0);
     say('fine', 'fine', 'raster-opacity', !S.fine || O.topo ? 0 : S.mode === 'land' ? 0.3 : Math.round(lerp(0.35, 0.95, snowy) * 10) / 10);
     say('road', 'road', 'line-opacity', Math.round((S.mode === 'hour' ? lerp(0.5, 1, L.day) : 1) * 20) / 20);
     say('water', 'water', 'fill-opacity', S.mode === 'land' ? 0 : Math.round(snowy * 16) / 20);
@@ -446,14 +493,14 @@ window.Pass3D = function Pass3D(A) {
   const clearProbe = () => { S.probe = null; pin('probe', 'probe', null); };
   let probeAt = 0;
   function probe(now) { // what's under the pointer (or the last tap)
-    if (!S.probe || now - probeAt < 90 || !S.ready) return; probeAt = now; const q = S.probe, m = S.map, tr = m.transform, f = Math.tan((tr.fov * RAD) / 2), y = 1 - (2 * q.y) / tr.height, pt = m.getPitch() * RAD;
+    if (!S.probe || now - probeAt < (S.mode === 'total' ? 160 : 90) || !S.ready) return; probeAt = now; const q = S.probe, m = S.map, tr = m.transform, f = Math.tan((tr.fov * RAD) / 2), y = 1 - (2 * q.y) / tr.height, pt = m.getPitch() * RAD;
     if (-Math.cos(pt) + y * f * Math.sin(pt) > -0.012) return; // that's the sky
     let ll; try { ll = m.unproject(q); } catch { return; } const g = ground(ll.lng, ll.lat); if (!g) { S.probeWait = true; return; } S.probe = null; S.at = { ll: [ll.lng, ll.lat], ...g }; showProbe();
   }
   function showProbe() {
     if (!S.at || !S.ready) return; const g = S.at, ft = g.m * 3.28084, e = fElev(ft); let t = '';
     if (S.mode === 'land') t = S.slope === 'slope' ? `${Math.round(g.deg)}° · ${e}` : g.deg < 5 ? `Flat · ${e}` : `${C16[Math.round(g.face / 22.5) % 16]} facing · ${e}`;
-    else if (S.hs.length && S.mode === 'total') t = `❄ ${fSnow(sumTo(ft))} · ${e}`;
+    else if (S.mode === 'total') { const c = deepAt(...g.ll), w = S.days && S.hs.length ? `❄ ${fSnow(sumTo(ft))} new · ` : ''; t = `${w}${c.v === undefined ? '' : c.v == null ? (w ? '' : 'No estimate · ') : `~${fDeep(c.v)} on the ground · `}${e}`; if (c.v === undefined) c.p.then(() => { if (S.at === g && S.mode === 'total' && deepAt(...g.ll).v !== undefined) showProbe(); }); }
     else if (S.hs.length) { const h = S.hs[Math.round(S.x)], a = amountAt(h, ft), f = tempAt(ft); t = `${a >= 0.05 ? `❄ ${fSnow(a)}/h · ` : ''}${f != null ? `${fTemp(f)} · ` : ''}${e}`; }
     pin('probe', 'probe', t ? g.ll : null, t && `<span>${t}</span><i></i>`);
   }
@@ -463,13 +510,13 @@ window.Pass3D = function Pass3D(A) {
   function head() {
     if (!$('m3mode')) return; const on = (id, k, v) => $(id).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[k] === String(v))));
     on('m3mode', 'm', S.mode); on('m3days', 'd', S.days); on('m3kind', 'k', S.slope); $('m3days').hidden = S.mode !== 'total'; $('m3kind').hidden = S.mode !== 'land'; $('m3hour').hidden = S.mode !== 'hour'; $('m3total').hidden = S.mode !== 'total';
-    $('m3steep').hidden = !(S.mode === 'land' && S.slope === 'slope'); $('m3face').hidden = !(S.mode === 'land' && S.slope === 'aspect'); $('m3model').hidden = S.mode === 'land'; $('m3model').firstElementChild.textContent = S.model === 'nws' ? (!A.F().allHours?.length ? 'Forecast' : A.F().allHours[0].grid ? 'NWS' : 'Best model') : A.MODELS.find((m) => m.k === S.model).n.replace(/ \(.*/, '');
+    $('m3steep').hidden = !(S.mode === 'land' && S.slope === 'slope'); $('m3face').hidden = !(S.mode === 'land' && S.slope === 'aspect'); $('m3model').hidden = S.mode === 'land' || (S.mode === 'total' && !S.days); $('m3model').firstElementChild.textContent = S.model === 'nws' ? (!A.F().allHours?.length ? 'Forecast' : A.F().allHours[0].grid ? 'NWS' : 'Best model') : A.MODELS.find((m) => m.k === S.model).n.replace(/ \(.*/, '');
   }
   function read() {
     const i = Math.round(S.x), h = S.hs[i]; if (S.hour === i && h) return; S.hour = i;
     if (!h) { $('m3read').innerHTML = `<b>${performance.now() - (S.since || 0) > 24000 ? "The forecast didn't load. Try another model, or come back in a bit." : 'Reading the forecast…'}</b>`; clearTimeout(S.wait); if (performance.now() - (S.since || 0) <= 24000) S.wait = setTimeout(() => { if (!S.hs.length) read(); }, 25000); $('m3when').textContent = ''; return; }
     const F = A.F(), el = F.elev, row = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`, dash = '–', rain = h.type === 'dry' || h.type === 'snow' ? 0 : h.qpf || 0, top = S.top && tempAt(S.top.ft);
-    $('m3read').innerHTML = `<b class="m3h">Selected hour</b>${S.top ? row('Top', top == null ? dash : `about ${fTemp(top)}`) : ''}${row(S.top ? 'Base area' : 'Here', h.temp == null ? dash : fTemp(h.temp))}${row('Freezing level', h.fz == null ? dash : h.level != null && h.fz < h.level ? 'near snow level' : fElev(h.fz))}${row('Snow level', h.level == null ? dash : fElev(h.level))}${row('Snow (1 h)', fSnow(h.snow || 0))}${row('Rain (1 h)', fRain(rain))}${row('Wind', h.wind == null ? dash : `${fWind(h.wind)} ${h.dir == null ? '' : C8[Math.round(h.dir / 45) % 8]}`)}${row('Gusts', h.gust == null ? dash : fWind(h.gust))}`; void el;
+    $('m3read').innerHTML = `<b class="m3h">Selected hour</b>${S.top ? row('Top', top == null ? dash : `about ${fTemp(top)}`) : ''}${row(S.top ? 'Base area' : 'Here', h.temp == null ? dash : fTemp(h.temp))}${row('Freezing level', h.fz == null ? dash : h.level != null && h.fz < h.level ? 'near snow level' : fElev(h.fz))}${row('Snow level', h.level == null ? dash : fElev(h.level))}${row('Snow (1 h)', fSnow(h.snow || 0))}${row('Rain (1 h)', fRain(rain))}${onGround() ? row('On the ground', onGround()) : ''}${row('Wind', h.wind == null ? dash : `${fWind(h.wind)} ${h.dir == null ? '' : C8[Math.round(h.dir / 45) % 8]}`)}${row('Gusts', h.gust == null ? dash : fWind(h.gust))}`; void el;
     const w = A.fmtIn(h.t, F.tz, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric' }); $('m3when').textContent = w; $('m3range').setAttribute('aria-valuetext', w); showProbe();
   }
   function chart() {
@@ -484,10 +531,12 @@ window.Pass3D = function Pass3D(A) {
     const t = g.querySelectorAll('text'), a = x < 46 ? 'start' : x > S.cx.W - 46 ? 'end' : 'middle'; t[0].textContent = lv == null ? '' : fElev(lv); t[1].textContent = h.snow >= 0.05 ? `${fSnow(h.snow)}/h` : ''; for (const q of t) q.style.textAnchor = a;
   }
   function total() {
-    const hs = S.hs, end = Date.now() + S.days * 864e5, box = $('m3total'); if (!hs.length) { box.innerHTML = '<b>Reading the forecast…</b>'; return; }
+    const hs = S.hs, end = Date.now() + S.days * 864e5, box = $('m3total'), unit = metric() ? ' (cm)' : ' (inches)', scale = (l) => `<div class="m3ramp">${l.map(([, c]) => `<i style="flex:1;background:rgb(${c})"></i>`).join('')}</div><p class="m3nums">${l.map(([v]) => `<span>${metric() ? Math.round(v * 2.54) : v < 1 ? 0 : v}</span>`).join('')}</p>`;
+    if (!S.days) { if (S.ready) deepMap(); box.innerHTML = `<b class="m3h">Snow on the ground now${unit}</b>${groundRows()}${scale(DEEP.map(([v, ...c]) => [v, c]))}<p class="m3dim">${S.deepBad ? "No NOAA depth map here right now." : `Colors are NOAA's daily estimate${S.deepDate ? ` (${new Date(`${S.deepDate}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })})` : ''}, in half-mile squares. It can read far too low on steep summits.`}</p>`; return; }
+    if (!hs.length) { box.innerHTML = '<b>Reading the forecast…</b>'; return; }
     const el = A.F().elev, last = hs[hs.length - 1].t, hi = S.top?.ft ?? (el ?? 4000) + 2000, lo = S.base?.ft ?? el ?? 4000, a = sumTo(hi), b = sumTo(lo);
-    box.innerHTML = `<b class="m3h">New snow, next ${S.days} days${metric() ? ' (cm)' : ' (inches)'}</b><p>${S.top ? `${fSnow(a)} at the top, ${fSnow(b)} at the base` : `${fSnow(b)} here, ${fSnow(a)} at ${fElev(hi)}`}${last < end - 5 * 3600e3 ? `. The forecast ends ${esc(A.fmtIn(last, A.F().tz, { weekday: 'long' }))}` : ''}</p>
-      <div class="m3ramp">${SNOW.map(([, ...c]) => `<i style="flex:1;background:rgb(${c})"></i>`).join('')}</div><p class="m3nums">${SNOW.map(([v]) => `<span>${metric() ? Math.round(v * 2.54) : v < 1 ? 0 : v}</span>`).join('')}</p><p class="m3dim">High ground often gets more: only the snow level changes with height here.</p>`;
+    box.innerHTML = `<b class="m3h">New snow, next ${S.days} days${unit}</b><p>${S.top ? `${fSnow(a)} at the top of the lifts, ${fSnow(b)} at the bottom` : `${fSnow(b)} here, ${fSnow(a)} at ${fElev(hi)}`}${last < end - 5 * 3600e3 ? `. The forecast ends ${esc(A.fmtIn(last, A.F().tz, { weekday: 'long' }))}` : ''}</p>${scale(SNOW.map(([v, ...c]) => [v, c]))}<p class="m3dim">High ground often gets more: only the snow level changes with height here.</p>
+      <b class="m3h m3sub">Already on the ground</b>${groundRows()}`;
   }
 
   // ---------- controls ----------
@@ -549,5 +598,5 @@ window.Pass3D = function Pass3D(A) {
   let chip = 0;
   function moved(now, end) { cursor(); read(); if (end || now - lastPaint > (S.q > 1 && !phone() ? 24 : 55)) paint(); if (end || now - chip > 180) { chip = now; pills(); showProbe(); } }
   window.__m3shade = shade;
-  return { open, hours, close: () => { stop(); document.body.classList.remove('m3full'); } };
+  return { open, hours, ground: () => { if (S.ready) groundSnow(); }, close: () => { stop(); document.body.classList.remove('m3full'); } };
 };

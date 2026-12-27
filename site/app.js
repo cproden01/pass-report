@@ -1332,7 +1332,7 @@ async function loadAcis(p, t) {
     if (!st.length) { set('s-obs', none); return; }
     const b = st[0];
     const far = b.d > 8 || Math.abs(b.dE) > 600 ? `${Math.round(b.d * 0.621)} mi away and ${Math.abs(b.dE).toLocaleString()} ft ${b.dE > 0 ? 'higher' : 'lower'} than this spot, so it is only a rough guide` : '';
-    F.snotel = { far, name: `${b.n} (daily report)`, elev: b.e, depth: b.depth, d24: b.new24, d72: b.new72, temp: null, at: b.at, daily: true };
+    F.snotel = { far, name: `${b.n} (daily report)`, elev: b.e, depth: b.depth, d24: b.new24, d72: b.new72, temp: null, at: b.at, daily: true }; pass3d?.ground();
     srcNote(`Daily snow report, ${b.n} (NWS co-op / CoCoRaHS via ACIS)`, null, `Morning of ${b.at}`);
     const sign = (v) => (v == null ? '–' : `${v} in`);
     set('s-obs', `<div class="obs">
@@ -1404,7 +1404,7 @@ async function loadSnotel(p, t) {
     const far = st.d > 8 || Math.abs(dE) > 600 ? `${Math.round(st.d * 0.621)} mi away and ${Math.abs(dE).toLocaleString()} ft ${dE > 0 ? 'higher' : 'lower'} than this spot, so it is only a rough guide` : '';
     const wch = (h) => { const a = we.length ? back(we, h) : null; return a ? Math.round((we[we.length - 1].value - a.value) * 10) / 10 : null; };
     const c24 = ch(d24, 24), c72 = ch(d72, 72);
-    F.snotel = { far, name: st.n, elev: st.e, depth: last.value, d24: c24, d72: c72, depthBad, w24: wch(24), w72: wch(72), temp: tb.length ? tb[tb.length - 1].value : null, at: last.date };
+    F.snotel = { far, name: st.n, elev: st.e, depth: last.value, d24: c24, d72: c72, depthBad, w24: wch(24), w72: wch(72), temp: tb.length ? tb[tb.length - 1].value : null, at: last.date }; pass3d?.ground();
     // What is falling, measured: the gauge's water over the last 6 hours plus the change in snow depth
     const pr = el('PREC');
     if (pr.length > 6 && st.d < 10 && Math.abs(st.e - (current.elevFt || hero.elevFt || st.e)) <= 600) {
@@ -3121,6 +3121,7 @@ const SOURCES = [
   ['3D map', [
     ['Terrain Tiles', 'the shape of the land, and the steepness and slope direction worked out from it (in the US, mostly USGS 3DEP)', 'https://registry.opendata.aws/terrain-tiles/', null],
     ['OpenStreetMap', 'where the ski lifts are (a saved copy from December 2026)', 'https://www.openstreetmap.org/copyright', null],
+    ['NOAA snow analysis', 'the estimated snow on the ground, made daily (SNODAS)', 'https://www.nohrsc.noaa.gov/', null],
     ['OpenFreeMap', 'roads, towns, lakes and peak names, from OpenStreetMap', 'https://openfreemap.org/', null],
     ['Sentinel-2 cloudless by EOX', 'the pictures on the land outside the US (2020)', 'https://s2maps.eu/', null],
     ['Open-Meteo', 'the freezing level, and the other forecast models you can pick', 'https://open-meteo.com/', null],
@@ -3996,7 +3997,7 @@ let pass3d = null, pass3dJob = null;
 async function draw3d() {
   pass3dJob ||= window.Pass3D ? Promise.resolve() : new Promise((ok, no) => { const j = document.createElement('script'); j.src = `map3d.js?v=${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [])[1] || ''}`; j.onload = ok; j.onerror = () => { pass3dJob = null; j.remove(); no(new Error('map3d')); }; document.head.append(j); });
   try { await pass3dJob; } catch { document.getElementById('m3stage').innerHTML = '<p class="m3fail">Couldn\'t load the 3D map. It needs a connection the first time.</p>'; return; }
-  pass3d ||= window.Pass3D({ place: () => current, F: () => F, on: () => view === 'map3d', omBase: () => P.omBase, SET, store, esc, km, fmtIn, inch, cached, getJSON, hFt, PEAKS, MODELS, go, saved: allPlaces, find: async (q) => (await findPlaces(q)) || [], saveSet: () => store.set('rw.settings', SET) });
+  pass3d ||= window.Pass3D({ place: () => current, F: () => F, on: () => view === 'map3d', omBase: () => P.omBase, SET, store, esc, km, fmtIn, inch, ago, cached, getJSON, hFt, PEAKS, MODELS, go, saved: allPlaces, find: async (q) => (await findPlaces(q)) || [], saveSet: () => store.set('rw.settings', SET) });
   await pass3d.open();
 }
 // ---------- map: NWS warnings, and a quick forecast for any point you tap ----------
