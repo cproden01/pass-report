@@ -502,6 +502,13 @@ async function drawIncidents() {
 // nearest point of a closure's marker or line, in km (coordinates are [lon, lat], nested or not)
 const geoKm = (p, c) => (!Array.isArray(c) ? Infinity : typeof c[0] === 'number' ? km(p.lat, p.lon, c[1], c[0]) : Math.min(Infinity, ...c.map((x) => geoKm(p, x))));
 const CLOSE_KM = 15; // a closure makes this spot "closed" only this near, or on the pass's own highway
+// Crew reports in order for a place: a pass on a named highway takes that highway's report first (within 10 miles), then the
+// nearest. Siskiyou Summit on I-5 is closer to the Mt Ashland ski road's report than to I-5's own.
+function ownRoad(p, dist) {
+  const hw = (String(p.sub || '').match(/\b(I-|US |OR )\d+/) || [''])[0].replace(/^OR /, 'ORE').replace(' ', '');
+  const off = (x) => (hw && x.hwy === hw && dist(x) < 16 ? 0 : 1);
+  return (a, b) => off(a) - off(b) || dist(a) - dist(b);
+}
 async function loadRoads(p, t) {
   const out = [];
   let verdict = null, passRoad = '';
@@ -567,7 +574,7 @@ async function loadRoads(p, t) {
       const have = new Set(cams.map((c) => decodeURIComponent(c.url).split('/').pop().toLowerCase()));
       (d.cams || []).filter((c) => c.lat != null && dist(c) < 13 && !have.has(String(c.f).toLowerCase())).sort((a, b) => dist(a) - dist(b)).slice(0, 8)
         .forEach((c) => cams.push({ title: c.t, url: `https://tripcheck.com/RoadCams/cams/${encodeURIComponent(c.f)}`, src: 'ODOT', page: 'https://tripcheck.com/', pageName: 'TripCheck' }));
-      const reps = d.reports.filter((x) => x.lat != null && dist(x) < 16).sort((a, b) => dist(a) - dist(b));
+      const reps = d.reports.filter((x) => x.lat != null && dist(x) < 16).sort(ownRoad(p, dist));
       const near = reps.filter((x, i) => i === 0 || dist(x) < dist(reps[0]) + 6).slice(0, 3);
       const hwy = (x) => String(x.hwy || '').replace(/^ORE/, 'OR ').replace(/^HWY/, 'Hwy ').replace(/^US(\d)/, 'US $1');
       const nm = (x) => x.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\b(Mt|Smt|Nb|Sb|Eb|Wb|Jct)\b/g, (w) => ({ Mt: 'Mt', Smt: 'Summit', Nb: 'NB', Sb: 'SB', Eb: 'EB', Wb: 'WB', Jct: 'Jct' }[w]));
@@ -700,7 +707,7 @@ async function loadRoads(p, t) {
     try {
       const d = await oregonRoads();
       const dist = (x) => km(p.lat, p.lon, x.lat, x.lon);
-      const near = d.reports.filter((x) => x.lat != null).sort((a, b) => dist(a) - dist(b));
+      const near = d.reports.filter((x) => x.lat != null).sort(ownRoad(p, dist));
       const hw = near[0] && dist(near[0]) < 16 ? near[0].hwy : null;
       const ok = (x) => x.hwy === hw && noRep(x.pavement) && dist(x) < 32 && Date.now() - new Date(x.updated) < 12 * 3600e3;
       const zn = new Set(near[0]?.zones || []);
