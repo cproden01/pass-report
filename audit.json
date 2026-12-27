@@ -1,5 +1,5 @@
 {
- "at": 1798396653250,
+ "at": 1798397128784,
  "checks": 293,
  "problems": [],
  "notes": [],
@@ -16,8 +16,8 @@
   "mthood 2026-12-28: tile 0\", NWS 0.0\"",
   "mthood 2026-12-29: tile 0\", NWS 0.0\"",
   "mthood snow depth: app 70\", SNOTEL 69\"",
-  "snoqualmie 2026-12-27: tile 0.2\", NWS 0.0\"",
-  "snoqualmie 2026-12-28: tile 0\", NWS 0.1\"",
+  "snoqualmie 2026-12-27: tile 0\", NWS 0.0\"",
+  "snoqualmie 2026-12-28: tile 0.1\", NWS 0.1\"",
   "snoqualmie 2026-12-29: tile 0.8\", NWS 0.8\"",
   "snoqualmie snow depth: app 54\", SNOTEL 54\"",
   "willamette rating: page 7, shared 7",
