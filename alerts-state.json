@@ -1,12 +1,12 @@
 {
- "at": 1798432112263,
+ "at": 1798436026454,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Overcast",
    "temp": 30,
-   "roadT": 31.6,
+   "roadT": 31.9,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -28,14 +28,14 @@
    "place": "willamette"
   },
   "Santiam Pass (Hoodoo)": {
-   "pave": "",
+   "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "No Report",
-   "temp": null,
+   "weather": "Overcast",
+   "temp": 33,
    "roadT": null,
    "ice": false,
-   "s": 1,
-   "band": "good",
+   "s": 6,
+   "band": "bad",
    "step": 0,
    "show": 6,
    "place": "hoodoo"
@@ -53,14 +53,14 @@
    "place": ""
   },
   "Government Camp (Mt Hood)": {
-   "pave": "Slush, Snow Pack Breaking Up",
+   "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Clear, no precipitation",
-   "temp": 33,
-   "roadT": 30.6,
-   "ice": true,
-   "s": 5,
-   "band": "fair",
+   "weather": "Overcast",
+   "temp": 32,
+   "roadT": 31.5,
+   "ice": false,
+   "s": 6,
+   "band": "bad",
    "step": 0,
    "show": 6,
    "place": "mthood"
@@ -91,16 +91,16 @@
    "place": "snoqualmie"
   },
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
-   "pave": "",
+   "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "No Report",
-   "temp": null,
+   "weather": "Overcast",
+   "temp": 34,
    "roadT": null,
    "ice": false,
-   "s": 1,
-   "band": "good",
+   "s": 6,
+   "band": "bad",
    "step": 0,
-   "show": 1,
+   "show": 6,
    "place": "hoodoo"
   },
   "Tombstone Pass (US 20)": {
@@ -113,7 +113,7 @@
    "s": 5,
    "band": "fair",
    "step": 0,
-   "show": 6,
+   "show": 5,
    "place": "hoodoo"
   }
  },
@@ -122,7 +122,7 @@
   "Government Camp (Mt Hood)": 1798415707575
  },
  "snow": {
-  "checked": 1798422043950,
+  "checked": 1798436025922,
   "Mt Bachelor (mid-mountain)": {
    "at": 1798255723956,
    "inches": 11
