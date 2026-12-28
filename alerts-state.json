@@ -1,12 +1,12 @@
 {
- "at": 1798457865392,
+ "at": 1798460860629,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
-   "weather": "Overcast",
-   "temp": 30,
-   "roadT": 31.3,
+   "weather": "Partly Cloudy",
+   "temp": 33,
+   "roadT": 31,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -18,7 +18,7 @@
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
-   "temp": 30,
+   "temp": 33,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -56,8 +56,8 @@
    "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
-   "temp": 32,
-   "roadT": 31.6,
+   "temp": 33,
+   "roadT": 30.6,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -91,29 +91,29 @@
    "place": "snoqualmie"
   },
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
-   "pave": "Packed Snow",
-   "rule": "Carry Chains or Traction Tires",
-   "weather": "Overcast",
-   "temp": 34,
-   "roadT": null,
-   "ice": false,
-   "s": 6,
-   "band": "bad",
-   "step": 0,
-   "show": 6,
-   "place": "hoodoo"
-  },
-  "Tombstone Pass (US 20)": {
    "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Partly Cloudy",
-   "temp": 32,
+   "weather": "Overcast",
+   "temp": 33,
    "roadT": null,
    "ice": false,
    "s": 5,
    "band": "fair",
    "step": 0,
    "show": 5,
+   "place": "hoodoo"
+  },
+  "Tombstone Pass (US 20)": {
+   "pave": "Spots of Ice",
+   "rule": "Carry Chains or Traction Tires",
+   "weather": "Partly Cloudy",
+   "temp": 33,
+   "roadT": null,
+   "ice": false,
+   "s": 6,
+   "band": "bad",
+   "step": 0,
+   "show": 6,
    "place": "hoodoo"
   }
  },
@@ -122,7 +122,7 @@
   "Government Camp (Mt Hood)": 1798415707575
  },
  "snow": {
-  "checked": 1798448765697,
+  "checked": 1798460860430,
   "Mt Bachelor (mid-mountain)": {
    "at": 1798448765709,
    "inches": 7
