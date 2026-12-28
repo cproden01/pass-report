@@ -41,6 +41,10 @@ export function cardsAgree() {
   const most = document.querySelector('#s-best [data-most]')?.dataset.most, dayIn = [...document.querySelectorAll('#s-days .day .ds')].map((x) => num(x.textContent, /([\d.]+)″ snow/) ?? 0);
   if (dayIn.length) same('most snow in a day', { 'best days': most == null ? null : +most, tiles: Math.max(...dayIn) });
   never('best days says little or no snow, a day tile has more', /Little or no snow/.test(document.getElementById('s-best')?.textContent || '') && Math.max(0, ...dayIn) >= 0.5);
+  const row = (id) => [...document.querySelectorAll(`#${id} .days .day`)].map((x) => ['.dn', '.dt', '.ds', '.dr'].map((k) => x.querySelector(k)?.textContent.trim()).join(' ')).join(' | ');
+  if (row('s-best') && row('s-days')) same('the days on Today and in best snow days', { today: row('s-days'), best: row('s-best') });
+  const tag = document.querySelector('#s-best .isbest .dn')?.textContent, said = (/Best (?:powder|snow) day: (\w+)/.exec(document.querySelector('#s-best .pwin')?.textContent || '') || [])[1];
+  never(`the Best tag is on ${tag}, the text says ${said}`, (tag || said) && tag !== said);
   // 6. avalanche danger
   same('avalanche danger', { tile: num(tiles, /Avalanche (\d) /), card: num(avy, /^(\d) /) });
   // 7. today's range holds the temperature now

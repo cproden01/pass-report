@@ -968,8 +968,13 @@ body[data-view=map3d].m3full .side{display:none}body[data-view=map3d].m3full .ap
 #devtext[hidden],#devmsg:empty{display:none}
 
 /* Snow report: best snow days */
-.best{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
-.best li{display:grid;grid-template-columns:104px 1fr;gap:4px 14px;padding:7px 0 0;border-top:1px solid var(--line)}
-.best .bd{font-weight:700}
-.best .bt{line-height:1.45}
-@media (max-width:560px){.best li{grid-template-columns:1fr;gap:0}}
+#s-best .day{position:relative;padding-top:14px}
+#s-best .day.isbest{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#s-best .day[aria-pressed=true]{background:light-dark(#dfeae5,#25342d)}
+.btag{position:absolute;top:-9px;left:50%;transform:translateX(-50%);padding:1px 9px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:11.5px;font-weight:800;line-height:1.5}
+#s-best .days{padding:10px 1px 2px}
+.day .df{font-size:12px;line-height:1.25;color:var(--muted);text-align:center}
+.bwhy{margin:0 0 10px;padding-left:20px;line-height:1.5}
+.bwhy li{margin:3px 0}
+.bpick{margin:0 0 12px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;line-height:1.45}
+@media(max-width:600px){.days{grid-template-columns:repeat(7,80px)}#s-best .days{grid-template-columns:repeat(7,86px)}.day .dr{white-space:nowrap}}
