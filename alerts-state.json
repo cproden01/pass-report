@@ -1,5 +1,5 @@
 {
- "at": 1798497143392,
+ "at": 1798500134673,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -57,12 +57,12 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 35,
-   "roadT": 35.6,
+   "roadT": 34,
    "ice": false,
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 4,
+   "show": 6,
    "place": "mthood"
   },
   "US 97 south of Bend": {
@@ -122,13 +122,13 @@
   "Government Camp (Mt Hood)": 1798415707575
  },
  "snow": {
-  "checked": 1798485504140,
+  "checked": 1798500134403,
   "Mt Bachelor (mid-mountain)": {
-   "at": 1798448765709,
-   "inches": 7
+   "at": 1798500134415,
+   "inches": 13
   },
   "Hoodoo / Santiam Pass": {
-   "at": 1798255723957,
+   "at": 1798500134415,
    "inches": 10
   },
   "Willamette Pass": {
