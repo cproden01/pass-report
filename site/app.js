@@ -1153,14 +1153,16 @@ function drawBest() {
   const days = bestDays(), nm = (k, o = { weekday: 'short', month: 'short', day: 'numeric' }) => (k === week[0].k ? 'Today' : new Date(`${k}T12:00`).toLocaleDateString([], o)), dy = (k) => esc(nm(k, { weekday: 'long' })).replace('Today', 'today');
   const top = [...week].sort((a, b) => shownSnow(b) - shownSnow(a))[0], most = shownSnow(top);
   const rank = days.filter((d) => d.ride >= 0.5).sort((a, b) => b.score - a.score), best = rank[0], real = best && rank.some((d) => d.ride >= 3), pow = real ? rank.filter((d) => d.ride >= 3) : rank, b = pow[0], min = real ? 3 : 1;
+  // every day with fresh snow, best first: the real powder days, then the rest
+  const order = b ? [...pow, ...days.filter((d) => !pow.includes(d) && d.total >= 0.1).sort((x, y) => y.score - x.score)] : [], nth = (n) => (n === 1 ? 'Best' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
   // the spot can sit far below the lifts (Government Camp and Timberline)
   const resort = SUMMITS.find(([re]) => re.test(current.name || '')), up = resort && F.elev && resort[3] - F.elev > 1500 ? `These amounts are for ${Math.round(F.elev).toLocaleString()} ft. More usually falls higher up at ${esc(resort[1].replace(/ \(.*/, ''))}: see Snow coming.` : '';
   const amt = (d) => [d.fresh >= 0.1 ? `<b>${inch(d.fresh)} in</b> ${d.seen ? 'gained in the last 24 hours (measured)' : `${d.late ? 'more ' : 'fresh '}by 9 AM`}` : '', d.more >= 0.1 ? `<b>${inch(d.more)} in</b>${d.fresh >= 0.1 ? ' more' : ''} from 9 AM to 4 PM` : ''].filter(Boolean).join(', ');
   const odds = (d) => { const p = d.i === 0 ? null : runsWith(min, d.from, d.close); return p == null ? '' : `${p >= 0.75 ? 'Likely' : p >= 0.4 ? 'Fair chance' : 'Uncertain'}: ${p > 0.99 ? 'nearly all' : p < 0.01 ? 'almost no' : `${Math.round(p * 100)}% of`} model runs have ${min} in or more by 4 PM.`; };
   const bad = (d) => [d.gust >= 40 ? `gusts reach ${Math.round(d.gust)} mph${d.gust >= 55 ? ' and lifts may stop' : ''}` : '', d.wet === 'rain' ? 'some rain is mixed in' : d.wet ? 'the snow is heavy and wet' : '', d.road >= 8 ? `the road is rated about ${d.road}/10 and may close` : ''].filter(Boolean);
   const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
-  const tile = (d, i) => { const x = days.find((e) => e.k === d.k); return `<button type="button" class="day${b && d.k === b.k ? ' isbest' : ''}" data-bday="${d.k}" aria-pressed="${d.k === bestSel}">${b && d.k === b.k ? '<span class="btag">Best</span>' : ''}${dayTile(d, i, x && x.fresh >= 0.1 ? `${inch(x.fresh)}″ ${x.seen ? 'new, last 24 h' : 'fresh by 9 AM'}` : '')}</button>`; };
-  let say;
+  const tile = (d, i) => { const x = days.find((e) => e.k === d.k); return `<button type="button" class="day${b && d.k === b.k ? ' isbest' : ''}" data-bday="${d.k}" aria-pressed="${d.k === bestSel}">${order.some((e) => e.k === d.k) ? `<span class="btag">${nth(order.findIndex((e) => e.k === d.k) + 1)}</span>` : ''}${dayTile(d, i, x && x.fresh >= 0.1 ? `${inch(x.fresh)}″ ${x.seen ? 'new, last 24 h' : 'fresh by 9 AM'}` : '')}</button>`; };
+  let say, ranks = '';
   if (!b) {
     say = `<p class="pwin"><b>${most >= 0.5 ? 'No good snow day' : 'Little or no snow'}</b> in the next week.</p>${most >= 0.5 ? `<p class="small">The most falls ${top.k === week[0].k ? 'today' : `on ${dy(top.k)}`} (${inch(most)} in)${top.k === week[week.length - 1].k ? ', too late for that day, so the next morning may be better' : ', and too little of it is down in time to ski'}.</p>` : ''}`;
   } else {
@@ -1182,13 +1184,15 @@ function drawBest() {
     if (b.hi != null && b.wet !== 'rain' && b.hi >= 33) why.push(`The high is ${Math.round(b.hi)}°F, so go early: the snow can turn heavy by afternoon.`);
     else if (b.hi != null && b.hi <= 28 && !b.wet) why.push(`It stays cold (high ${Math.round(b.hi)}°F), so the snow should stay light.`);
     const o = odds(b); if (o) why.push(o);
-    const nx = pow[1]; if (nx && !more.includes(nx)) why.push(`Next best: ${dy(nx.k)}, ${amt(nx).replace(/<\/?b>/g, '')}.`);
+    const none = week.filter((d) => !order.some((e) => e.k === d.k));
+    if (order.length > 1) ranks = `<h3 class="bh">Best to worst</h3><ol class="brank">${order.map((d, i) => { const w = bad(d), up2 = order.slice(0, i).some((e) => d.ride > e.ride + 0.3);
+      return `<li><b>${esc(nm(d.k))}:</b> ${amt(d).replace(/<\/?b>/g, '')}${w.length ? `, but ${list(w)}` : up2 ? ', but it is further out and less certain' : ''}.</li>`; }).join('')}</ol>${none.length ? `<p class="small">Not ranked: ${none.map((d) => `${esc(nm(d.k, { weekday: 'short' }))} (${days.some((e) => e.k === d.k) ? (shownSnow(d) >= 0.1 ? 'its snow falls after the lifts close' : 'no snow') : 'too late in the day'})`).join(', ')}.</p>` : ''}`;
     say = `<p class="pwin"><b>Best ${real ? 'powder' : 'snow'} day: ${esc(nm(b.k))}</b>${real ? '' : ', but it\'s a light week with no real powder day'}</p><ul class="bwhy">${why.map((x) => `<li>${x}</li>`).join('')}</ul>`;
   }
   const x = bestSel && days.find((d) => d.k === bestSel);
-  const pick = !bestSel ? '' : `<p class="bpick"><b>${esc(nm(bestSel))}:</b> ${!x ? 'too late in the day to count.' : x.total < 0.1 ? 'no fresh snow to ski.' : `${amt(x)}.`}${x ? ` High ${Math.round(x.hi)}°F, gusts to ${Math.round(x.gust)} mph.${bad(x).filter((q) => !/^gusts/.test(q)).map((q) => ` ${q.replace(/^./, (c) => c.toUpperCase())}.`).join('')}${x.total >= 0.1 && odds(x) ? ` ${odds(x)}` : ''}` : ''}</p>`;
+  const pick = !bestSel ? '' : `<p class="bpick"><b>${esc(nm(bestSel))}:</b> ${!x ? 'too late in the day to count.' : x.total < 0.1 ? (shownSnow(week[x.i]) >= 0.1 ? 'its snow falls after the lifts close at 4 PM, so it counts for the next day.' : 'no snow.') : `${amt(x)}.`}${x ? ` High ${Math.round(x.hi)}°F, gusts to ${Math.round(x.gust)} mph.${bad(x).filter((q) => !/^gusts/.test(q)).map((q) => ` ${q.replace(/^./, (c) => c.toUpperCase())}.`).join('')}${x.total >= 0.1 && odds(x) ? ` ${odds(x)}` : ''}` : ''}</p>`;
   set('s-best', `<div class="days" role="group" aria-label="The next 7 days">${week.map(tile).join('')}</div>${pick}
-    <div data-most="${inch(most)}">${say}</div>
+    <div data-most="${inch(most)}">${say}</div>${ranks}
     ${up && most >= 0.1 ? `<p class="small">${up}</p>` : ''}
     ${pow.some((d) => d.total >= 8) ? '<p class="small"><b>Backcountry:</b> big snow days are also when avalanches are most likely. <button type="button" class="linkish" data-goto-nav="avalanche">Check the avalanche forecast</button></p>' : ''}
     <p class="small muted">From the ${F.hours?.[0]?.grid ? 'National Weather Service' : 'Open-Meteo'} forecast at ${F.elev ? `${Math.round(F.elev).toLocaleString()} ft` : 'this spot'}. The snow on each tile is what falls that day, midnight to midnight. Fresh by 9 AM counts from 4 PM the day before, when lifts close, so it can be more than the day's own number. Wind, rain, wet snow and a bad road move a day down. Days further out change the most. The model runs often come in low on mountain snow, so a low percent means the timing or amount is less certain, not that it won't snow.</p>`);

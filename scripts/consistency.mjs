@@ -45,6 +45,9 @@ export function cardsAgree() {
   if (row('s-best') && row('s-days')) same('the days on Today and in best snow days', { today: row('s-days'), best: row('s-best') });
   const tag = document.querySelector('#s-best .isbest .dn')?.textContent, said = (/Best (?:powder|snow) day: (\w+)/.exec(document.querySelector('#s-best .pwin')?.textContent || '') || [])[1];
   never(`the Best tag is on ${tag}, the text says ${said}`, (tag || said) && tag !== said);
+  const ord = (x) => (x === 'Best' ? 1 : parseInt(x, 10)), tags = [...document.querySelectorAll('#s-best .day')].filter((x) => x.querySelector('.btag')).sort((x, y) => ord(x.querySelector('.btag').textContent) - ord(y.querySelector('.btag').textContent)).map((x) => x.querySelector('.dn').textContent).join(' ');
+  const listed = [...document.querySelectorAll('#s-best .brank li b:first-child')].map((x) => x.textContent.replace(/[,:].*/, '')).join(' ');
+  if (listed) same('order of the snow days', { tiles: tags, list: listed });
   // 6. avalanche danger
   same('avalanche danger', { tile: num(tiles, /Avalanche (\d) /), card: num(avy, /^(\d) /) });
   // 7. today's range holds the temperature now
