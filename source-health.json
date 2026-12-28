@@ -1,5 +1,5 @@
 {
- "at": 1798477180061,
+ "at": 1798479403187,
  "sources": {
   "ODOT TripCheck": {
    "fails": 0
@@ -8,14 +8,10 @@
    "fails": 0
   },
   "National Weather Service": {
-   "fails": 1,
-   "since": 1798477180061,
-   "why": "HTTP 502"
+   "fails": 0
   },
   "Open-Meteo": {
-   "fails": 1,
-   "since": 1798477180061,
-   "why": "fetch failed"
+   "fails": 0
   },
   "Avalanche centers": {
    "fails": 0
