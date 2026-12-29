@@ -1,17 +1,17 @@
 {
- "at": 1798502307026,
+ "at": 1798506181336,
  "passes": {
   "Willamette Pass": {
-   "pave": "Packed Snow",
+   "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Snow Flurries",
-   "temp": 35,
+   "weather": "Intermittent Showers",
+   "temp": 34,
    "roadT": 36,
    "ice": false,
-   "s": 6,
-   "band": "bad",
+   "s": 5,
+   "band": "fair",
    "step": 0,
-   "show": 6,
+   "show": 5,
    "place": "willamette"
   },
   "Willamette Pass east side": {
@@ -31,7 +31,7 @@
    "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
-   "temp": 35,
+   "temp": 36,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 35,
-   "roadT": 34.2,
+   "roadT": 33.8,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -93,8 +93,8 @@
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
    "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Intermittent Showers",
-   "temp": 37,
+   "weather": "Overcast",
+   "temp": 34,
    "roadT": null,
    "ice": false,
    "s": 6,
