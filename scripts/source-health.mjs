@@ -29,9 +29,11 @@ const CHECKS = [
     const h = await get(d.properties.forecastHourly);
     need(h.properties?.periods?.length > 24, 'hourly forecast is empty');
   }],
-  ['Open-Meteo', 'weather models, snow and rain amounts', async () => {
-    const d = await get('https://api.open-meteo.com/v1/forecast?latitude=43.59&longitude=-122.03&hourly=temperature_2m,snowfall&forecast_days=2');
-    need(d.hourly?.temperature_2m?.filter((x) => x != null).length > 24, 'no hourly numbers');
+  // visitors read the copy this job collects (fetch-models.mjs), so what counts is how old that copy is, not one test request
+  ['Open-Meteo', 'weather models, snow and rain amounts', () => {
+    let ix; try { ix = DATA('om/index.json'); } catch { need(false, 'the shared copy is missing'); }
+    const hours = { meteo: 4, ens: 12, air: 24 }, all = Object.values(ix.places || {}).flatMap(Object.entries), old = all.filter(([k, at]) => Date.now() - at > (hours[k] || 8) * 3600e3);
+    need(all.length > 300, 'the shared copy is missing most places'); need(old.length < all.length * 0.1, `the shared copy is too old for ${old.length} of ${all.length} forecasts`);
   }],
   ['Avalanche centers', 'avalanche danger (NWAC, COAC)', async () => {
     const d = await get('https://api.avalanche.org/v2/public/products/map-layer');
@@ -58,7 +60,7 @@ const CHECKS = [
 const now = Date.now(), results = [];
 for (const [name, feeds, check] of CHECKS) {
   try { await check(); results.push({ name, feeds, ok: true }); }
-  catch (e) { results.push({ name, feeds, ok: false, why: String(e.name === 'TimeoutError' ? 'no answer in 20 seconds' : e.message).slice(0, 200) }); }
+  catch (e) { results.push({ name, feeds, ok: false, why: String(e.name === 'TimeoutError' ? 'no answer in 20 seconds' : e.message === 'fetch failed' ? 'could not connect' : e.message).slice(0, 200) }); }
 }
 
 // two failures in a row before a push (one blip is common); one push down, one push back

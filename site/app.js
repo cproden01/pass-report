@@ -3489,10 +3489,10 @@ function healthHtml() {
   if (stale) rows.push(`<p class="err"><b>The automatic data copy hasn't run for ${esc(ago(h.at).replace(/ ago$/, ''))}.</b> Oregon road reports, ski reports and this check are all frozen at that time. Usually GitHub catches up by itself; if it lasts a day, the GitHub Action needs a look.</p>`);
   if (down.length) rows.push(`<div class="hbad"><p><b>${down.length === 1 ? '1 source isn\'t' : `${down.length} sources aren't`} working</b> <span class="small muted">· checked ${esc(ago(h.at))}</span></p><ul>${down.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.why)}${x.since ? `, since ${esc(ago(x.since))}` : ''}<br><span class="small muted">Affects ${esc(x.feeds)}. Cards that use it show the last copy or say they couldn't load.</span></li>`).join('')}</ul></div>`);
   const au = h.audit;
+  // one plain line for visitors; what it found is in the audit job's log and data/health.json
   if (au?.at) rows.push(au.problems.length
-    ? `<div class="hbad"><p><b>Daily check of the app: ${au.problems.length + au.more} problem${au.problems.length + au.more === 1 ? '' : 's'}</b> <span class="small muted">· ${esc(ago(au.at))}</span></p><ul>${au.problems.map((x) => `<li><b>${esc(x.place)}</b>, ${esc(x.where)}: ${esc(x.what)}</li>`).join('')}${au.more ? `<li>…and ${au.more} more</li>` : ''}</ul></div>`
-    : `<p class="hok"><b>✓ Daily check of the app passed</b> <span class="small muted">· ${au.checks} checks on 4 passes, ${esc(ago(au.at))}</span></p>`);
-  if (au?.at && au.notes?.length) rows.push(`<p class="small muted">${au.notes.map(esc).join(' ')}</p>`);
+    ? `<p class="small note">The daily check of this site found something to look at <span class="muted">· ${esc(ago(au.at))}</span></p>`
+    : `<p class="hok"><b>✓ Daily check of this site passed</b> <span class="small muted">· ${esc(ago(au.at))}</span></p>`);
   if (mine.length) rows.push(`<p class="small note">On this device just now, couldn't load: ${esc(mine.join(', '))}. ${down.length ? '' : 'The server check found those working, so it\'s probably this connection, or a brief blip.'}</p>`);
   return `<div class="health">${rows.join('')}</div>`;
 }
