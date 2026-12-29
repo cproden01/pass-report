@@ -104,7 +104,7 @@ const WMO = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 
   81: 'Rain showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Heavy snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm, hail', 99: 'Thunderstorm, hail' };
 
 // ---------- helpers ----------
-function srcName(u) { const h = new URL(u, location.href).hostname; return /weather\.gov/.test(h) ? 'NWS' : /open-meteo/.test(h) ? 'Open-Meteo' : /wsdot/.test(h) ? 'WSDOT' : /avalanche/.test(h) ? 'avalanche center' : /usda/.test(h) ? 'SNOTEL' : h === location.hostname ? 'ODOT copy' : h; }
+function srcName(u) { const h = new URL(u, location.href).hostname; return /weather\.gov/.test(h) ? 'NWS' : /open-meteo|\/data\/om\//.test(h === location.hostname ? u : h) ? 'Open-Meteo' : /wsdot/.test(h) ? 'WSDOT' : /avalanche/.test(h) ? 'avalanche center' : /usda/.test(h) ? 'SNOTEL' : h === location.hostname ? 'ODOT copy' : h; }
 async function getJSON(url, opts = {}) {
   const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(opts.timeout || 15000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -131,6 +131,61 @@ const OM_ENDS = /^(precipitation|rain|showers|snowfall|wind_gusts_10m|weather_co
 function omHours(j) {
   for (const d of Array.isArray(j) ? j : [j]) if (d?.hourly?.time) for (const k of Object.keys(d.hourly)) if (OM_ENDS.test(k) && Array.isArray(d.hourly[k])) d.hourly[k] = [...d.hourly[k].slice(1), null];
   return j;
+}
+// ---------- weather model data (Open-Meteo), collected once for everyone ----------
+// The free service allows 10,000 requests a day per internet address, shared by everyone behind it. So the job on GitHub
+// collects the data for every built-in place (scripts/fetch-models.mjs) and the app reads that copy: data/om/<place>/<kind>.json
+// = { at, u: the exact address asked, d: the answer }. Only other spots, or a copy that is too old, are asked for directly.
+const OM_MAX = { meteo: 4, ens: 12, air: 24 }; // hours a copy is good for (the models themselves run every 6 hours); others 8
+const omBase = (p) => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
+const omUrls = (p) => {
+  const b = omBase(p), all = MODELS.map((m) => m.k).join(',');
+  const k = skiSpot(p), sk = `https://api.open-meteo.com/v1/forecast?latitude=${(+k.lat).toFixed(4)}&longitude=${(+k.lon).toFixed(4)}&forecast_days=7&past_days=7&${OM_UNITS}`;
+  return {
+    meteo: `${b}&forecast_days=7&past_days=1&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,precipitation,snowfall_water_equivalent,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`,
+    prof: `${sk}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}`,
+    precip: `${sk}&hourly=precipitation&models=${MEAN_MODELS}`,
+    spread: `${b}&forecast_days=10&timeformat=unixtime&hourly=temperature_2m,precipitation,wind_gusts_10m&models=${all}`,
+    models: `${b}&forecast_days=7&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min&hourly=snowfall_water_equivalent,temperature_2m&models=${all}`,
+    ens: `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&hourly=snowfall_water_equivalent,temperature_2m&models=gfs_seamless,ecmwf_ifs025&forecast_days=7&timezone=auto&timeformat=unixtime&precipitation_unit=inch&temperature_unit=fahrenheit`,
+    air: `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat.toFixed(2)}&longitude=${p.lon.toFixed(2)}&hourly=us_aqi&forecast_days=5&timeformat=unixtime&timezone=auto`,
+    ...(p.coast ? { coast: coastUrl(p) } : {}),
+  };
+};
+const omBuiltIn = (p) => PRESETS.some((x) => x.id === p.id) || MTNS.some((x) => x.id === p.id);
+// A copy made hours ago starts at an earlier day or hour than a fresh answer would: cut the days gone by, and take "now" from its hours
+function omFresh(d, u) {
+  const past = +new URL(u).searchParams.get('past_days') || 0, off = d.utc_offset_seconds || 0, now = Date.now() / 1000;
+  const from = Math.floor((now + off) / 86400) * 86400 - past * 86400, iso = new Date(from * 1000).toISOString().slice(0, 10);
+  for (const b of [d.hourly, d.daily]) if (b?.time?.length) {
+    const i = b.time.findIndex((t) => (typeof t === 'number' ? t + off >= from : t >= iso));
+    if (i < 0) throw new Error('copy too old');
+    if (i) for (const k of Object.keys(b)) b[k] = b[k].slice(i);
+  }
+  const h = d.hourly;
+  if (d.current && h?.time) {
+    const i = h.time.findIndex((t) => t <= now && t + 3600 > now); if (i < 0) throw new Error('copy too old');
+    const f = (now - h.time[i]) / 3600, a = h.temperature_2m[i], z = h.temperature_2m[i + 1];
+    d.current = { ...d.current, time: h.time[i], temperature_2m: a != null && z != null ? a + (z - a) * f : a, weather_code: h.weather_code[i], wind_speed_10m: h.wind_speed_10m[i], wind_gusts_10m: h.wind_gusts_10m[i] };
+  }
+  return d;
+}
+async function omCopy(p, kind, u, hours) {
+  if (!omBuiltIn(p)) return null;
+  try {
+    const ix = await cached('omix', 5 * 60e3, () => getJSON(`data/om/index.json?t=${Math.floor(Date.now() / 300e3)}`)), at = ix?.places?.[p.id]?.[kind];
+    if (!at || Date.now() - at > hours * 3600e3) return null;
+    const j = await getJSON(`data/om/${p.id}/${kind}.json?t=${at}`);
+    if (j.u !== u || Date.now() - j.at > hours * 3600e3) return null;
+    const d = omFresh(kind === 'air' ? j.d : omHours(j.d), u);
+    Object.defineProperty(d, 'madeAt', { value: j.at });
+    return d;
+  } catch { return null; }
+}
+async function omGet(p, kind, opts) {
+  const u = omUrls(p)[kind] || coastUrl(p), d = await omCopy(p, kind, u, OM_MAX[kind] || 8);
+  if (d) return d;
+  try { return await getJSON(u, opts); } catch (e) { const old = await omCopy(p, kind, u, 36); if (old) return old; throw e; } // an older copy beats none
 }
 // "The next 24 hours" starts with the hour under way, everywhere
 const hourNow = () => Math.floor(Date.now() / 3600e3) * 3600e3;
@@ -1092,10 +1147,10 @@ function airDay(k) {
 }
 async function loadAir(p, t) {
   try {
-    const a = await cached(`aq${p.lat.toFixed(2)},${p.lon.toFixed(2)}`, 60 * 60e3, () => getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat.toFixed(2)}&longitude=${p.lon.toFixed(2)}&hourly=us_aqi&forecast_days=5&timeformat=unixtime&timezone=auto`));
+    const a = await cached(`aq${p.lat.toFixed(2)},${p.lon.toFixed(2)}`, 60 * 60e3, () => omGet(p, 'air'));
     if (t !== token) return;
     F.aq = a;
-    if (Object.values(a.hourly?.us_aqi || {}).some((v) => v > 100)) { srcNote('Open-Meteo air quality (CAMS)', Date.now()); if (F.allHours && typeof drawDay === 'function' && document.getElementById('s-days')) drawDay(selDay); }
+    if (Object.values(a.hourly?.us_aqi || {}).some((v) => v > 100)) { srcNote('Open-Meteo air quality (CAMS)', a.madeAt || Date.now()); if (F.allHours && typeof drawDay === 'function' && document.getElementById('s-days')) drawDay(selDay); }
   } catch {}
 }
 // a day's snow as the hourly row shows it (each block's part, rounded the same way), so tile, total and row agree
@@ -1331,8 +1386,7 @@ function snowRatio(tF) { const T = [[36, 5], [34, 6], [32, 8], [28, 10], [24, 12
 const ODDS_AT = [1, 3, 6, 12, 24];
 async function loadEnsemble(p, t) {
   try {
-    const url = `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&hourly=snowfall_water_equivalent,temperature_2m&models=gfs_seamless,ecmwf_ifs025&forecast_days=7&timezone=auto&timeformat=unixtime&precipitation_unit=inch&temperature_unit=fahrenheit`;
-    const d = await getJSON(url, { timeout: 25000 });
+    const d = await omGet(p, 'ens', { timeout: 25000 });
     if (t !== token) return;
     const h = d.hourly, now = hourNow() / 1000;
     if (!h?.time) throw new Error('no data');
@@ -1367,7 +1421,7 @@ async function loadEnsemble(p, t) {
     const n = { gefs: runs.filter((r) => r.m.includes('gefs')).length, ecmwf: runs.filter((r) => r.m.includes('ecmwf')).length };
     F.ens = { 24: stat(24), 48: stat(48), 168: stat(168), n };
     F.ensRuns = { time: h.time, runs }; drawBest();
-    srcNote(`Ensembles: ${n.gefs} US GEFS + ${n.ecmwf} European ECMWF runs (Open-Meteo)`, Date.now());
+    srcNote(`Ensembles: ${n.gefs} US GEFS + ${n.ecmwf} European ECMWF runs (Open-Meteo)`, d.madeAt || Date.now());
     const pct = (x) => (x >= 0.995 ? '>99%' : x < 0.005 ? '<1%' : `${Math.round(x * 100)}%`);
     const rows = [[24, '24 h'], [48, '48 h'], [168, '7 days']];
     set('s-odds', `<p class="small">Chance of at least this much new snow at ${esc((p.elevFt || 0).toLocaleString())} ft, from ${n.gefs + n.ecmwf} runs of the US and European ensemble models.</p>
@@ -1381,7 +1435,7 @@ async function loadEnsemble(p, t) {
 }
 
 async function loadModels(p, t) {
-  const multiP = getJSON(`${P.omBase}&forecast_days=7&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min&hourly=snowfall_water_equivalent,temperature_2m&models=${MODELS.map((m) => m.k).join(',')}`);
+  const multiP = omGet(p, 'models');
 
   P.meteo.then(async (d) => {
     if (t !== token) return;
@@ -1413,7 +1467,7 @@ async function loadModels(p, t) {
   try {
     const [d, grid] = await Promise.all([multiP, P.grid]);
     if (t !== token) return;
-    srcNote('Open-Meteo models (GFS, ECMWF, GEM, ICON, NBM)', Date.now());
+    srcNote('Open-Meteo models (GFS, ECMWF, GEM, ICON, NBM)', d.madeAt || Date.now());
     const days = d.daily.time;
     // Open-Meteo turns each global model's snow water into depth with a fixed 7:1 ratio. Mountain snow is
     // usually fluffier than that, so we redo it hour by hour with a temperature-based ratio. NBM has its own snowfall.
@@ -3552,8 +3606,7 @@ document.addEventListener('click', (e) => {
 function startSources(p) {
   P.point = nwsPoint(p);
   P.grid = P.point.then((pt) => (pt?.properties?.forecastGridData ? newestGrid(pt.properties.forecastGridData) : null)).catch(() => null);
-  P.omBase = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
-  P.meteo = getJSON(`${P.omBase}&forecast_days=7&past_days=1&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,precipitation,snowfall_water_equivalent,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`);
+  P.meteo = omGet(p, 'meteo');
   P.meteo.then((d) => { roundSun(d); F.om = d; }).catch(() => {});
 }
 // one place's rating worked out for everyone (only in the GitHub job)
@@ -3571,7 +3624,7 @@ async function ratePlace(id) {
   const list = await crewReports(true), x = nearCrew(p, list);
   return { id, s: sc.s, est: !!sc.est, base: sc.base, why: sc.why, w: F.wsig || '', add: x ? sc.s - segScore(x, x.temp ?? null).s : 0 };
 }
-if (RATE) { window.rateIds = [...PRESETS, ...MTNS].map((p) => p.id); window.ratePlace = ratePlace; }
+if (RATE) { window.rateIds = [...PRESETS, ...MTNS].map((p) => p.id); window.omUrlsOf = () => Object.fromEntries([...PRESETS, ...MTNS].map((p) => [p.id, omUrls(p)])); window.ratePlace = ratePlace; }
 let shownAt = 0;
 function show(p) {
   current = p; shownAt = Date.now();
@@ -3579,12 +3632,9 @@ function show(p) {
   hero = {}; roadLinks = []; nwsLink = null; avyLink = null; F = {};
   P = {};
   startSources(p);
-  P.prof = getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${skiSpot(p).lat}&longitude=${skiSpot(p).lon}&forecast_days=4&${OM_UNITS}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}`);
-  P.prof.catch(() => {});
-  P.precip = getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${skiSpot(p).lat}&longitude=${skiSpot(p).lon}&forecast_days=4&${OM_UNITS}&hourly=precipitation&models=${MEAN_MODELS}`);
-  P.precip.catch(() => {});
-  P.spread = getJSON(`${P.omBase}&forecast_days=10&timeformat=unixtime&hourly=temperature_2m,precipitation,wind_gusts_10m&models=${MODELS.map((m) => m.k).join(',')}`);
-  P.spread.catch(() => {});
+  P.prof = omGet(p, 'prof'); P.prof.catch(() => {});
+  P.precip = omGet(p, 'precip'); P.precip.catch(() => {});
+  P.spread = omGet(p, 'spread'); P.spread.catch(() => {});
   spreadData = null; mapFor = null;
   if (!TRIP.moved || TRIP.lat == null) tripFromPlace(p);
   P.meteo.catch(() => {});
@@ -4186,11 +4236,20 @@ async function loadPowder() {
   const key = at.map((x) => `${x.p.id}:${x.z}`).join('|');
   try {
     if (!powderCache || powderCache.key !== key || Date.now() - powderCache.t > 30 * 60e3) {
-      const q = (f) => at.map(f).join(',');
-      const r = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => skiSpot(x.p).lat.toFixed(4))}&longitude=${q((x) => skiSpot(x.p).lon.toFixed(4))}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}&forecast_days=7&past_days=7&${OM_UNITS}`);
-      const m = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${q((x) => skiSpot(x.p).lat.toFixed(4))}&longitude=${q((x) => skiSpot(x.p).lon.toFixed(4))}&hourly=precipitation&models=${MEAN_MODELS}&forecast_days=7&past_days=7&${OM_UNITS}`).catch(() => null);
-      const dd = Array.isArray(r) ? r : [r], mm = Array.isArray(m) ? m : [m];
-      dd.forEach((d, k) => meanPrecip(d, mm[k]));
+      // built-in places read the shared copies; only the others are asked for, all in one request
+      const got = await Promise.all(at.map(async (x) => { const us = omUrls(x.p), d = await omCopy(x.p, 'prof', us.prof, 8); if (d) meanPrecip(d, await omCopy(x.p, 'precip', us.precip, 8)); return d; }));
+      const need = at.filter((_, i) => !got[i]), q = (f) => need.map(f).join(',');
+      if (need.length) {
+        const where = `https://api.open-meteo.com/v1/forecast?latitude=${q((x) => (+skiSpot(x.p).lat).toFixed(4))}&longitude=${q((x) => (+skiSpot(x.p).lon).toFixed(4))}&forecast_days=7&past_days=7&${OM_UNITS}`;
+        const r = await getJSON(`${where}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}`).catch(async (e) => {
+          const old = await Promise.all(need.map((x) => omCopy(x.p, 'prof', omUrls(x.p).prof, 36))); // an older copy beats none
+          if (!old.some(Boolean)) { if (!got.some(Boolean)) throw e; }
+          return old;
+        });
+        const m = await getJSON(`${where}&hourly=precipitation&models=${MEAN_MODELS}`).catch(() => null), rr = Array.isArray(r) ? r : [r], mm = Array.isArray(m) ? m : [m];
+        need.forEach((x, k) => { if (rr[k]) meanPrecip(rr[k], mm[k]); got[at.indexOf(x)] = rr[k]; });
+      }
+      const dd = got;
       powderCache = { key, t: Date.now(), d: dd };
     }
     const now = hourNow(), H = 3600e3;
@@ -4379,7 +4438,7 @@ let pass3d = null, pass3dJob = null;
 async function draw3d() {
   pass3dJob ||= window.Pass3D ? Promise.resolve() : new Promise((ok, no) => { const j = document.createElement('script'); j.src = `map3d.js?v=${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [])[1] || ''}`; j.onload = ok; j.onerror = () => { pass3dJob = null; j.remove(); no(new Error('map3d')); }; document.head.append(j); });
   try { await pass3dJob; } catch { document.getElementById('m3stage').innerHTML = '<p class="m3fail">Couldn\'t load the 3D map. It needs a connection the first time.</p>'; return; }
-  pass3d ||= window.Pass3D({ place: () => current, F: () => F, on: () => view === 'map3d', omBase: () => P.omBase, SET, store, esc, km, fmtIn, inch, ago, cached, getJSON, hFt, omWet, PEAKS, MODELS, go, saved: allPlaces, find: async (q) => (await findPlaces(q)) || [], saveSet: () => store.set('rw.settings', SET) });
+  pass3d ||= window.Pass3D({ place: () => current, F: () => F, on: () => view === 'map3d', omBase: () => omBase(current), SET, store, esc, km, fmtIn, inch, ago, cached, getJSON, hFt, omWet, PEAKS, MODELS, go, saved: allPlaces, find: async (q) => (await findPlaces(q)) || [], saveSet: () => store.set('rw.settings', SET) });
   await pass3d.open();
 }
 // ---------- map: NWS warnings, and a quick forecast for any point you tap ----------
@@ -5060,10 +5119,10 @@ async function drawCoastWx() {
     set('s-humid', h0?.rh != null ? `<div class="tnowrow"><div><span class="k">Humidity</span><b>${r(h0.rh)}%</b></div><div><span class="k">Dew point</span><b>${h0.dew != null ? `${r(h0.dew)}°F` : '–'}</b></div></div>` : '<p class="muted">No humidity data right now.</p>');
   }
 }
-async function loadCoastPast(p, t) {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}&timezone=auto&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`
+const coastUrl = (p) => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}&timezone=auto&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`
     + '&past_days=7&forecast_days=8&hourly=pressure_msl,precipitation,precipitation_probability,snowfall_water_equivalent,temperature_2m&daily=temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,daylight_duration,precipitation_probability_max';
-  const [om] = await Promise.all([getJSON(url).catch(() => null), null]);
+async function loadCoastPast(p, t) {
+  const om = await omGet(p, 'coast').catch(() => null);
   if (t !== token) return;
   F.coastOm = om;
   // rain and snow by day, added up from the hours (Open-Meteo's own daily rain leaves out showers)
@@ -5073,7 +5132,7 @@ async function loadCoastPast(p, t) {
     om.daily.rain_sum = of('rain'); om.daily.snowfall_sum = of('snow');
   }
   drawRain(p, om);
-  if (om) { srcNote('Open-Meteo (rain and pressure forecast, past week, sunrise and sunset)', Date.now()); drawSources(); }
+  if (om) { srcNote('Open-Meteo (rain and pressure forecast, past week, sunrise and sunset)', om.madeAt || Date.now()); drawSources(); }
   if (om) drawCoastWx();
   const tz = F.coastTz, dd = om?.daily;
   const today = dayKey(Date.now(), tz);

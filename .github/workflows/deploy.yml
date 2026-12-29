@@ -33,10 +33,28 @@ jobs:
       - name: Read the ski areas' own snow reports
         run: node scripts/fetch-ski.mjs
         continue-on-error: true
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund playwright-core@1.63.0
+        continue-on-error: true
+      # weather model data for every built-in place, kept between runs and refreshed when due
+      - uses: actions/cache/restore@v4
+        with:
+          path: site/data/om
+          key: om-newest
+          restore-keys: om-
+        continue-on-error: true
+      - name: Collect the weather model data once for everyone (Open-Meteo)
+        id: om
+        run: node scripts/fetch-models.mjs
+        timeout-minutes: 4
+        continue-on-error: true
+      - uses: actions/cache/save@v4
+        if: steps.om.outputs.changed
+        with:
+          path: site/data/om
+          key: om-${{ github.run_id }}-${{ github.run_attempt }}
+        continue-on-error: true
       - name: Work out the road ratings once, the same for every device
-        run: |
-          npm install --no-save --no-package-lock --no-audit --no-fund playwright-core@1.63.0
-          node scripts/rate-places.mjs
+        run: node scripts/rate-places.mjs
         timeout-minutes: 4
         continue-on-error: true
       # the snow depth grid is big and changes once a day, so it's kept between runs
