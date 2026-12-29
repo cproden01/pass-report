@@ -1,24 +1,11 @@
 {
- "at": 1798573587566,
- "checks": 1625,
- "problems": [
-  {
-   "place": "willamette",
-   "where": "weather · Day by day 2026-12-29",
-   "what": "tile says 2\" snow, NWS gridded forecast says 3.3\""
-  },
-  {
-   "place": "willamette",
-   "where": "weather · Day by day 2026-12-30",
-   "what": "tile says 6\" snow, NWS gridded forecast says 7.3\""
-  }
- ],
- "notes": [
-  "Dead links: https://pass-report-live (no such site)"
- ],
+ "at": 1798574094132,
+ "checks": 1624,
+ "problems": [],
+ "notes": [],
  "compared": [
-  "willamette 2026-12-29: tile 2\", NWS 3.3\"",
-  "willamette 2026-12-30: tile 6\", NWS 7.3\"",
+  "willamette 2026-12-29: tile 3.3\", NWS 3.3\"",
+  "willamette 2026-12-30: tile 7.3\", NWS 7.3\"",
   "willamette 2026-12-31: tile 2.1\", NWS 2.1\"",
   "willamette snow depth: app 26\", SNOTEL 25\"",
   "hoodoo 2026-12-29: tile 3.2\", NWS 3.2\"",
@@ -35,6 +22,6 @@
   "snoqualmie snow depth: app 50\", SNOTEL 50\"",
   "willamette rating: page 9, shared 9",
   "cards compared with each other at 63 places, 0 with a contradiction",
-  "104 links checked, 1 dead"
+  "103 links checked, 0 dead"
  ]
 }
