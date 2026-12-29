@@ -1,12 +1,12 @@
 {
- "at": 1798585868988,
+ "at": 1798587762363,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 32,
-   "roadT": 35.6,
+   "roadT": 35.4,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -57,12 +57,12 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 32,
-   "roadT": 32.7,
+   "roadT": 32.4,
    "ice": false,
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 6,
+   "show": 7,
    "place": "mthood"
   },
   "US 97 south of Bend": {
