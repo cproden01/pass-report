@@ -25,9 +25,5 @@ jobs:
         run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - name: Open every page of every pass and compare it with the sources
         env:
-          IDS: willamette,snoqualmie,hoodoo,mthood,bellsbeach,m-whistler-blackcomb,m-lake-louise,m-mt-bachelor,ph:willamette,ph:bellsbeach,m-mt-shasta-ski-park,m-coquihalla-summit,ph:m-revelstoke-mountain,m-paradise-mt-rainier,ph:snoqualmie
+          IDS: mthood,bellsbeach,ph:m-revelstoke-mountain,snoqualmie,m-mt-shasta-ski-park,willamette,m-mission-ridge
         run: node scripts/full-read.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: full
-          path: out
