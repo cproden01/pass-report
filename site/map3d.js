@@ -500,10 +500,14 @@ window.Pass3D = function Pass3D(A) {
   function showProbe() {
     if (!S.at || !S.ready) return; const g = S.at, ft = g.m * 3.28084, e = fElev(ft); let t = '';
     if (S.mode === 'land') t = S.slope === 'slope' ? `${Math.round(g.deg)}° · ${e}` : g.deg < 5 ? `Flat · ${e}` : `${C16[Math.round(g.face / 22.5) % 16]} facing · ${e}`;
-    else if (S.mode === 'total') { const c = deepAt(...g.ll), w = S.days && S.hs.length ? `❄ ${fSnow(sumTo(ft))} new · ` : ''; t = `${w}${c.v === undefined ? '' : c.v == null ? (w ? '' : 'No estimate · ') : `~${fDeep(c.v)} on the ground · `}${e}`; if (c.v === undefined) c.p.then(() => { if (S.at === g && S.mode === 'total' && deepAt(...g.ll).v !== undefined) showProbe(); }); }
+    else if (S.mode === 'total') { const c = deepAt(...g.ll), w = S.days && S.hs.length ? `❄ ${fSnow(sumTo(ft))} coming in ${S.days} days · ` : ''; t = `${w}${c.v === undefined ? '' : c.v == null ? (w ? '' : 'No estimate · ') : `~${fDeep(c.v)} on the ground · `}${e}`; if (c.v === undefined) c.p.then(() => { if (S.at === g && S.mode === 'total' && deepAt(...g.ll).v !== undefined) showProbe(); }); }
     else if (S.hs.length) { const h = S.hs[Math.round(S.x)], a = amountAt(h, ft), f = tempAt(ft); t = `${a >= 0.05 ? `❄ ${fSnow(a)}/h · ` : ''}${f != null ? `${fTemp(f)} · ` : ''}${e}`; }
     pin('probe', 'probe', t ? g.ll : null, t && `<span>${t}</span><i></i>`);
   }
+  // which days the coming snow falls on, at one height
+  const byDay = (ft) => { const end = Date.now() + S.days * 864e5, tz = A.F().tz, m = new Map(); let first = null;
+    for (const h of S.hs) { if (h.t >= end) break; const k = A.fmtIn(h.t, tz, { weekday: 'short', day: 'numeric' }); first ??= k; const v = m.get(k) || { n: k === first ? 'rest of today' : A.fmtIn(h.t, tz, { weekday: 'short' }), a: 0 }; v.a += amountAt(h, ft); m.set(k, v); }
+    const l = [...m.values()].filter((v) => v.a >= 0.05); return l.length ? `${S.top ? 'At the bottom' : 'Here'}: ${l.map((v) => `${v.n} ${fSnow(v.a)}`).join(', ')}.` : 'No real snow in the forecast.'; };
   const sumTo = (ft) => S.hs.filter((h) => h.t < Date.now() + S.days * 864e5).reduce((a, h) => a + amountAt(h, ft), 0);
 
   // ---------- the panels ----------
@@ -535,8 +539,8 @@ window.Pass3D = function Pass3D(A) {
     if (!S.days) { if (S.ready) deepMap(); box.innerHTML = `<b class="m3h">Snow on the ground now${unit}</b>${groundRows()}${scale(DEEP.map(([v, ...c]) => [v, c]))}<p class="m3dim">${S.deepBad ? "No NOAA depth map here right now." : `Colors are NOAA's daily estimate${S.deepDate ? ` (${new Date(`${S.deepDate}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })})` : ''}, in half-mile squares. It can read far too low on steep summits.`}</p>`; return; }
     if (!hs.length) { box.innerHTML = '<b>Reading the forecast…</b>'; return; }
     const el = A.F().elev, last = hs[hs.length - 1].t, hi = S.top?.ft ?? (el ?? 4000) + 2000, lo = S.base?.ft ?? el ?? 4000, a = sumTo(hi), b = sumTo(lo);
-    box.innerHTML = `<b class="m3h">New snow, next ${S.days} days${unit}</b><p>${S.top ? `${fSnow(a)} at the top of the lifts, ${fSnow(b)} at the bottom` : `${fSnow(b)} here, ${fSnow(a)} at ${fElev(hi)}`}${last < end - 5 * 3600e3 ? `. The forecast ends ${esc(A.fmtIn(last, A.F().tz, { weekday: 'long' }))}` : ''}</p>${scale(SNOW.map(([v, ...c]) => [v, c]))}<p class="m3dim">High ground often gets more: only the snow level changes with height here.</p>
-      <b class="m3h m3sub">Already on the ground</b>${groundRows()}`;
+    box.innerHTML = `<b class="m3h">Snow forecast, next ${S.days} days${unit}</b><p>${S.top ? `${fSnow(a)} at the top of the lifts, ${fSnow(b)} at the bottom` : `${fSnow(b)} here, ${fSnow(a)} at ${fElev(hi)}`}${last < end - 5 * 3600e3 ? `. The forecast ends ${esc(A.fmtIn(last, A.F().tz, { weekday: 'long' }))}` : ''}</p><p>${byDay(lo)}</p>${scale(SNOW.map(([v, ...c]) => [v, c]))}<p class="m3dim">High ground often gets more: only the snow level changes with height here.</p>
+      <b class="m3h m3sub">On the ground now</b>${groundRows()}`;
   }
 
   // ---------- controls ----------
