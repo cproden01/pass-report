@@ -1571,7 +1571,7 @@ async function loadSnotel(p, t) {
     const st = all.find((s) => s.d < 16) || all.find((s) => s.d < 32 && Math.abs(s.e - (current.elevFt || hero.elevFt || s.e)) <= 3500);
     if (!st) return loadAcis(p, t);
     const day = (ms) => new Date(ms).toISOString().slice(0, 10);
-    const r = await again(() => getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(st.t)}&elements=SNWD,WTEQ,TOBS,PREC&duration=HOURLY&beginDate=${day(Date.now() - 4 * 864e5)}&endDate=${day(Date.now() + 864e5)}&periodRef=END`));
+    const r = await again(() => getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(st.t)}&elements=SNWD,WTEQ,TOBS,PREC&duration=HOURLY&beginDate=${day(Date.now() - 4 * 864e5)}&endDate=${day(Date.now() + 864e5)}&periodRef=END`), 1);
     if (t !== token) return;
     const el = (code) => (r[0]?.data || []).find((e) => e.stationElement.elementCode === code)?.values?.filter((v) => v.value != null) || [];
     const tb = el('TOBS'), we = el('WTEQ');
@@ -3598,8 +3598,20 @@ function show(p) {
   drawRoute(); drawCompare();
   loadBands(p, t); loadSpread(p, t); loadWssi(p, t); lazyViews();
   checkHealth();
+  // one source that hangs must not hold back the bottom line and the rating: from 10 seconds on, show what there is, and say so
+  let whole = false;
+  const early = (n) => setTimeout(() => {
+    if (whole || t !== token) return;
+    if (F.road || F.hours) {
+      drawDays(); summarize(p); drawIce();
+      $('#s-sum .body')?.insertAdjacentHTML('beforeend', '<p class="small muted">Still waiting for a slow source, so this may change in a moment.</p>');
+    }
+    if (n < 6) early(n + 1);
+  }, n ? 5000 : 10000);
+  early(0);
   Promise.allSettled([loadRates(), loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadSki(p, t), loadAir(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
     if (t === token) { drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(() => {}); }
+    whole = true;
     if (t !== token) return;
     drawDays();
     summarize(p);
