@@ -19,7 +19,7 @@ const VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'sources
 const OM_CARDS = { 's-powder': 'Snow coming', 's-bands': 'By elevation', 's-snow': 'Every source side by side', 's-level': 'Snow level', 's-spread': 'Every model, 10 days' };
 const BROKEN = /\bNaN\b|\bundefined\b|\[object |\bInfinity\b|null ?°|\bnull in\b/;
 const UA = { 'User-Agent': 'PassReport audit (github.com/cproden01/pass-report)', Accept: 'application/geo+json, application/json' };
-const get = async (u) => { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(`HTTP ${r.status} ${u}`); return r.json(); };
+const get = async (u, h) => { const r = await fetch(u, { headers: { ...UA, ...h }, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(`HTTP ${r.status} ${u}`); return r.json(); };
 const STATIONS = JSON.parse(readFileSync(new URL('../site/data/snotel-stations.json', import.meta.url), 'utf8')).stations || [];
 // each pass's coordinates, read from the app's own built-in list
 const APPJS = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
@@ -33,7 +33,7 @@ const bad = (place, where, what) => problems.push({ place, where, what: String(w
 async function nwsSnowDays(lat, lon) {
   const pt = await get(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`);
   // NWS servers can hold copies hours apart in age: like the app, take the newest of three
-  const gs = []; for (let i = 0; i < 3; i++) gs.push((await get(pt.properties.forecastGridData)).properties);
+  const gs = []; for (const accept of ['*/*', 'application/geo+json', 'application/json']) gs.push((await get(pt.properties.forecastGridData, { Accept: accept })).properties);
   const g = gs.reduce((x, y) => (Date.parse(y.updateTime) > Date.parse(x.updateTime) ? y : x)), tz = pt.properties.timeZone;
   const day = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
   const dur = (d) => { const m = d.match(/P(?:(\d+)D)?T?(?:(\d+)H)?/); return (+(m[1] || 0)) * 24 + (+(m[2] || 0)) || 1; };

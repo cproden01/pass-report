@@ -30,6 +30,7 @@ function score(pave, rule) {
   else if (/ice|icy/.test(pave)) s = 8;
   else if (/packed|compact/.test(pave)) s = 6;
   else if (/snow(,| and| &| or) slush|slush(,| and| &| or) snow\b(?! pack)/.test(pave) && !/in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave)) s = 6;
+  else if (/slush/.test(pave) && /in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave)) s = 3;
   else if (/slush|breaking up/.test(pave)) s = 5;
   else if (/snow/.test(pave)) s = 6;
   else if (/wet/.test(pave)) s = 1;

@@ -26,6 +26,7 @@ function crew(pave, rule) {
   else if (/ice|icy/.test(pave)) s = 8;
   else if (/packed|compact/.test(pave)) s = 6;
   else if (/snow(,| and| &| or) slush|slush(,| and| &| or) snow\b(?! pack)/.test(pave) && !/in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave)) s = 6;
+  else if (/slush/.test(pave) && /in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave)) s = 3;
   else if (/slush|breaking up/.test(pave)) s = 5;
   else if (/snow/.test(pave)) s = 6;
   else if (/wet/.test(pave)) s = 1;
@@ -50,6 +51,11 @@ function fcRate(all, i) {
   if ((h.gust || 0) >= 45) s += 1;
   return s;
 }
+// the app's carryRate: how much of today's rating is left at `to`
+function carry(s0, hrs, to) {
+  const melt = hrs.filter((x) => x.t > now && x.t < to).reduce((a, x) => a + Math.max(0, (x.temp ?? 32) - 32) * 0.03 + (x.type === 'rain' ? 0.1 : 0), 0);
+  return Math.max(s0 >= 2 ? 1 : 0, Math.round(s0 - melt - Math.max(0, ((to - now) / H - 24) / 48)));
+}
 // the app's day-by-day rating (dayScore), for the day starting at local midnight d0
 const TZ = 'America/Los_Angeles';
 const dkey = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
@@ -69,10 +75,7 @@ function dayRate(s0, hrs, k) {
   if (d.gust >= 45) s += 1;
   // the app's carryRate at midday, for the next two days
   const noon = d.hs.find((h) => lhour(h.t) === 12);
-  if (noon && s0 < 10 && noon.t - now < 48 * H) {
-    const melt = hrs.filter((x) => x.t > now && x.t < noon.t).reduce((a, x) => a + (x.temp >= 35 ? 1 : x.temp >= 33 ? 0.5 : 0) + (x.type === 'rain' ? 0.5 : 0), 0);
-    s = Math.max(s, Math.max(0, Math.round(s0 - melt - Math.max(0, ((noon.t - now) / H - 12) / 24))));
-  }
+  if (noon && s0 < 10 && noon.t - now < 48 * H) s = Math.max(s, carry(s0, hrs, noon.t));
   return { s: Math.min(9, s), noon: noon?.t };
 }
 // the app's etaScore
@@ -86,11 +89,7 @@ function predict(s0, rule, hrs, target, pave) {
     return fc >= 4 && fc > sA ? fc : sA;
   }
   let s = fc;
-  // the app's carryRate: ease only for hours above freezing, plus slow plowing and traffic wear after 12 hours
-  if (dH < 48 && s0 < 10) {
-    const melt = hrs.filter((x) => x.t > now && x.t < target).reduce((a, x) => a + (x.temp >= 35 ? 1 : x.temp >= 33 ? 0.5 : 0) + (x.type === 'rain' ? 0.5 : 0), 0);
-    s = Math.max(s, Math.max(0, Math.round(s0 - melt - Math.max(0, (dH - 12) / 24))));
-  }
+  if (dH < 48 && s0 < 10) s = Math.max(s, carry(s0, hrs, target));
   if (s0 >= 7 && s0 < 10 && fc >= 5 && s < s0 - 1) s = s0 - 1;
   if (/carry chains|traction/i.test(rule) && s < 1) s = 1;
   if (s < 3 && dH < 24 && hrs[i].temp <= 32 && /wet|slush|ice|icy|breaking up/i.test(pave || '')) s = 3; // water on the road now, freezing then
@@ -142,7 +141,7 @@ if (now - lastMade > 55 * 60e3 && reps.length) {
 
 // 3. score predictions whose target time now has a crew report within 90 minutes of it
 // only predictions made with the current rules count: when the rules change, move this date, or the page grades retired ones
-const RULES_SINCE = Date.UTC(2026, 11, 27, 20, 30);
+const RULES_SINCE = Date.UTC(2026, 11, 29, 20, 30);
 const scored = load('scored.json', []);
 preds = preds.filter((p) => {
   const target = p.m + p.L * H;
