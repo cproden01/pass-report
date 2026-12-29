@@ -25,16 +25,19 @@ const STATIONS = JSON.parse(readFileSync(new URL('../site/data/snotel-stations.j
 const APPJS = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
 const COORD = Object.fromEntries(PLACES.map((id) => { const m = APPJS.match(new RegExp(`\\{ id: '${id}'[^}]*?lat: ([-\\d.]+), lon: ([-\\d.]+)`)); return [id, m ? { lat: +m[1], lon: +m[2] } : null]; }));
 
-const problems = [], notes = [], compared = [];
+const problems = [], notes = [], compared = [], grids = new Map();
 let checks = 0;
 const bad = (place, where, what) => problems.push({ place, where, what: String(what).slice(0, 220) });
 
 // NWS gridded snow per local day, spread evenly over each period (the same way the app does it)
-async function nwsSnowDays(lat, lon) {
+async function nwsSnowDays(lat, lon, own = []) {
   const pt = await get(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`);
-  // NWS servers can hold copies hours apart in age: like the app, take the newest of three
+  // NWS hands out copies up to an hour or so apart in age, so the page is checked against the copy it was given itself
+  // (`own`: the grid answers this page received), and separately that copy may not be much older than the newest one
   const gs = []; for (const accept of ['*/*', 'application/geo+json', 'application/json']) gs.push((await get(pt.properties.forecastGridData, { Accept: accept })).properties);
-  const g = gs.reduce((x, y) => (Date.parse(y.updateTime) > Date.parse(x.updateTime) ? y : x)), tz = pt.properties.timeZone;
+  const up = (x) => Date.parse(x.updateTime) || 0, newest = (a) => a.reduce((x, y) => (up(y) > up(x) ? y : x));
+  const mine = (await Promise.all(own.filter((x) => x.u.split('?')[0] === pt.properties.forecastGridData).map((x) => x.j))).filter(Boolean);
+  const top = newest([...gs, ...mine]), g = mine.length ? newest(mine) : top, behind = Math.round((up(top) - up(g)) / 60e3), tz = pt.properties.timeZone;
   const day = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
   const dur = (d) => { const m = d.match(/P(?:(\d+)D)?T?(?:(\d+)H)?/); return (+(m[1] || 0)) * 24 + (+(m[2] || 0)) || 1; };
   const out = {};
@@ -43,7 +46,7 @@ async function nwsSnowDays(lat, lon) {
     const [st, d] = validTime.split('/'), t0 = Date.parse(st), n = dur(d);
     for (let i = 0; i < n; i++) { const k = day(t0 + i * 3600e3); out[k] = (out[k] || 0) + value / 25.4 / n; }
   }
-  return out;
+  return { days: out, behind };
 }
 async function snotelDepth(name) {
   const st = STATIONS.find((s) => s.n && name && s.n.toLowerCase() === name.toLowerCase()); if (!st) return null;
@@ -66,6 +69,7 @@ const b = await chromium.launch();
 for (const pl of PLACES) {
   const c = await b.newContext({ viewport: { width: 1000, height: 900 }, timezoneId: 'America/Los_Angeles' });
   const p = await c.newPage(), errs = [];
+  grids.set(p, []); p.on('response', (r) => { if (r.ok() && /\/gridpoints\/[A-Z]+\/\d+,\d+(\?|$)/.test(r.url())) grids.get(p).push({ u: r.url(), j: r.json().then((x) => x.properties).catch(() => null) }); });
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|favicon|images\.wsdot|radar\.weather\.gov/.test(m.text())) errs.push(m.text()); });
   try {
@@ -92,7 +96,8 @@ for (const pl of PLACES) {
           const place = COORD[pl];
           if (place?.lat != null) {
             try {
-              const nws = await nwsSnowDays(place.lat, place.lon);
+              const { days: nws, behind } = await nwsSnowDays(place.lat, place.lon, grids.get(p));
+              if (behind > 120) bad(pl, 'weather · Day by day', `the page uses an NWS forecast ${behind} minutes older than the newest one`);
               for (const t of tiles) {
                 checks++;
                 const want = nws[t.k] || 0, have = t.snowText ? t.s : 0;
@@ -178,7 +183,7 @@ try {
 {
   const src = ['app.js', 'mountains.js', 'index.html'].map((f) => readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8')).join('\n');
   const links = [...new Set(src.match(/https:\/\/[^\s'"`<>${}\\]+/g))].map((x) => x.replace(/[.,)]+$/, ''))
-    .filter((x) => !/\/\/(api|data|air-quality|marine|basemap|elevation|tiles|services\d*|mapservices)[.-]|MapServer|FeatureServer|ImageServer|\/rest\/|awdbRest|[=?@/]cams\/$|[=?@]$|github\.com\/$/.test(x));
+    .filter((x) => !/\/\/(api|data|air-quality|marine|basemap|elevation|tiles|services\d*|mapservices)[.-]|MapServer|FeatureServer|ImageServer|\/rest\/|awdbRest|[=?@/]cams\/$|[=?@]$|github\.com\/$|pass-report-live/.test(x)); // the last one is only an example in a comment
   const dead = [];
   const one = async (x) => { for (let i = 0; i < 2; i++) { try { const r = await fetch(x, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15' }, signal: AbortSignal.timeout(20000) }); return r.status === 404 || r.status === 410 ? dead.push(`${x} (${r.status})`) : 0; } catch (e) { if (i && /ENOTFOUND/.test(String(e.cause?.code))) dead.push(`${x} (no such site)`); } } };
   const todo = [...links]; await Promise.all(Array.from({ length: 10 }, async () => { while (todo.length) await one(todo.shift()); }));

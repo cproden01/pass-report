@@ -170,6 +170,6 @@ save('scored.json', keep);
 const stat = (xs, f) => { const e = xs.map(f); const n = e.length; return n ? { within1: Math.round(100 * e.filter((x) => Math.abs(x) <= 1).length / n), bias: Math.round(10 * e.reduce((a, b) => a + b, 0) / n) / 10 } : null; };
 const out = { updated: now, days: 60, since: RULES_SINCE, leads: LEADS.map((L) => { const xs = keep.filter((x) => x.L === L && x.t - L * H >= RULES_SINCE);
   return { L, n: xs.length, app: stat(xs, (x) => x.s - x.a), same: stat(xs, (x) => x.s0 - x.a) }; }),
-  dayScores: [1, 2, 3].map((D) => { const xs = dkeep.filter((x) => x.D === D); return { D, n: xs.length, app: stat(xs, (x) => x.s - x.a), same: stat(xs, (x) => x.s0 - x.a) }; }) };
+  dayScores: [1, 2, 3].map((D) => { const xs = dkeep.filter((x) => x.D === D && x.t - D * 24 * H >= RULES_SINCE); return { D, n: xs.length, app: stat(xs, (x) => x.s - x.a), same: stat(xs, (x) => x.s0 - x.a) }; }) };
 writeFileSync(OUT, JSON.stringify(out));
 console.log(`road verify: ${preds.length} waiting, ${keep.length} scored`, out.leads.map((l) => `${l.L}h n=${l.n}`).join(' '));
