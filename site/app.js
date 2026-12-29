@@ -3660,7 +3660,7 @@ function show(p) {
   }, n ? 5000 : 10000);
   early(0);
   Promise.allSettled([loadRates(), loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadSki(p, t), loadAir(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
-    if (t === token) { drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(() => {}); }
+    if (t === token) { F.loaded = true; drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(() => {}); }
     whole = true;
     if (t !== token) return;
     drawDays();
@@ -4969,7 +4969,7 @@ async function loadCoast() {
   const shoreAlerts = [...(alerts?.features || []), ...(marine?.alerts || [])].map((f) => f.properties)
     .filter((a, i, all) => /coastal|flood|surf|beach|tsunami|wind|gale|storm|small craft|hazardous seas|freezing spray/i.test(a.event) && all.findIndex((b) => b.event === a.event) === i);
   F.shoreAlerts = shoreAlerts;
-  if (!td) { set('s-tide', fail('NOAA tide predictions', `https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${st.id}`)); drawCoastWx(); return; }
+  if (!td) { set('s-tide', fail('NOAA tide predictions', `https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${st.id}`)); drawCoastWx(); loadCoastPast(p, t); return; }
   F.coastTide = td;
   srcNote(`NOAA tide predictions, ${st.name}`, Date.now());
   const now = Date.now(), ex = td.ex, nv = tideAt(td, now), nx = ex.find((e) => e.t > now), mh = td.mhhw;
@@ -5078,7 +5078,7 @@ async function drawCoastWx() {
   const r = (v) => Math.round(v);
   // ----- wind -----
   if (h0 && F.cwindSig !== `${token}:${hrs.length}:${!!F.marine}`) { F.cwindSig = `${token}:${hrs.length}:${!!F.marine}`; drawWindCard(p, hrs, face, tz); }
-  else if (!h0) set('s-cwind', '<p class="loading">Reading the wind forecast</p>');
+  else if (!h0) set('s-cwind', F.loaded ? fail('the wind forecast', 'https://www.weather.gov/') : '<p class="loading">Reading the wind forecast</p>');
   // ----- barometer and humidity (measured at the nearest airport) -----
   const b = await baroObs(p).catch(() => null);
   if (p !== current) return;

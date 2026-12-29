@@ -1,0 +1,106 @@
+// The gate: a new version of the site must pass this before it goes live (see deploy.yml).
+// It opens the app on one recorded day (tests/day.json.gz, clock stopped at that moment) with no internet, so the same code always
+// gives the same result, and checks: made-up calm, storm and road-report days against answers known in advance; that no two cards
+// contradict each other; no script errors or broken text; nothing wider than a phone; and that a source being down never leaves a
+// card stuck on "Loading".
+//   node scripts/gate.mjs            check
+//   node scripts/gate.mjs --record   record a new day (needs internet)
+import { readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { serve, chrome } from './local-site.mjs';
+import { cardsAgree } from './consistency.mjs';
+import { modelAnswer } from '../tests/model-weather.mjs';
+
+const DAY = new URL('../tests/day.json.gz', import.meta.url), REC = process.argv.includes('--record');
+const PLACES = ['willamette', 'snoqualmie', 'bellsbeach', 'm-whistler-blackcomb'], VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'sources'];
+const BROKEN = /\bNaN\b|\bundefined\b|\[object |\bInfinity\b|null ?°|\bnull in\b|Invalid Date/;
+const day = REC ? { now: Date.now(), a: {} } : JSON.parse(gunzipSync(readFileSync(DAY))), NOW = day.now;
+const { home, close } = await serve(), browser = await chrome(), t0 = Date.now(), fails = [];
+const bare = (u) => { const x = new URL(u); return x.origin + x.pathname; }, byPath = new Map(Object.keys(day.a).map((u) => [bare(u), u]));
+const LIVE = 'https://cproden01.github.io/pass-report/data/';
+
+// one NWS value for every hour of the forecast, in the units NWS uses
+const flat = (v, sum) => Array.from({ length: 32 }, (_, i) => ({ validTime: `${new Date(Math.floor(NOW / 216e5) * 216e5 + (i - 1) * 216e5).toISOString().slice(0, 19)}+00:00/PT6H`, value: sum ? v * 6 : v }));
+const MOODS = { // °C, mm an hour
+  calm: { temperature: flat(7.2), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(2750), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } },
+  storm: { temperature: flat(-5), snowfallAmount: flat(12.7, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
+};
+async function open(id, { mood, crew, down, phone } = {}) {
+  const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: phone ? { width: 375, height: 740 } : { width: 1300, height: 1000 }, isMobile: !!phone, hasTouch: !!phone });
+  await c.addInitScript(() => localStorage.setItem('rw.safety', '1'));
+  const p = await c.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message));
+  await p.clock.setFixedTime(NOW);
+  await p.route(/.*/, async (r) => {
+    const u = r.request().url(), own = u.startsWith(home), type = r.request().resourceType();
+    const data = own && /\/data\/(ratings|oregon-roads|oregon-passes|ski|health|road-verify|verify|om\/)/.test(u);
+    if (own && !data) return r.continue();
+    if (type === 'image' || type === 'font') return r.abort();
+    if (down?.test(u)) return r.abort();
+    if (/open-meteo\.com/.test(u) && !/geocoding|elevation\?/.test(u)) return r.fulfill({ json: modelAnswer(u, NOW / 1000, mood) });
+    if (/data\/(ratings|om\/)/.test(u)) return r.fulfill({ status: 404, body: '' }); // work everything out here
+    const key = data ? LIVE + u.split('/data/')[1].split('?')[0] : u;
+    if (REC && !day.a[key]) { try { const x = await fetch(key, { headers: { 'User-Agent': 'PassReport (github.com/cproden01/pass-report)', Accept: r.request().headers().accept || '*/*' }, signal: AbortSignal.timeout(20000) }); if (x.ok) day.a[key] = { t: x.headers.get('content-type') || 'application/json', b: await x.text() }; } catch {} }
+    const hit = day.a[key] || day.a[byPath.get(bare(key))];
+    if (!hit) return r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '' });
+    let b = hit.b;
+    if (mood && /\/gridpoints\/[A-Z]+\/\d+,\d+$/.test(bare(u))) { const j = JSON.parse(b), P = j.properties; for (const [k, v] of Object.entries(MOODS[mood])) P[k] = Array.isArray(v) ? { ...P[k], values: v } : v; b = JSON.stringify(j); }
+    if (crew) {
+      const [w, road, rule] = crew;
+      if (/oregon-roads/.test(u)) { const j = JSON.parse(b); for (const x of j.reports) Object.assign(x, { weather: w, pavement: road, chains: rule, updated: new Date(NOW - 40 * 6e4).toISOString() }); b = JSON.stringify(j); }
+      if (/oregon-passes/.test(u)) { const j = JSON.parse(b); j.passes = []; b = JSON.stringify(j); }
+      if (/TravelInfoMtPassReports/.test(u)) { const j = JSON.parse(b); for (const f of j.features) Object.assign(f.attributes, { Weather: w, RoadCondition: road, PublicMessage1: rule, PublicMessage2: rule }); b = JSON.stringify(j); }
+    }
+    return r.fulfill({ headers: { 'content-type': hit.t, 'access-control-allow-origin': '*' }, body: b });
+  });
+  await p.goto(`${home}#${id}`);
+  await p.waitForFunction(() => { const s = document.querySelector('#s-sum .body')?.textContent || ''; return s && !/Reading every/.test(s) && !document.querySelector('#refresh.spin'); }, null, { timeout: 30000 }).catch(() => {});
+  await p.waitForTimeout(1200);
+  return { p, err, done: () => c.close() };
+}
+const num = (re, t) => { const m = re.exec(t || ''); return m ? +m[1] : null; };
+const face = (p) => p.evaluate(() => { const t = (s) => (document.querySelector(s)?.innerText || '').replace(/\s+/g, ' '); return { sign: t('#sign'), sum: t('#s-sum'), rate: t('#s-rate') || document.querySelector('#s-rate')?.textContent.replace(/\s+/g, ' ') || '', days: [...document.querySelectorAll('#s-days .day')].map((x) => x.innerText.replace(/\s+/g, ' ')) }; });
+
+const jobs = [], job = (name, id, o, check) => jobs.push(async () => {
+  const say = (m) => fails.push(`${name} · ${id}: ${m}`);
+  let x; try {
+    x = await open(id, o); const r = await x.p.evaluate(cardsAgree); r.out.forEach(say);
+    if (check) await check(x.p, say);
+    x.err.forEach((e) => say(`script error: ${e}`));
+  } catch (e) { say(e.message.slice(0, 160)); } finally { await x?.done(); }
+});
+// 1. every page on the recorded day, computer and phone
+for (const id of PLACES) for (const phone of [false, true]) job(phone ? 'phone' : 'computer', id, { phone }, async (p, say) => {
+  for (const v of VIEWS) {
+    await p.evaluate((n) => document.querySelector(`[data-goto-nav="${n}"]`)?.click(), v); await p.waitForTimeout(REC ? 6000 : 900);
+    const s = await p.evaluate(() => ({ w: document.documentElement.scrollWidth - innerWidth, c: [...document.querySelectorAll('main section.card')].filter((x) => x.offsetParent).map((x) => [x.id, x.innerText]) }));
+    if (s.w > 1) say(`the ${v} page is ${s.w} px too wide`);
+    for (const [k, t] of s.c) { const m = t.match(BROKEN); if (m) say(`${v}/${k}: broken text "${t.slice(Math.max(0, m.index - 30), m.index + 30).replace(/\s+/g, ' ')}"`); }
+  }
+});
+if (!REC) {
+  // 2. days with known answers. Storm: 12.7 mm (half an inch) of snow every hour is 12 in on a full day
+  for (const id of ['willamette', 'snoqualmie']) {
+    const score = (lo, hi) => async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < lo || s > hi) say(`road rating is ${s}, should be ${lo === hi ? lo : `${lo} to ${hi}`}`); return f; };
+    job('calm, dry road', id, { mood: 'calm', crew: ['Clear', 'Bare and dry', 'No restrictions'] }, async (p, say) => { const f = await score(0, 1)(p, say); f.days.forEach((d) => { if (/″ snow/.test(d)) say(`a calm day shows snow: ${d}`); }); });
+    job('storm, packed snow, chains', id, { mood: 'storm', crew: ['Snowing', 'Packed snow', 'Chains required'] }, async (p, say) => {
+      const f = await score(8, 9)(p, say); f.days.slice(1, 4).forEach((d) => { const n = num(/([\d.]+)″ snow/, d); if (n !== 12) say(`a day with 12 in of snow shows ${n}: ${d}`); });
+      if (!/chains/i.test(f.sum)) say('the bottom line does not mention chains');
+    });
+    job('calm, slush in places', id, { mood: 'calm', crew: ['Cloudy', 'Bare and wet with slush in places', 'No restrictions'] }, async (p, say) => { await score(3, 4)(p, say); });
+    job('calm, compact snow', id, { mood: 'calm', crew: ['Cloudy', 'Compact snow and ice', 'Traction tires advised'] }, async (p, say) => { await score(6, 8)(p, say); });
+    job('road closed', id, { mood: 'storm', crew: ['Snowing', 'Closed', 'Pass closed'] }, async (p, say) => { const f = await face(p); if (!/closed/i.test(f.sign + f.sum)) say('a closed pass is not shown as closed'); });
+  }
+  // 3. a source that is down: nothing may stay on "Loading", and the page still has a bottom line
+  for (const [n, down] of Object.entries({ 'Weather Service': /weather\.gov/, 'Open-Meteo': /open-meteo|data\/om/, 'road reports': /wsdot|oregon-(roads|passes)|open511/, SNOTEL: /usda\.gov/, 'tides and avalanche': /tidesandcurrents|avalanche/, everything: /^https:/ })) for (const id of ['willamette', 'bellsbeach']) job(`${n} down`, id, { down }, async (p, say) => {
+    for (const v of ['road', 'weather', 'snow', 'trip', 'coast']) { await p.evaluate((n) => document.querySelector(`[data-goto-nav="${n}"]`)?.click(), v); await p.waitForTimeout(500); } // some cards load when their page is opened
+    await p.waitForTimeout(9000);
+    const stuck = await p.evaluate(() => [...document.querySelectorAll('main section.card')].filter((x) => !x.hidden && !x.classList.contains('noroute') && /(Loading|Reading [\w ]+)$/.test(x.textContent.trim())).map((x) => x.id));
+    if (stuck.length) say(`stuck on Loading: ${stuck.join(', ')}`);
+  });
+}
+const total = jobs.length;
+await Promise.all(Array.from({ length: REC ? 2 : 5 }, async () => { for (let j; (j = jobs.shift());) await j(); }));
+await browser.close(); close();
+if (REC) { writeFileSync(DAY, gzipSync(JSON.stringify(day), { level: 9 })); console.log(`recorded ${Object.keys(day.a).length} answers`); }
+console.log(`gate: ${total} situations, ${fails.length} problems, ${Math.round((Date.now() - t0) / 1000)} s`); fails.slice(0, 40).forEach((f) => console.log(' ✗', f.slice(0, 300)));
+process.exit(fails.length ? 1 : 0);
