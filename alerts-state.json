@@ -1,12 +1,12 @@
 {
- "at": 1798554883365,
+ "at": 1798558121727,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Overcast",
+   "weather": "Partly Cloudy",
    "temp": 30,
-   "roadT": 32.9,
+   "roadT": 33.4,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -18,7 +18,7 @@
    "pave": "Black Ice",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
-   "temp": 32,
+   "temp": 30,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 32,
-   "roadT": 32.2,
+   "roadT": 32.4,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -80,7 +80,7 @@
   "Snoqualmie Pass": {
    "pave": "Bare and wet",
    "rule": "No restrictions",
-   "weather": "Light snow",
+   "weather": "Overcast",
    "temp": null,
    "roadT": null,
    "ice": false,
@@ -122,7 +122,7 @@
   "Government Camp (Mt Hood)": 1798540245427
  },
  "snow": {
-  "checked": 1798542959969,
+  "checked": 1798558121473,
   "Mt Bachelor (mid-mountain)": {
    "at": 1798500134415,
    "inches": 13
@@ -132,8 +132,8 @@
    "inches": 10
   },
   "Willamette Pass": {
-   "at": 1798485504157,
-   "inches": 6
+   "at": 1798558121489,
+   "inches": 14
   },
   "Timberline (Mt Hood)": {
    "at": 1797994956859,
