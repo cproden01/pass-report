@@ -1,12 +1,12 @@
 {
- "at": 1798558121727,
+ "at": 1798560887360,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 30,
-   "roadT": 33.4,
+   "roadT": 33.8,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -30,8 +30,8 @@
   "Santiam Pass (Hoodoo)": {
    "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Partly Cloudy",
-   "temp": 34,
+   "weather": "Overcast",
+   "temp": 33,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Partly Cloudy",
    "temp": 32,
-   "roadT": 32.4,
+   "roadT": 34.2,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -93,8 +93,8 @@
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
    "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Partly Cloudy",
-   "temp": 32,
+   "weather": "Overcast",
+   "temp": 33,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -113,7 +113,7 @@
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 6,
+   "show": 7,
    "place": "hoodoo"
   }
  },
