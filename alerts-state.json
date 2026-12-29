@@ -1,5 +1,5 @@
 {
- "at": 1798584079777,
+ "at": 1798585868988,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -62,7 +62,7 @@
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 7,
+   "show": 6,
    "place": "mthood"
   },
   "US 97 south of Bend": {
