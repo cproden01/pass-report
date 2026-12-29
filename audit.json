@@ -1,64 +1,40 @@
 {
- "at": 1798571579144,
- "checks": 1607,
+ "at": 1798573587566,
+ "checks": 1625,
  "problems": [
   {
    "place": "willamette",
+   "where": "weather · Day by day 2026-12-29",
+   "what": "tile says 2\" snow, NWS gridded forecast says 3.3\""
+  },
+  {
+   "place": "willamette",
    "where": "weather · Day by day 2026-12-30",
-   "what": "tile says 6\" snow, NWS gridded forecast says 9.2\""
-  },
-  {
-   "place": "willamette",
-   "where": "weather · Day by day 2026-12-31",
-   "what": "tile says 2.1\" snow, NWS gridded forecast says 0.4\""
-  },
-  {
-   "place": "willamette",
-   "where": "snow · Snow on the ground (measured)",
-   "what": "Couldn't reach the SNOTEL snow sensor right now."
-  },
-  {
-   "place": "hoodoo",
-   "where": "snow · Snow on the ground (measured)",
-   "what": "Couldn't reach the SNOTEL snow sensor right now."
-  },
-  {
-   "place": "mthood",
-   "where": "weather · Day by day 2026-12-31",
-   "what": "tile says 0.8\" snow, NWS gridded forecast says 0.1\""
-  },
-  {
-   "place": "mthood",
-   "where": "snow · Snow on the ground (measured)",
-   "what": "Couldn't reach the SNOTEL snow sensor right now."
-  },
-  {
-   "place": "snoqualmie",
-   "where": "snow · Snow on the ground (measured)",
-   "what": "Couldn't reach the SNOTEL snow sensor right now."
+   "what": "tile says 6\" snow, NWS gridded forecast says 7.3\""
   }
  ],
  "notes": [
-  "willamette: couldn't read the snow depth or sensor name off the card, SNOTEL check skipped",
-  "hoodoo: couldn't read the snow depth or sensor name off the card, SNOTEL check skipped",
-  "mthood: couldn't read the snow depth or sensor name off the card, SNOTEL check skipped",
-  "snoqualmie: couldn't read the snow depth or sensor name off the card, SNOTEL check skipped"
+  "Dead links: https://pass-report-live (no such site)"
  ],
  "compared": [
-  "willamette 2026-12-29: tile 2\", NWS 1.6\"",
-  "willamette 2026-12-30: tile 6\", NWS 9.2\"",
-  "willamette 2026-12-31: tile 2.1\", NWS 0.4\"",
+  "willamette 2026-12-29: tile 2\", NWS 3.3\"",
+  "willamette 2026-12-30: tile 6\", NWS 7.3\"",
+  "willamette 2026-12-31: tile 2.1\", NWS 2.1\"",
+  "willamette snow depth: app 26\", SNOTEL 25\"",
   "hoodoo 2026-12-29: tile 3.2\", NWS 3.2\"",
   "hoodoo 2026-12-30: tile 4.9\", NWS 4.9\"",
   "hoodoo 2026-12-31: tile 1.5\", NWS 1.5\"",
-  "mthood 2026-12-29: tile 0.3\", NWS 0.3\"",
-  "mthood 2026-12-30: tile 1.4\", NWS 1.3\"",
-  "mthood 2026-12-31: tile 0.8\", NWS 0.1\"",
+  "hoodoo snow depth: app 39\", SNOTEL 39\"",
+  "mthood 2026-12-29: tile 0.3\", NWS 0.4\"",
+  "mthood 2026-12-30: tile 1.4\", NWS 1.4\"",
+  "mthood 2026-12-31: tile 0.8\", NWS 0.8\"",
+  "mthood snow depth: app 66\", SNOTEL 66\"",
   "snoqualmie 2026-12-29: tile 0\", NWS 0.1\"",
   "snoqualmie 2026-12-30: tile 0.2\", NWS 0.4\"",
   "snoqualmie 2026-12-31: tile 0\", NWS 0.0\"",
-  "willamette rating: page 8, shared 8",
+  "snoqualmie snow depth: app 50\", SNOTEL 50\"",
+  "willamette rating: page 9, shared 9",
   "cards compared with each other at 63 places, 0 with a contradiction",
-  "104 links checked, 0 dead"
+  "104 links checked, 1 dead"
  ]
 }
