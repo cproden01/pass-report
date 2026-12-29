@@ -1,5 +1,5 @@
 {
- "at": 1798563471368,
+ "at": 1798565701422,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -11,7 +11,7 @@
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 6,
+   "show": 7,
    "place": "willamette"
   },
   "Willamette Pass east side": {
@@ -37,7 +37,7 @@
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 6,
+   "show": 7,
    "place": "hoodoo"
   },
   "Mt Bachelor road": {
