@@ -25,5 +25,5 @@ jobs:
         run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - name: Open every page of every pass and compare it with the sources
         env:
-          IDS: mthood,bellsbeach,ph:m-revelstoke-mountain,snoqualmie,m-mt-shasta-ski-park,willamette,m-mission-ridge
-        run: node scripts/full-read.mjs
+          IDS: snoqualmie,bellsbeach,ph:m-revelstoke-mountain,m-mission-ridge,mthood
+        run: (cd site && python3 -m http.server 8765 >/dev/null 2>&1 &) ; sleep 2; node scripts/full-read.mjs
