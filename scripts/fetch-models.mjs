@@ -6,8 +6,8 @@ import { mkdir, readFile, writeFile, readdir, rm, appendFile } from 'node:fs/pro
 import { serve, chrome } from './local-site.mjs';
 
 const OUT = new URL('../site/data/om/', import.meta.url), H = 3600e3, now = Date.now();
-// how often each kind is asked for, in hours. All together about 5,000 of the 10,000 a day the free service allows.
-const EVERY = { meteo: 1.8, prof: 3.8, precip: 3.8, spread: 3.8, models: 3.8, coast: 3.8, ens: 5.8, air: 11.5 };
+// how often each kind is asked for, in hours. All together about 6,500 of the 10,000 a day the free service allows.
+const EVERY = { meteo: 1.8, prof: 3.8, precip: 3.8, spread: 3.8, models: 3.8, coast: 3.8, ens: 5.8, trip: 5.8, air: 11.5 };
 const MAX_COST = 450, TIME = 150e3; // per run: the limit is 600 a minute
 // the service counts more than 10 variables, or more than 14 days, as several requests
 const cost = (u) => { const q = new URL(u).searchParams, n = (k) => (q.get(k) || '').split(',').filter(Boolean).length;

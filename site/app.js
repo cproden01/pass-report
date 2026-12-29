@@ -138,6 +138,7 @@ function omHours(j) {
 // = { at, u: the exact address asked, d: the answer }. Only other spots, or a copy that is too old, are asked for directly.
 const OM_MAX = { meteo: 4, ens: 12, air: 24 }; // hours a copy is good for (the models themselves run every 6 hours); others 8
 const omBase = (p) => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&timezone=auto&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`;
+const tripUrl = (c) => `https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(4)}&longitude=${c.lon.toFixed(4)}&forecast_days=16&${OM_UNITS}&hourly=temperature_2m,precipitation,weather_code,cape,wind_speed_10m,wind_gusts_10m,freezing_level_height,cloud_cover,${PL_VARS}&daily=sunrise,sunset`;
 const omUrls = (p) => {
   const b = omBase(p), all = MODELS.map((m) => m.k).join(',');
   const k = skiSpot(p), sk = `https://api.open-meteo.com/v1/forecast?latitude=${(+k.lat).toFixed(4)}&longitude=${(+k.lon).toFixed(4)}&forecast_days=7&past_days=7&${OM_UNITS}`;
@@ -149,6 +150,7 @@ const omUrls = (p) => {
     models: `${b}&forecast_days=7&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min&hourly=snowfall_water_equivalent,temperature_2m&models=${all}`,
     ens: `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${p.lat}&longitude=${p.lon}${p.elevFt ? `&elevation=${Math.round(p.elevFt / 3.28084)}` : ''}&hourly=snowfall_water_equivalent,temperature_2m&models=gfs_seamless,ecmwf_ifs025&forecast_days=7&timezone=auto&timeformat=unixtime&precipitation_unit=inch&temperature_unit=fahrenheit`,
     air: `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat.toFixed(2)}&longitude=${p.lon.toFixed(2)}&hourly=us_aqi&forecast_days=5&timeformat=unixtime&timezone=auto`,
+    trip: tripUrl(p), // the backpacking page before the camp is moved
     ...(p.coast ? { coast: coastUrl(p) } : {}),
   };
 };
@@ -4588,7 +4590,7 @@ async function showTrip() {
     if (!tmap.getBounds().contains([TRIP.lat, TRIP.lon])) tmap.setView([TRIP.lat, TRIP.lon], tmap.getZoom());
     const key = `${TRIP.lat.toFixed(3)},${TRIP.lon.toFixed(3)}`;
     if (!tripData || tripData.key !== key || Date.now() - tripData.t > 30 * 60e3) {
-      const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${TRIP.lat.toFixed(4)}&longitude=${TRIP.lon.toFixed(4)}&forecast_days=16&${OM_UNITS}&hourly=temperature_2m,precipitation,weather_code,cape,wind_speed_10m,wind_gusts_10m,freezing_level_height,cloud_cover,${PL_VARS}&daily=sunrise,sunset`);
+      const home = !TRIP.moved && TRIP.lat === current.lat && TRIP.lon === current.lon, d = home ? await omGet(current, 'trip') : await getJSON(tripUrl(TRIP));
       const [aq, fire] = await Promise.all([
         getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${TRIP.lat.toFixed(3)}&longitude=${TRIP.lon.toFixed(3)}&hourly=us_aqi,pm2_5&forecast_days=5&timeformat=unixtime&timezone=auto`).catch(() => null),
         getJSON(`https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query?geometry=${(TRIP.lon - 0.6).toFixed(3)},${(TRIP.lat - 0.45).toFixed(3)},${(TRIP.lon + 0.6).toFixed(3)},${(TRIP.lat + 0.45).toFixed(3)}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=poly_IncidentName,poly_GISAcres,attr_PercentContained,poly_DateCurrent&returnGeometry=true&outSR=4326&geometryPrecision=4&f=json`).catch(() => null),
