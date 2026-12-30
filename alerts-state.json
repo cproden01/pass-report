@@ -1,12 +1,12 @@
 {
- "at": 1798625483149,
+ "at": 1798627872962,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 32,
-   "roadT": 33,
+   "roadT": 32.9,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -37,7 +37,7 @@
    "s": 5,
    "band": "fair",
    "step": 0,
-   "show": 7,
+   "show": 8,
    "place": "hoodoo"
   },
   "Mt Bachelor road": {
@@ -57,12 +57,12 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 33,
-   "roadT": 30.9,
+   "roadT": 30.6,
    "ice": true,
    "s": 5,
    "band": "fair",
    "step": 0,
-   "show": 6,
+   "show": 7,
    "place": "mthood"
   },
   "US 97 south of Bend": {
@@ -79,14 +79,14 @@
   },
   "Snoqualmie Pass": {
    "pave": "Snow and slush",
-   "rule": "Traction Tires Required, Chains required on Vehicles over 10,000 gross vehicle weight.  Oversize Vehicles Prohibited.",
-   "weather": "Snowing",
+   "rule": "Traction Tires Advised, Oversize Vehicles Prohibited.",
+   "weather": "Overcast skies",
    "temp": null,
    "roadT": null,
    "ice": false,
    "s": 6,
    "band": "bad",
-   "step": 3,
+   "step": 1,
    "show": 7,
    "place": "snoqualmie"
   },
@@ -113,7 +113,7 @@
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 7,
+   "show": 8,
    "place": "hoodoo"
   }
  },
