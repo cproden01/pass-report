@@ -1,17 +1,17 @@
 {
- "at": 1798619596557,
+ "at": 1798622813841,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 32,
-   "roadT": 33.6,
+   "roadT": 33.8,
    "ice": false,
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 7,
+   "show": 6,
    "place": "willamette"
   },
   "Willamette Pass east side": {
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 33,
-   "roadT": 31.6,
+   "roadT": 31.3,
    "ice": true,
    "s": 5,
    "band": "fair",
