@@ -1,12 +1,12 @@
 {
- "at": 1798605221942,
+ "at": 1798608730851,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 32,
-   "roadT": 34.8,
+   "roadT": 34.6,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -28,16 +28,16 @@
    "place": "willamette"
   },
   "Santiam Pass (Hoodoo)": {
-   "pave": "Spots of Ice",
+   "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Overcast",
-   "temp": 36,
+   "weather": "Snow Flurries",
+   "temp": 33,
    "roadT": null,
    "ice": false,
-   "s": 6,
-   "band": "bad",
+   "s": 5,
+   "band": "fair",
    "step": 0,
-   "show": 7,
+   "show": 6,
    "place": "hoodoo"
   },
   "Mt Bachelor road": {
@@ -53,16 +53,16 @@
    "place": ""
   },
   "Government Camp (Mt Hood)": {
-   "pave": "Spots of Ice",
+   "pave": "Slush, Snow Pack Breaking Up",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Overcast",
-   "temp": 32,
-   "roadT": 32.7,
+   "weather": "Snow Flurries",
+   "temp": 33,
+   "roadT": 32.9,
    "ice": false,
-   "s": 6,
-   "band": "bad",
+   "s": 5,
+   "band": "fair",
    "step": 0,
-   "show": 6,
+   "show": 5,
    "place": "mthood"
   },
   "US 97 south of Bend": {
@@ -91,16 +91,16 @@
    "place": "snoqualmie"
   },
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
-   "pave": "Spots of Ice",
+   "pave": "Bare Pavement",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Overcast",
+   "weather": "Intermittent Showers",
    "temp": 35,
    "roadT": null,
    "ice": false,
-   "s": 6,
-   "band": "bad",
+   "s": 1,
+   "band": "good",
    "step": 0,
-   "show": 6,
+   "show": 1,
    "place": "hoodoo"
   },
   "Tombstone Pass (US 20)": {
