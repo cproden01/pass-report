@@ -1,12 +1,12 @@
 {
- "at": 1798608730851,
+ "at": 1798612110091,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 32,
-   "roadT": 34.6,
+   "roadT": 34.1,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -37,7 +37,7 @@
    "s": 5,
    "band": "fair",
    "step": 0,
-   "show": 6,
+   "show": 7,
    "place": "hoodoo"
   },
   "Mt Bachelor road": {
@@ -57,12 +57,12 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 33,
-   "roadT": 32.9,
-   "ice": false,
+   "roadT": 31.6,
+   "ice": true,
    "s": 5,
    "band": "fair",
    "step": 0,
-   "show": 5,
+   "show": 6,
    "place": "mthood"
   },
   "US 97 south of Bend": {
@@ -78,16 +78,16 @@
    "place": ""
   },
   "Snoqualmie Pass": {
-   "pave": "Bare and wet",
-   "rule": "No restrictions",
-   "weather": "Occasional snow",
+   "pave": "Snow and slush",
+   "rule": "Traction Tires Advised, Oversize Vehicles Prohibited.",
+   "weather": "Snowing",
    "temp": null,
    "roadT": null,
    "ice": false,
-   "s": 1,
-   "band": "good",
-   "step": 0,
-   "show": 3,
+   "s": 6,
+   "band": "bad",
+   "step": 1,
+   "show": 7,
    "place": "snoqualmie"
   },
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
@@ -113,13 +113,13 @@
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 7,
+   "show": 6,
    "place": "hoodoo"
   }
  },
  "iceAt": {
   "Willamette Pass": 1798255723687,
-  "Government Camp (Mt Hood)": 1798540245427
+  "Government Camp (Mt Hood)": 1798612099566
  },
  "snow": {
   "checked": 1798592837770,
