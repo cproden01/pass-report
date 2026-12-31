@@ -181,6 +181,23 @@ try {
   await c.close(); compared.push(`cards compared with each other at ${n} places, ${clash} with a contradiction`);
 } catch (e) { bad('all', 'cards disagree check', e.message); }
 
+// 5c. British Columbia: a highway DriveBC says is closed, or covered in compact snow or ice, right at one of our places must show in its rating
+try {
+  const c = await b.newContext({ serviceWorkers: 'block' }), p0 = await c.newPage(); await p0.goto(SITE); const mt = await p0.evaluate(() => (window.MOUNTAINS || []).map((m) => m.slice(0, 4))); await c.close();
+  const rate = (await get(`${SITE}data/ratings.json?t=${Date.now()}`)).places, ev = (await get('https://api.open511.gov.bc.ca/events?format=json&status=ACTIVE&limit=500')).events || [];
+  const flat = (x) => (Array.isArray(x?.[0]) ? x.flatMap(flat) : x ? [x] : []), km = (la, lo, q) => Math.hypot((q[1] - la) * 111.2, (q[0] - lo) * 111.2 * Math.cos(la * Math.PI / 180));
+  let n = 0;
+  for (const [name, reg, la, lo] of mt.filter((m) => /British Columbia/.test(m[1]))) {
+    const id = `m-${name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`, s = rate[id]?.s; if (s == null) continue; n++; checks++;
+    for (const e of ev) { // the shared ratings can be an hour behind, and older reports count for less
+      const age = Date.now() - Date.parse(e.updated), near = Math.min(Infinity, ...flat(e.geography?.coordinates).map((q) => km(la, lo, q))); if (age < 90 * 6e4 || near > 2) continue;
+      if ((e.roads || []).some((x) => x.state === 'CLOSED' && /^Highway/.test(x.name)) && !e.schedule?.recurring_schedules && s < 10) bad(id, 'road · DriveBC', `rated ${s}, but DriveBC has it closed: ${e.description.slice(0, 120)}`);
+      if (e.event_type === 'ROAD_CONDITION' && age < 20 * 36e5 && /compact snow|compact ice|black ice/i.test(e.description.split(' between ')[0]) && s < 5) bad(id, 'road · DriveBC', `rated ${s}, but DriveBC crews say: ${e.description.slice(0, 120)}`);
+    }
+  }
+  compared.push(`${n} British Columbia places checked against DriveBC's own road reports and closures`);
+} catch (e) { notes.push(`DriveBC check skipped (${e.message})`); }
+
 // 6. links to other sites still exist (only "not found" and dead addresses count: many sites refuse automated visits)
 {
   const src = ['app.js', 'mountains.js', 'index.html'].map((f) => readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8')).join('\n');

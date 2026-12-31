@@ -25,7 +25,7 @@ const MOODS = { // °C, mm an hour
   calm: { temperature: flat(7.2), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(2750), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } },
   storm: { temperature: flat(-5), snowfallAmount: flat(12.7, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
 };
-async function open(id, { mood, crew, down, slow, jump, phone } = {}) {
+async function open(id, { mood, crew, bc, down, slow, jump, phone } = {}) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: phone ? { width: 375, height: 740 } : { width: 1300, height: 1000 }, isMobile: !!phone, hasTouch: !!phone });
   await c.addInitScript(() => localStorage.setItem('rw.safety', '1'));
   const p = await c.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message));
@@ -36,6 +36,10 @@ async function open(id, { mood, crew, down, slow, jump, phone } = {}) {
     if (own && !data) return r.continue();
     if (type === 'image' || type === 'font') return r.abort();
     if (down?.test(u)) return r.abort();
+    if (bc && /open511/.test(u)) { // DriveBC: a crew report and maybe a closure, on the highway at Whistler (Hwy 99)
+      const ev = (type, d, state) => ({ id: d, event_type: type, severity: 'MINOR', updated: new Date(NOW - 40 * 6e4).toISOString(), description: `${d} between A Street (Squamish) and B Street (Whistler). Last update: just now.`, schedule: { intervals: ['2026-12-01T00:00/'] }, geography: { type: 'LineString', coordinates: [[-123.1, 49.8], [-122.958, 50.1], [-122.9, 50.2]] }, roads: [{ name: 'Highway 99', state }] });
+      return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { events: [ev('ROAD_CONDITION', bc[0], 'ALL_LANES_OPEN'), ...(bc[1] ? [ev('INCIDENT', 'Vehicle incident. Road closure', bc[1])] : [])] } });
+    }
     if (slow?.test(u)) return; // never answers
     if (/open-meteo\.com/.test(u) && !/geocoding|elevation\?/.test(u)) return r.fulfill({ json: modelAnswer(u, NOW / 1000, mood) });
     if (/data\/(ratings|om\/)/.test(u)) return r.fulfill({ status: 404, body: '' }); // work everything out here
@@ -103,6 +107,8 @@ if (!REC) {
   });
 }
 if (!REC) {
+  for (const [bc, lo, hi] of [[['Slippery sections and Compact snow'], 6, 8], [['Black ice, Slippery sections, Compact snow and Compact ice'], 8, 9], [['Slushy sections'], 3, 5], [['Limited visibility with fog'], 0, 4], [['Slippery sections', 'SOME_LANES_CLOSED'], 4, 6], [['Compact snow', 'CLOSED'], 10, 10]])
+    job(`DriveBC: ${bc.join(', ')}`, 'm-whistler-blackcomb', { mood: 'calm', bc }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < lo || s > hi) say(`road rating is ${s}, should be ${lo} to ${hi}`); if (hi === 10 && !/No opening time/.test(f.sum)) say('a closed road is given a time to open'); });
   job('snow sensor misreading', 'willamette', { jump: true }, async (p, say) => {
     const t = await p.evaluate(() => ({ obs: document.querySelector('#s-obs')?.textContent || '', tile: document.querySelector('#s-tiles')?.textContent || '' })), d = num(/On the ground\s*([\d.]+) in/, t.obs), q = num(/· ([\d.]+)″ on the ground/, t.tile);
     if (!/depth sensor is misreading/.test(t.obs)) say('does not say the depth sensor is misreading'); if (d == null || d > 45 || q !== d) say(`shows ${d} in (tile ${q}) from a sensor that is misreading`);
