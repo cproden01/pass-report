@@ -1,6 +1,6 @@
 {
- "at": 1798743083942,
- "checks": 1658,
+ "at": 1798744423768,
+ "checks": 1670,
  "problems": [],
  "notes": [],
  "compared": [
@@ -22,6 +22,7 @@
   "snoqualmie snow depth: app 51\", SNOTEL 51\"",
   "willamette rating: page 7, shared 7",
   "cards compared with each other at 63 places, 0 with a contradiction",
+  "12 British Columbia places checked against DriveBC's own road reports and closures",
   "103 links checked, 0 dead"
  ]
 }
