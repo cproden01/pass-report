@@ -1,12 +1,12 @@
 {
- "at": 1798723570295,
+ "at": 1798726785926,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 25,
-   "roadT": 31.3,
+   "roadT": 31.4,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -37,7 +37,7 @@
    "s": 7,
    "band": "bad",
    "step": 3,
-   "show": 9,
+   "show": 8,
    "place": "hoodoo"
   },
   "Mt Bachelor road": {
@@ -57,7 +57,7 @@
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 28,
-   "roadT": 28.9,
+   "roadT": 29.3,
    "ice": true,
    "s": 7,
    "band": "bad",
@@ -122,7 +122,7 @@
   "Government Camp (Mt Hood)": 1798680605407
  },
  "snow": {
-  "checked": 1798714499390,
+  "checked": 1798726785923,
   "Mt Bachelor (mid-mountain)": {
    "at": 1798647219184,
    "inches": 10
