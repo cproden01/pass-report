@@ -1,5 +1,5 @@
 {
- "at": 1798675011989,
+ "at": 1798676875818,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 31,
-   "roadT": 34.2,
+   "roadT": 32.5,
    "ice": false,
    "s": 5,
    "band": "fair",
@@ -78,16 +78,16 @@
    "place": ""
   },
   "Snoqualmie Pass": {
-   "pave": "Bare and wet",
-   "rule": "No restrictions",
+   "pave": "Snow and slush",
+   "rule": "Traction Tires Advised, Oversize Vehicles Prohibited.",
    "weather": "Snowing",
    "temp": null,
    "roadT": null,
    "ice": false,
-   "s": 1,
-   "band": "good",
-   "step": 0,
-   "show": 1,
+   "s": 6,
+   "band": "bad",
+   "step": 1,
+   "show": 7,
    "place": "snoqualmie"
   },
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
