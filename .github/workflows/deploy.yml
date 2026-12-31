@@ -55,12 +55,6 @@ jobs:
         run: node scripts/fetch-drivebc.mjs
         timeout-minutes: 3
         continue-on-error: true
-      - name: Copy Alberta's road reports near Lake Louise and Sunshine (off until a key is saved)
-        run: node scripts/fetch-alberta.mjs
-        env:
-          ALBERTA_511_KEY: ${{ secrets.ALBERTA_511_KEY }}
-        timeout-minutes: 2
-        continue-on-error: true
       - name: Read the ski areas' own snow reports
         run: node scripts/fetch-ski.mjs
         continue-on-error: true
