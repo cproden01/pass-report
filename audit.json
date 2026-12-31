@@ -1,32 +1,30 @@
 {
- "at": 1798643202705,
- "checks": 1649,
+ "at": 1798729594381,
+ "checks": 1656,
  "problems": [
   {
    "place": "willamette",
-   "where": "weather · Weather alerts",
-   "what": "Couldn't reach NWS alerts right now."
-  },
-  {
-   "place": "willamette",
-   "where": "script error",
-   "what": "Access to fetch at 'https://api.weather.gov/alerts/active?point=43.5966,-122.0336' from origin 'https://cproden01.github.io' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requ"
+   "where": "snow · Snow on the ground",
+   "what": "app says 31\" at Cascade Summit, SNOTEL's latest reading is 64\""
   }
  ],
- "notes": [
-  "willamette: NWS check skipped (HTTP 503 https://api.weather.gov/gridpoints/MFR/145,125)",
-  "hoodoo: NWS check skipped (HTTP 503 https://api.weather.gov/gridpoints/PQR/128,47)",
-  "mthood: SNOTEL check skipped (HTTP 502 https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=651%3AOR%3ASNTL&elements=SNWD&duration=HOURLY&beginDate=2026-12-28&endDate=2026-12-31)"
- ],
+ "notes": [],
  "compared": [
-  "willamette snow depth: app 81\", SNOTEL 82\"",
-  "hoodoo snow depth: app 39\", SNOTEL 39\"",
-  "mthood 2026-12-30: tile 1.8\", NWS 1.8\"",
-  "mthood 2026-12-31: tile 0.2\", NWS 0.2\"",
-  "mthood 2027-01-01: tile 0.1\", NWS 0.1\"",
-  "snoqualmie 2026-12-30: tile 0.7\", NWS 0.7\"",
+  "willamette 2026-12-31: tile 0.6\", NWS 0.6\"",
+  "willamette 2027-01-01: tile 0\", NWS 0.0\"",
+  "willamette 2027-01-02: tile 1.5\", NWS 1.5\"",
+  "willamette snow depth: app 31\", SNOTEL 64\"",
+  "hoodoo 2026-12-31: tile 1.7\", NWS 1.7\"",
+  "hoodoo 2027-01-01: tile 0\", NWS 0.0\"",
+  "hoodoo 2027-01-02: tile 1.1\", NWS 1.1\"",
+  "hoodoo snow depth: app 42\", SNOTEL 41\"",
+  "mthood 2026-12-31: tile 0\", NWS 0.0\"",
+  "mthood 2027-01-01: tile 0\", NWS 0.0\"",
+  "mthood 2027-01-02: tile 0.7\", NWS 0.7\"",
+  "mthood snow depth: app 68\", SNOTEL 69\"",
   "snoqualmie 2026-12-31: tile 0\", NWS 0.0\"",
   "snoqualmie 2027-01-01: tile 0\", NWS 0.0\"",
+  "snoqualmie 2027-01-02: tile 0.6\", NWS 0.6\"",
   "snoqualmie snow depth: app 52\", SNOTEL 52\"",
   "willamette rating: page 7, shared 7",
   "cards compared with each other at 63 places, 0 with a contradiction",
