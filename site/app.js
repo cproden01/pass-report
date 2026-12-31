@@ -692,12 +692,13 @@ async function loadRoads(p, t) {
         srcNote(`ODOT crew report, ${nm(top)}`, at, Date.now() - at > 8 * 3600e3 ? 'Older than 8 hours: crews may not have updated it since this morning.' : '');
         F.zoneRule ||= top.zones?.length ? `Snow zone: ${top.zones[0]}.` : '';
         F.nearShown = true;
+        const tr = (v) => (v < 0 ? 'Trace' : `${v} in`); // ODOT's feed writes a trace of snow as -1
         out.unshift(`<h3 class="small muted">ODOT crew report${near.length > 1 ? 's' : ''} nearest this spot</h3>
           <div class="reports">${near.map((x) => { const gg = Math.max(grade(x.chains), grade(x.pavement) === 4 ? 4 : 0) || 1; return `<div class="rep" data-g="${gg}">
             <h3>${esc(nm(x))} <span class="muted small">${esc(hwy(x))} · ${esc(Math.round(dist(x) * 0.621 * 10) / 10)} mi away</span></h3>
             <p class="rule">${esc(x.chains || 'No chain info')}</p>
             <div class="kv"><span><b>Road</b> ${esc(x.pavement)}</span><span><b>Weather</b> ${esc(x.weather)}</span>${x.temp != null ? `<span><b>Temp</b> ${esc(x.temp)}°F</span>` : ''}
-            ${x.newSnow != null ? `<span><b>New snow</b> ${esc(x.newSnow)} in</span>` : ''}${x.snowDepth != null ? `<span><b>Roadside snow</b> ${esc(x.snowDepth)} in</span>` : ''}</div>
+            ${x.newSnow != null ? `<span><b>New snow</b> ${esc(tr(x.newSnow))}</span>` : ''}${x.snowDepth != null ? `<span><b>Roadside snow</b> ${esc(tr(x.snowDepth))}</span>` : ''}</div>
             ${x.note ? `<p class="small">${esc(x.note)}</p>` : ''}
             <p class="small muted">Reported ${esc(ago(new Date(x.updated).getTime()))} (${esc(fmtTime(x.updated))})${x.commercial && !/no restriction/i.test(x.commercial) ? ` · Trucks: ${esc(x.commercial)}` : ''}</p></div>`; }).join('')}</div>`);
       }
@@ -1198,7 +1199,7 @@ function bestDays() {
     const sky = skies.length ? skies.reduce((a, b) => a + b, 0) / skies.length : null, temps = day.map((h) => h.temp).filter((x) => x != null), hi = temps.length ? Math.max(...temps) : null;
     const road = i === 0 && F.score ? F.score.s : dayScore(d).s, wet = rain >= 0.05 ? 'rain' : ratio != null && ratio < 9 ? 'heavy' : '', ride = fresh + 0.5 * more;
     const score = (Math.min(fresh, 14) + 0.4 * Math.min(more, 8)) * (gust >= 55 ? 0.5 : gust >= 40 ? 0.8 : 1) * (wet === 'rain' ? 0.5 : wet ? 0.8 : 1) * (road >= 8 ? 0.7 : 1) * (1 - 0.04 * i);
-    return { k: d.k, i, fresh, more, seen, ride, ratio, wet, gust, sky, hi, road, score, from, close, late: hs.length && hs[0].t > from + H && !seen, total: fresh + more };
+    return { k: d.k, i, fresh, more, seen, ride, ratio, wet, gust, sky, hi, road, score, from, close, late: hs.length && hs[0].t > from + H && !seen, total: fresh + more, past9: i === 0 && nine != null && Date.now() > nine };
   }).filter(Boolean);
 }
 // share of the ensemble's runs with at least `min` inches between two times (each stamp covers the hour before it)
@@ -1218,7 +1219,7 @@ function drawBest() {
   const order = b ? [...pow, ...days.filter((d) => !pow.includes(d) && d.total >= 0.1).sort((x, y) => y.score - x.score)] : [], nth = (n) => (n === 1 ? 'Best' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
   // the spot can sit far below the lifts (Government Camp and Timberline)
   const resort = SUMMITS.find(([re]) => re.test(current.name || '')), up = resort && F.elev && resort[3] - F.elev > 1500 ? `These amounts are for ${Math.round(F.elev).toLocaleString()} ft. More usually falls higher up at ${esc(resort[1].replace(/ \(.*/, ''))}: see Snow coming.` : '';
-  const amt = (d) => [d.fresh >= 0.1 ? `<b>${inch(d.fresh)} in</b> ${d.seen ? 'gained in the last 24 hours (measured)' : `${d.late ? 'more ' : 'fresh '}by 9 AM`}` : '', d.more >= 0.1 ? `<b>${inch(d.more)} in</b>${d.fresh >= 0.1 ? ' more' : ''} from 9 AM to 4 PM` : ''].filter(Boolean).join(', ');
+  const amt = (d) => [d.fresh >= 0.1 ? `<b>${inch(d.fresh)} in</b> ${d.seen ? 'gained in the last 24 hours (measured)' : d.past9 ? 'forecast to have fallen by 9 AM' : `${d.late ? 'more ' : 'fresh '}by 9 AM`}` : '', d.more >= 0.1 ? `<b>${inch(d.more)} in</b>${d.fresh >= 0.1 ? ' more' : ''} from 9 AM to 4 PM` : ''].filter(Boolean).join(', ');
   const odds = (d) => { const p = d.i === 0 ? null : runsWith(min, d.from, d.close); return p == null ? '' : `${p >= 0.75 ? 'Likely' : p >= 0.4 ? 'Fair chance' : 'Uncertain'}: ${p > 0.99 ? 'nearly all' : p < 0.01 ? 'almost no' : `${Math.round(p * 100)}% of`} model runs have ${min} in or more by 4 PM.`; };
   const bad = (d) => [d.gust >= 40 ? `gusts reach ${Math.round(d.gust)} mph${d.gust >= 55 ? ' and lifts may stop' : ''}` : '', d.wet === 'rain' ? 'some rain is mixed in' : d.wet ? 'the snow is heavy and wet' : '', d.road >= 8 ? `the road is rated about ${d.road}/10 and may close` : ''].filter(Boolean);
   const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
@@ -1601,6 +1602,7 @@ async function loadSki(p, t) {
     if (!rs.length) { set('s-ski', '<p class="muted">No ski area reports right now.</p>'); return; }
     // the one at this place first, otherwise the nearest by our saved places
     const here = rs.find((x) => x.place === p.id);
+    for (const x of rs) if (x.new7d != null && x.new7d < Math.max(x.new24 || 0, x.new48 || 0, x.new72 || 0)) { x.bad7 = x.new7d; x.new7d = null; }
     const v = (n, u = '"') => (n == null ? '–' : `${inch(n)}${u}`);
     const when = (x) => x.at ? `${ago(x.at)}` : `numbers first seen ${ago(x.seen)} (the resort gives no time)`;
     const one = (x) => `<div class="tnowrow"><div><span class="k">New snow, 24 h</span><b>${v(x.new24)}</b>${x.since5am != null ? `<span class="small muted">${v(x.since5am)} since 5 AM</span>` : ''}</div>
@@ -1609,6 +1611,7 @@ async function loadSki(p, t) {
         <div><span class="k">Base</span><b>${v(x.base)}</b>${x.baseAt ? `<span class="small muted">at ${esc(x.baseAt)}</span>` : ''}</div></div>
       ${x.newText ? `<p class="small">"${esc(x.newText)}"</p>` : ''}
       ${x.new48 != null && x.new24 != null && x.new48 < x.new24 ? `<p class="small note">The resort lists less snow in 48 hours (${v(x.new48)}) than in 24 (${v(x.new24)}), so one of its numbers is out of date.</p>` : ''}
+      ${x.bad7 != null ? `<p class="small note">The resort lists ${v(x.bad7)} for 7 days, less than for its last day or two, so that number is left out.</p>` : ''}
       <p class="small muted">${esc(x.name)} report, ${esc(when(x))}${x.season != null ? ` · season total ${v(x.season)}` : ''}${x.lifts ? ` · lifts open ${esc(x.lifts)}` : ''}${x.stale ? ' · <b>could not be read on the last check</b>, so this is the earlier copy' : ''}. <a href="${esc(x.url)}" target="_blank" rel="noopener">Resort page</a></p>`;
     const others = rs.filter((x) => x !== here);
     set('s-ski', `${here ? one(here) : '<p class="small muted">No ski area report wired up for this spot. The four below are the ones at your passes.</p>'}
@@ -1619,6 +1622,23 @@ async function loadSki(p, t) {
     drawSources();
   } catch { if (t === token) set('s-ski', fail('the ski area reports', 'https://skihoodoo.com/')); }
 }
+// A depth sensor that is failing jumps about (31, 88, 31, 64, 100) while the water it weighs barely moves. This keeps the longest
+// run of readings that fit each other: a gain no bigger than the measured water could make (30 in of snow per inch), a drop no
+// bigger than settling, and a deep pack that isn't lighter than snow can be. Tried on 217,000 readings from 250 sensors, storms
+// included: it dropped 0.2%, all of them faults.
+function goodDepths(sd, we, pr) {
+  const hr = (v) => Date.parse(`${v.date.replace(' ', 'T')}:00Z`) / 3600e3;
+  const at = (arr) => { let i = -1; return (h) => { while (i + 1 < arr.length && hr(arr[i + 1]) <= h) i++; return i < 0 ? null : arr[i].value; }; };
+  const wA = at(we), pA = at(pr), r = sd.map((v) => { const h = hr(v); return { v, h, d: v.value, w: wA(h), p: pA(h) }; }).filter((x) => x.d >= 0 && !(x.w != null && x.d > 40 && x.w / x.d < 0.09));
+  const fits = (a, b) => {
+    const dd = b.d - a.d, dw = Math.max(0, b.w != null && a.w != null ? b.w - a.w : 0, b.p != null && a.p != null ? b.p - a.p : 0);
+    return dd <= 30 * dw + 4 && (dd >= -(a.d * (b.h - a.h <= 24 ? 0.3 : 0.45) + 4) || (a.w != null && b.w - a.w < -0.2));
+  };
+  const n = [], from = []; let end = -1;
+  r.forEach((b, i) => { n[i] = 1; from[i] = -1; for (let j = i - 1; j >= 0; j--) if (n[j] + 1 > n[i] && fits(r[j], b)) { n[i] = n[j] + 1; from[i] = j; } if (end < 0 || n[i] >= n[end]) end = i; });
+  const out = []; for (let i = end; i >= 0; i = from[i]) out.unshift(r[i].v);
+  return out;
+}
 async function loadSnotel(p, t) {
   try {
     const list = await cached('snotel', 24 * 3600e3, () => getJSON('data/snotel-stations.json'));
@@ -1627,38 +1647,35 @@ async function loadSnotel(p, t) {
     const st = all.find((s) => s.d < 16) || all.find((s) => s.d < 32 && Math.abs(s.e - (current.elevFt || hero.elevFt || s.e)) <= 3500);
     if (!st) return loadAcis(p, t);
     const day = (ms) => new Date(ms).toISOString().slice(0, 10);
-    const r = await again(() => getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(st.t)}&elements=SNWD,WTEQ,TOBS,PREC&duration=HOURLY&beginDate=${day(Date.now() - 4 * 864e5)}&endDate=${day(Date.now() + 864e5)}&periodRef=END`), 1);
+    const r = await again(() => getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(st.t)}&elements=SNWD,WTEQ,TOBS,PREC&duration=HOURLY&beginDate=${day(Date.now() - 7 * 864e5)}&endDate=${day(Date.now() + 864e5)}&periodRef=END`), 1);
     if (t !== token) return;
     const el = (code) => (r[0]?.data || []).find((e) => e.stationElement.elementCode === code)?.values?.filter((v) => v.value != null) || [];
     const tb = el('TOBS'), we = el('WTEQ');
-    // Depth sensors misread now and then (a reading of 84 in between two of 22). Smooth single bad readings with the
-    // median of their neighbors; a change that the water gauge can't back up is dropped further down.
-    const sd0 = el('SNWD'), sd = sd0.map((v, i) => { const w = sd0.slice(Math.max(0, i - 2), i + 3).map((x) => x.value).sort((a, b) => a - b); return { ...v, value: w[Math.floor(w.length / 2)] }; });
+    // Depth sensors misread now and then: keep the readings that fit each other, then smooth the one-inch wobble with the
+    // median of the neighbors.
+    const raw = el('SNWD'), sd0 = goodDepths(raw, we, el('PREC')), sd = sd0.map((v, i) => { const w = sd0.slice(Math.max(0, i - 2), i + 3).map((x) => x.value).sort((a, b) => a - b); return { ...v, value: w[Math.floor(w.length / 2)] }; });
     // SNOTEL times are Pacific standard time. A sensor that has gone quiet must not pass for the current reading.
     const age = (v) => (v ? Date.now() - (Date.parse(`${v.date.replace(' ', 'T')}:00Z`) + 8 * 3600e3) : 1e15);
-    if (!sd.length || age(sd[sd.length - 1]) > 36 * 3600e3) throw new Error('no data');
+    if (!raw.length || !sd.length || age(raw[raw.length - 1]) > 36 * 3600e3) throw new Error('no data');
     const tbNow = age(tb[tb.length - 1]) <= 3 * 3600e3;
-    const last = sd[sd.length - 1];
+    // the sensor's newest readings can't be right: show the last one that can be, say so, and leave its changes out
+    const last = sd[sd.length - 1], newest = raw[raw.length - 1], depthBad = age(last) - age(newest) > 2.5 * 3600e3, tooOld = age(last) > 4 * 864e5;
+    const lastAt = fmtIn(Date.now() - age(last), F.tz || 'America/Los_Angeles', { weekday: 'short', hour: 'numeric' });
     const back = (arr, h) => { const tl = new Date(arr[arr.length - 1].date.replace(' ', 'T')).getTime(); return arr.slice().reverse().find((v) => new Date(v.date.replace(' ', 'T')).getTime() <= tl - h * 3600e3); };
     const d24 = back(sd, 24), d72 = back(sd, 72);
-    const wAt = (a) => { if (!a || !we.length) return null; const t = a.date; const w0 = we.slice().reverse().find((v) => v.date <= t); return w0 ? we[we.length - 1].value - w0.value : null; };
-    // new snow is at least about 3% water (30 in of snow per inch of water), and settling rarely takes off more than a third in a day
-    const real = (dd, dw, h) => dw == null || (dd <= 30 * Math.max(0, dw) + 3 && (dd >= -(last.value * (h <= 24 ? 0.3 : 0.45) + 3) || dw < -0.2));
-    let depthBad = false;
-    const ch = (a, h) => { if (!a) return null; const dd = last.value - a.value; if (!real(dd, wAt(a), h)) { depthBad = true; return null; } return dd; };
+    const ch = (a) => (a && !depthBad ? last.value - a.value : null);
     const sign = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${v} in`);
     const dE = st.e - (current.elevFt || hero.elevFt || st.e);
     const far = st.d > 8 || Math.abs(dE) > 600 ? `${Math.round(st.d * 0.621)} mi away and ${Math.abs(dE).toLocaleString()} ft ${dE > 0 ? 'higher' : 'lower'} than this spot, so it is only a rough guide` : '';
     const wch = (h) => { const a = we.length ? back(we, h) : null; return a ? Math.round((we[we.length - 1].value - a.value) * 10) / 10 : null; };
-    const c24 = ch(d24, 24), c72 = ch(d72, 72);
-    F.snotel = { far, d: st.d, dE, name: st.n, elev: st.e, depth: last.value, d24: c24, d72: c72, depthBad, w24: wch(24), w72: wch(72), temp: tbNow ? tb[tb.length - 1].value : null, at: last.date }; pass3d?.ground();
+    const c24 = ch(d24), c72 = ch(d72);
+    F.snotel = { far, d: st.d, dE, name: st.n, elev: st.e, depth: tooOld ? null : last.value, d24: c24, d72: c72, depthBad, depthAt: depthBad ? lastAt : '', w24: wch(24), w72: wch(72), temp: tbNow ? tb[tb.length - 1].value : null, at: last.date }; pass3d?.ground();
     // What is falling, measured: the gauge's water over the last 6 hours plus the change in snow depth
     const pr = el('PREC');
     if (pr.length > 6 && age(pr[pr.length - 1]) <= 4 * 3600e3 && st.d < 10 && Math.abs(st.e - (current.elevFt || hero.elevFt || st.e)) <= 600) {
       const p6 = back(pr, 6), s6 = back(sd, 6);
       const wat = p6 ? Math.round((pr[pr.length - 1].value - p6.value) * 100) / 100 : null;
-      let dep = s6 ? last.value - s6.value : null;
-      if (dep != null && !real(dep, wAt(s6), 6)) { dep = null; F.snotel.depthBad = true; }
+      const dep = s6 && !depthBad ? last.value - s6.value : null;
       const tNow = F.snotel.temp;
       if (wat != null) {
         // Depth sensors wobble by about an inch, and rain soaks into the pack, so a +1 in reading in rain is noise.
@@ -1675,13 +1692,13 @@ async function loadSnotel(p, t) {
     if (tbNow && st.d < 10 && Math.abs(st.e - (current.elevFt || hero.elevFt || st.e)) <= 800) setTemp(tb[tb.length - 1].value, `SNOTEL sensor, ${st.n} (${st.e.toLocaleString()} ft), ${ago(Date.now() - age(tb[tb.length - 1]))}`, 3);
     drawHero();
     set('s-obs', `<div class="obs">
-        <div><span class="k">On the ground</span><b>${esc(last.value)} in</b></div>
+        <div><span class="k">On the ground</span><b>${tooOld ? '–' : `${esc(last.value)} in`}</b>${depthBad && !tooOld ? `<span class="small muted">${esc(lastAt)}</span>` : ''}</div>
         <div><span class="k">Last 24 h</span><b>${esc(sign(c24))}</b></div>
         <div><span class="k">Last 3 days</span><b>${esc(sign(c72))}</b></div>
         ${we.length ? `<div><span class="k">Water in snow</span><b>${esc(we[we.length - 1].value)} in</b></div>` : ''}
       </div>
-      ${depthBad ? `<p class="note">The depth sensor's readings are jumping around (they don't fit the water it measured), so its change in depth is left out. The water in the snow is still reliable.</p>` : ''}
-      <p class="small">Measured by the <b>${esc(st.n)}</b> SNOTEL sensor (${esc(st.e.toLocaleString())} ft, ${esc(Math.round(st.d * 0.621))} mi away), last reading ${esc(last.date)}. Changes show settling as well as new snow, so a drop doesn't always mean melting.</p>
+      ${depthBad ? `<p class="note">The depth sensor is misreading. Its newest number, ${esc(newest.value)} in, doesn't fit the ${we.length ? `${esc(we[we.length - 1].value)} in of water it weighs` : 'readings before it'}${tooOld ? ', and it has been wrong for days, so no depth is shown' : `, so this is its last believable reading, from ${esc(lastAt)}`}. Changes in depth are left out until it recovers. The water in the snow is still reliable.</p>` : ''}
+      <p class="small">Measured by the <b>${esc(st.n)}</b> SNOTEL sensor (${esc(st.e.toLocaleString())} ft, ${esc(Math.round(st.d * 0.621))} mi away), last reading ${esc(newest.date)}. Changes show settling as well as new snow, so a drop doesn't always mean melting.</p>
       ${far ? `<p class="small"><b>Note:</b> this sensor is ${esc(far)}.</p>` : ''}
       <p class="small muted">Hourly sensor data is provisional (not yet checked by NRCS), and gauges catch 20–50% less snow than falls in strong wind.</p>`);
   } catch {
@@ -2158,7 +2175,7 @@ function drawTiles(sc, snow24, snow48) {
   set('s-tiles', `<div class="tiles">
     ${t('road', 'Road', sc ? `${sc.s}<small>/10</small> ${esc(RATE_WORD(sc))}` : '–', esc(F.road ? F.road.text : 'No crew report'), sc ? SCORE_COL[sc.s] : '')}
     ${t('weather', 'Weather', tNow != null ? `${Math.round(tNow)}°F` : '–', esc(`${fl?.k && Math.abs(fl.v - tNow) >= 2 ? `Feels like ${Math.round(fl.v)}° · ` : ''}${sky ? `${sky[0].toUpperCase()}${sky.slice(1)} now, crews say · ` : ''}${wx} forecast, next 24 h${gust >= 25 ? `, gusts to ${Math.round(gust)} mph` : ''}`))}
-    ${t('snow', 'Snow report', hrs.length ? `${inch(snow24)}″ <small>next 24 h</small>` : '–', esc(`${inch(snow48)}″ in 48 h${F.snotel ? ` · ${F.snotel.depth}″ on the ground${F.snotel.far ? ` at ${F.snotel.name.replace(/ \(daily report\)$/, '')} (${F.snotel.elev.toLocaleString()} ft)` : ''}` : ''}`))}
+    ${t('snow', 'Snow report', hrs.length ? `${inch(snow24)}″ <small>next 24 h</small>` : '–', esc(`${inch(snow48)}″ in 48 h${F.snotel?.depth != null ? ` · ${F.snotel.depth}″ on the ground${F.snotel.far ? ` at ${F.snotel.name.replace(/ \(daily report\)$/, '')} (${F.snotel.elev.toLocaleString()} ft)` : ''}` : ''}`))}
     ${t('avalanche', 'Avalanche', a ? esc(a.level ? `${a.level} ${DANGER[a.level]}` : 'No rating') : '–', esc(a ? a.name : 'No forecast here'), a?.level ? DCOL[a.level] : '')}
   </div>`);
 }
@@ -3387,7 +3404,7 @@ function summarize(p) {
   if (wintry.length) pts.push(['Alerts', wintry.map((a) => `${a.event}${a.ends ? ` until ${fmtTime(a.ends)}` : ''}`).join('; ') + '.']);
   if (later >= 8) det.push(['Later this week', `Roughly ${Math.round(later)} in more after the next 2 days.`]);
   if (F.models && (F.models.hi >= 1 || (F.models.nws7 || 0) >= 1)) det.push(['Next 7 days', `${F.models.nws7 != null ? `NWS forecasters: ${Math.round(F.models.nws7)} in. ` : ''}Models: ${Math.round(F.models.lo)}–${Math.round(F.models.hi)} in. ${F.models.agree ? 'They mostly agree.' : 'They disagree, so this is uncertain.'}`]);
-  if (F.snotel) det.push(['Snow on the ground', `${F.snotel.depth} in at ${F.snotel.name} (${F.snotel.elev.toLocaleString()} ft)${F.snotel.d24 != null ? `, ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h` : ''}.${F.snotel.far ? ` That sensor is ${F.snotel.far}.` : ''}`]);
+  if (F.snotel?.depth != null) det.push(['Snow on the ground', `${F.snotel.depth} in at ${F.snotel.name} (${F.snotel.elev.toLocaleString()} ft)${F.snotel.d24 != null ? `, ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h` : ''}${F.snotel.depthAt ? ` (last believable reading, ${F.snotel.depthAt}; the sensor is misreading now)` : ''}.${F.snotel.far ? ` That sensor is ${F.snotel.far}.` : ''}`]);
   if (F.avy && F.avy.level >= 3) pts.push(['Backcountry', `${DANGER[F.avy.level]} avalanche danger. Matters only off the road.`]);
   set('s-snowsum', det.length ? `<dl class="pts">${det.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p class="muted">No snow detail for this spot.</p>');
 
@@ -3765,7 +3782,7 @@ function contextText() {
   }
   const md = F.modelDays;
   if (md) L.push(`\nSNOW BY SOURCE (in/day, ${md.days.join(', ')})\n${md.cols.map((c) => `${c.n}: ${c.vals.map((v) => (v == null ? '-' : v)).join(', ')}`).join('\n')}`);
-  if (F.snotel) L.push(`\nMEASURED: ${F.snotel.depth} in snow on the ground at SNOTEL ${F.snotel.name} (${F.snotel.elev} ft), 24 h change ${F.snotel.d24 != null ? `${F.snotel.d24} in` : 'unknown (depth sensor misreading)'}.`);
+  if (F.snotel?.depth != null) L.push(`\nMEASURED: ${F.snotel.depth} in snow on the ground at SNOTEL ${F.snotel.name} (${F.snotel.elev} ft), 24 h change ${F.snotel.d24 != null ? `${F.snotel.d24} in` : 'unknown (depth sensor misreading)'}.${F.snotel.depthAt ? ` The depth is from ${F.snotel.depthAt}, its last believable reading.` : ''}`);
   if (Array.isArray(F.wssi) && F.wssi.some((d) => d.lv)) L.push(`\nNWS WINTER STORM SEVERITY INDEX (expected impacts, scaled to local normal)\n${F.wssi.map((d) => `Day ${d.day}: ${d.lv ? d.lv.w : 'none'}`).join('\n')}`);
   if (F.bands) L.push(`\nBY ELEVATION (model air temperature at each height; snow from precipitation and temperature)\n${F.bands.rows.map((r) => `${r.n} ${r.z} ft: now ${r.now ? Math.round(r.now.t) : '?'}F, next 24 h ${r.d1 ? `${Math.round(r.d1.lo)}-${Math.round(r.d1.hi)}F, snow ${inch(r.d1.snow)} in` : '?'}, 72 h snow ${r.d3 ? inch(r.d3.snow) : '?'} in, rain ${r.d3 ? Math.round(r.d3.rain * 100) / 100 : '?'} in, wind to ${r.d1 ? Math.round(r.d1.wind) : '?'} mph`).join('\n')}`);
   const avy = document.querySelector('#s-avy .body');
@@ -3838,7 +3855,7 @@ function askChips() {
   return [
     chip('Road report', !!F.road, F.score ? `rated ${F.score.s}/10` : '', roadAt, 8),
     chip('Forecast', !!(F.periods || F.ecPeriods || F.allHours), F.periods ? 'NWS + 5 models' : F.ecPeriods ? 'Env. Canada + models' : 'models', nwsAt, 12),
-    chip('Measured snow', !!F.snotel, F.snotel ? `${F.snotel.depth} in on the ground` : '', F.snotel?.at ? new Date(F.snotel.at).getTime() : null, 26),
+    chip('Measured snow', F.snotel?.depth != null, F.snotel?.depth != null ? `${F.snotel.depth} in on the ground` : '', F.snotel?.at ? new Date(F.snotel.at).getTime() : null, 26),
     chip('Avalanche', !!avy, avy ? `${F.avy.level > 0 ? `${F.avy.level} ${DANGER[F.avy.level]}` : 'no rating'}` : '', avy && AVY.issued ? AVY.issued : null, 30),
     chip('Alerts', F.alerts != null, F.alerts?.length ? F.alerts.map((a) => a.event).join(', ') : 'none active', null, 0),
   ].join('');
@@ -4281,7 +4298,7 @@ async function loadPowder() {
     const cur = rows.find((r) => r.p.id === current?.id), others = rows.filter((r) => r !== cur), top = others[0];
     set('s-powder', `${cur ? `<p class="pwin">${cur.s[48] >= 1 ? `About <b>${inch(cur.s[48])} in</b> coming in the next 48 hours at ${cur.elev.toLocaleString()} ft, by the models` : cur.s[168] >= 1 ? `Little in the next 48 hours, about <b>${inch(cur.s[168])} in</b> this week at ${cur.elev.toLocaleString()} ft, by the models` : 'No real snow coming this week'}${kind(cur.s[48], cur.wat.n48) ? ` (${kind(cur.s[48], cur.wat.n48)} snow)` : ''}${cur.next ? `; first 1″+ day ${esc(fmtDay(cur.next))}` : ''}.</p>
       <div class="scroll"><table class="ptab">${head}<tbody>${row(cur)}</tbody></table></div>
-      ${F.snotel && !F.snotel.far && F.snotel.w72 != null ? `<p class="small"><b>Measured check, last 3 days:</b> the ${esc(F.snotel.name)} sensor (${F.snotel.elev.toLocaleString()} ft) gained ${F.snotel.w72 > 0 ? '+' : ''}${F.snotel.w72} in of water in its snowpack; the models put ${inch(cur.wat.p72)} in of rain and melted snow here. Water is what the sensor measures well. ${F.snotel.d72 != null ? `Its snow depth changed ${F.snotel.d72 > 0 ? '+' : ''}${F.snotel.d72} in, less than what fell, because new snow settles.` : 'Its depth reading jumped around, so that is left out.'}</p>` : ''}` : ''}
+      ${F.snotel && !F.snotel.far && F.snotel.w72 != null ? `<p class="small"><b>Measured check, last 3 days:</b> the ${esc(F.snotel.name)} sensor (${F.snotel.elev.toLocaleString()} ft) gained ${F.snotel.w72 > 0 ? '+' : ''}${F.snotel.w72} in of water in its snowpack; the models put ${inch(cur.wat.p72)} in of rain and melted snow here. Water is what the sensor measures well. ${F.snotel.d72 != null ? `Its snow depth changed ${F.snotel.d72 > 0 ? '+' : ''}${F.snotel.d72} in (new snow settles, so the depth gains less than what falls).` : 'Its depth sensor is misreading, so that is left out.'}</p>` : ''}` : ''}
       ${others.length ? `<details class="more"><summary>Compare your other places (${others.length})${top && top.s[48] >= 3 ? `: most coming at ${esc(top.p.name)}, about ${inch(top.s[48])} in over 48 h` : ''}</summary>
       <div class="scroll"><table class="ptab">${head}<tbody>${others.map(row).join('')}</tbody></table></div></details>` : ''}
       <p class="small muted">Snowfall, past: what the same models put down over the last 7 days (their own first hours, not a measurement), before it settles. Snow type: inches of snow per inch of water, shown only when unusual: light and dry above about 13, heavy and wet below 9. Next columns: the forecast. The average of four models (GFS, ECMWF, GEM, ICON) at each place's elevation (mid-mountain for ski areas), worked out the same way as By elevation: the air temperature at that height decides snow or rain, then the same snow-to-water table as the rest of the page. For a closer look, open a place and check Snow report. Phone alerts for a big snow at the watched passes and ski areas come through ntfy.</p>`);
@@ -4961,6 +4978,8 @@ async function loadCoast() {
   const tz = (await P.point)?.properties?.timeZone || F.tz || 'America/Los_Angeles';
   F.coastTz = tz;
   set('s-tide', '<p class="loading">Reading NOAA tide tables</p>');
+  // NOAA's tide service can be slow: the wind, barometer, rain and past week don't wait for it
+  drawCoastWx(); loadCoastPast(p, t);
   const gauge = p.coast?.gauge ? GAUGES.find((g) => g[0] === p.coast.gauge) : GAUGES.slice().sort((a, b) => km(p.lat, p.lon, a[2], a[3]) - km(p.lat, p.lon, b[2], b[3]))[0];
   const gaugeNear = gauge && km(p.lat, p.lon, gauge[2], gauge[3]) < 120;
   const [td, sg, gh, alerts, marine] = await Promise.all([tideData(st.id).catch(() => null), gaugeNear ? surgeAt(gauge[0]).catch(() => null) : null, gaugeNear ? gaugeHighs(gauge[0]).catch(() => null) : null,
@@ -4971,7 +4990,7 @@ async function loadCoast() {
   const shoreAlerts = [...(alerts?.features || []), ...(marine?.alerts || [])].map((f) => f.properties)
     .filter((a, i, all) => /coastal|flood|surf|beach|tsunami|wind|gale|storm|small craft|hazardous seas|freezing spray/i.test(a.event) && all.findIndex((b) => b.event === a.event) === i);
   F.shoreAlerts = shoreAlerts;
-  if (!td) { set('s-tide', fail('NOAA tide predictions', `https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${st.id}`)); drawCoastWx(); loadCoastPast(p, t); return; }
+  if (!td) { set('s-tide', fail('NOAA tide predictions', `https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${st.id}`)); drawCoastWx(); return; }
   F.coastTide = td;
   srcNote(`NOAA tide predictions, ${st.name}`, Date.now());
   const now = Date.now(), ex = td.ex, nv = tideAt(td, now), nx = ex.find((e) => e.t > now), mh = td.mhhw;
@@ -5003,7 +5022,7 @@ async function loadCoast() {
       <a href="https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${esc(st.id)}" target="_blank" rel="noopener">NOAA's page</a></p>`);
   initScrub('tidechart');
   drawCoastWx();
-  loadCoastPast(p, t);
+  { const el = document.getElementById('beachlows'); if (el) el.innerHTML = beachLows(); }
   if (gaugeNear && sg) srcNote(`NOAA live water level, ${gauge[1]}`, sg.t);
   // how much the next-nearest station differs, so the heights are not taken as exact for this beach
   const other = near.find((s) => s.id === p.coast?.compare && s.id !== st.id) || near.find((s) => s.id !== st.id && s.d < 16);
@@ -5176,12 +5195,12 @@ async function loadCoastPast(p, t) {
         <div><span class="k">Sunset</span><b>${esc(fmtIn(dd.sunset[ti] * 1000, tz, { hour: 'numeric', minute: '2-digit' }))}</b></div>
         <div><span class="k">Daylight</span><b>${esc(dl(ti))}</b><span class="small muted">${ch === 0 ? 'same as yesterday' : `${ch > 0 ? '+' : '−'}${Math.abs(ch)} min vs yesterday`}</span></div></div>
         ${dd.time[ti + 1] ? `<p class="small">Tomorrow: ${esc(fmtIn(dd.sunrise[ti + 1] * 1000, tz, { hour: 'numeric', minute: '2-digit' }))} to ${esc(fmtIn(dd.sunset[ti + 1] * 1000, tz, { hour: 'numeric', minute: '2-digit' }))}.</p>` : ''}
-        ${beachLows()}`);
+        <div id="beachlows">${beachLows()}</div>`);
     }
   } else { html += fail('Open-Meteo (past week)', 'https://open-meteo.com/'); 
     const days = Array.from({ length: 8 }, (_, i) => sunCalc(Date.now() + i * 864e5, p.lat, p.lon)), [d0, d1] = days, st = (t) => esc(fmtIn(t, F.coastTz, { hour: 'numeric', minute: '2-digit' }));
     if (d0 && F.coastTz) { F.coastSun = days.filter(Boolean); const m = Math.round((d0[1] - d0[0]) / 60e3);
-      set('s-sun', `<div class="tnowrow"><div><span class="k">Sunrise</span><b>${st(d0[0])}</b></div><div><span class="k">Sunset</span><b>${st(d0[1])}</b></div><div><span class="k">Daylight</span><b>${Math.floor(m / 60)} h ${m % 60} min</b></div></div>${d1 ? `<p class="small">Tomorrow: ${st(d1[0])} to ${st(d1[1])}.</p>` : ''}${beachLows()}`);
+      set('s-sun', `<div class="tnowrow"><div><span class="k">Sunrise</span><b>${st(d0[0])}</b></div><div><span class="k">Sunset</span><b>${st(d0[1])}</b></div><div><span class="k">Daylight</span><b>${Math.floor(m / 60)} h ${m % 60} min</b></div></div>${d1 ? `<p class="small">Tomorrow: ${st(d1[0])} to ${st(d1[1])}.</p>` : ''}<div id="beachlows">${beachLows()}</div>`);
     } else set('s-sun', fail('the sunrise and sunset times', 'https://open-meteo.com/')); }
   set('s-cpast', html);
 }

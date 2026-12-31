@@ -48,12 +48,12 @@ async function nwsSnowDays(lat, lon, own = []) {
   }
   return { days: out, behind };
 }
-async function snotelDepth(name) {
+async function snotelDepth(name) { // every reading of the last week, and the newest water in the snow
   const st = STATIONS.find((s) => s.n && name && s.n.toLowerCase() === name.toLowerCase()); if (!st) return null;
   const t = Date.now(), f = (x) => new Date(x).toISOString().slice(0, 10);
-  const d = await get(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(st.t)}&elements=SNWD&duration=HOURLY&beginDate=${f(t - 2 * 864e5)}&endDate=${f(t + 864e5)}`);
-  const v = (d?.[0]?.data?.[0]?.values || []).filter((x) => x.value != null);
-  return v.length ? v[v.length - 1].value : null;
+  const d = await get(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(st.t)}&elements=SNWD,WTEQ&duration=HOURLY&beginDate=${f(t - 7 * 864e5)}&endDate=${f(t + 864e5)}`);
+  const el = (c) => (d?.[0]?.data || []).find((x) => x.stationElement.elementCode === c)?.values?.filter((x) => x.value != null) || [], v = el('SNWD'), w = el('WTEQ');
+  return v.length ? { now: v[v.length - 1].value, all: v.map((x) => x.value), water: w.length ? w[w.length - 1].value : null } : null;
 }
 
 // GitHub's machines share addresses, and Open-Meteo's free daily limit is per address: when it is refusing this machine,
@@ -110,13 +110,15 @@ for (const pl of PLACES) {
       }
       if (v === 'snow') {
         // 2. snow on the ground vs SNOTEL
-        const o = await p.evaluate(() => { const t = document.querySelector('#s-obs')?.innerText || ''; return { depth: parseFloat(t.match(/On the ground\s*([\d.]+)/)?.[1]), st: t.match(/Measured by the (.+?) SNOTEL/)?.[1] }; });
+        const o = await p.evaluate(() => { const t = document.querySelector('#s-obs')?.innerText || ''; return { depth: parseFloat(t.match(/On the ground\s*([\d.]+)/)?.[1]), st: t.match(/Measured by the (.+?) SNOTEL/)?.[1], faulty: /depth sensor is misreading/.test(t) }; });
         if (o.st && Number.isFinite(o.depth)) {
           try {
             const d = await snotelDepth(o.st); checks++;
-            if (d != null) compared.push(`${pl} snow depth: app ${o.depth}", SNOTEL ${d}"`);
+            if (d != null) compared.push(`${pl} snow depth: app ${o.depth}", SNOTEL ${d.now}"${o.faulty ? ' (the app says the sensor is misreading)' : ''}`);
             if (d == null) notes.push(`${pl}: SNOTEL ${o.st} had no recent depth`);
-            else if (Math.abs(d - o.depth) > 2) bad(pl, 'snow · Snow on the ground', `app says ${o.depth}" at ${o.st}, SNOTEL's latest reading is ${d}"`);
+            // when the app says the sensor is misreading, its number must still be one the sensor gave this week, and the newest one must look wrong
+            else if (o.faulty ? !d.all.some((x) => Math.abs(x - o.depth) <= 1) || Math.abs(d.now - o.depth) < 4 : Math.abs(d.now - o.depth) > 2) bad(pl, 'snow · Snow on the ground', `app says ${o.depth}" at ${o.st}${o.faulty ? ' and that the sensor is misreading' : ''}, SNOTEL's latest reading is ${d.now}"`);
+            if (d?.water > 2 && o.depth > 40 && d.water / o.depth < 0.08) bad(pl, 'snow · Snow on the ground', `app says ${o.depth}" at ${o.st}, too deep for ${d.water}" of water`);
           } catch (e) { notes.push(`${pl}: SNOTEL check skipped (${e.message})`); }
         } else notes.push(`${pl}: couldn't read the snow depth or sensor name off the card, SNOTEL check skipped`);
       }

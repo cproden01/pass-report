@@ -16,7 +16,7 @@ const PLACES = ['willamette', 'snoqualmie', 'bellsbeach', 'm-whistler-blackcomb'
 const BROKEN = /\bNaN\b|\bundefined\b|\[object |\bInfinity\b|null ?°|\bnull in\b|Invalid Date/;
 const day = REC ? { now: Date.now(), a: {} } : JSON.parse(gunzipSync(readFileSync(DAY))), NOW = day.now;
 const { home, close } = await serve(), browser = await chrome(), t0 = Date.now(), fails = [];
-const bare = (u) => { const x = new URL(u); return x.origin + x.pathname; }, byPath = new Map(Object.keys(day.a).map((u) => [bare(u), u]));
+const bare = (u) => { const x = new URL(u); return x.origin + x.pathname + (x.searchParams.get('stationTriplets') || ''); }, byPath = new Map(Object.keys(day.a).map((u) => [bare(u), u]));
 const LIVE = 'https://cproden01.github.io/pass-report/data/';
 
 // one NWS value for every hour of the forecast, in the units NWS uses
@@ -25,7 +25,7 @@ const MOODS = { // °C, mm an hour
   calm: { temperature: flat(7.2), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(2750), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } },
   storm: { temperature: flat(-5), snowfallAmount: flat(12.7, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
 };
-async function open(id, { mood, crew, down, phone } = {}) {
+async function open(id, { mood, crew, down, slow, jump, phone } = {}) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: phone ? { width: 375, height: 740 } : { width: 1300, height: 1000 }, isMobile: !!phone, hasTouch: !!phone });
   await c.addInitScript(() => localStorage.setItem('rw.safety', '1'));
   const p = await c.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message));
@@ -36,6 +36,7 @@ async function open(id, { mood, crew, down, phone } = {}) {
     if (own && !data) return r.continue();
     if (type === 'image' || type === 'font') return r.abort();
     if (down?.test(u)) return r.abort();
+    if (slow?.test(u)) return; // never answers
     if (/open-meteo\.com/.test(u) && !/geocoding|elevation\?/.test(u)) return r.fulfill({ json: modelAnswer(u, NOW / 1000, mood) });
     if (/data\/(ratings|om\/)/.test(u)) return r.fulfill({ status: 404, body: '' }); // work everything out here
     const key = data ? LIVE + u.split('/data/')[1].split('?')[0] : u;
@@ -44,6 +45,9 @@ async function open(id, { mood, crew, down, phone } = {}) {
     if (!hit) return r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '' });
     let b = hit.b;
     if (mood && /\/gridpoints\/[A-Z]+\/\d+,\d+$/.test(bare(u))) { const j = JSON.parse(b), P = j.properties; for (const [k, v] of Object.entries(MOODS[mood])) P[k] = Array.isArray(v) ? { ...P[k], values: v } : v; b = JSON.stringify(j); }
+    if (jump && /usda\.gov/.test(u)) { // a depth sensor that fails for its last 9 hours
+      const j = JSON.parse(b); for (const e of j[0]?.data || []) if (e.stationElement.elementCode === 'SNWD') { const v = e.values.filter((x) => x.value != null); v.slice(-9).forEach((x, i) => { x.value = [88, 31, 90, 64, 120, 84, 7, 95, 100][i]; }); } b = JSON.stringify(j);
+    }
     if (crew) {
       const [w, road, rule] = crew;
       if (/oregon-roads/.test(u)) { const j = JSON.parse(b); for (const x of j.reports) Object.assign(x, { weather: w, pavement: road, chains: rule, updated: new Date(NOW - 40 * 6e4).toISOString() }); b = JSON.stringify(j); }
@@ -96,6 +100,16 @@ if (!REC) {
     await p.waitForTimeout(9000);
     const stuck = await p.evaluate(() => [...document.querySelectorAll('main section.card')].filter((x) => !x.hidden && !x.classList.contains('noroute') && /(Loading|Reading [\w ]+)$/.test(x.textContent.trim())).map((x) => x.id));
     if (stuck.length) say(`stuck on Loading: ${stuck.join(', ')}`);
+  });
+}
+if (!REC) {
+  job('snow sensor misreading', 'willamette', { jump: true }, async (p, say) => {
+    const t = await p.evaluate(() => ({ obs: document.querySelector('#s-obs')?.textContent || '', tile: document.querySelector('#s-tiles')?.textContent || '' })), d = num(/On the ground\s*([\d.]+) in/, t.obs), q = num(/· ([\d.]+)″ on the ground/, t.tile);
+    if (!/depth sensor is misreading/.test(t.obs)) say('does not say the depth sensor is misreading'); if (d == null || d > 45 || q !== d) say(`shows ${d} in (tile ${q}) from a sensor that is misreading`);
+  });
+  job('tides never answer', 'bellsbeach', { slow: /tidesandcurrents/ }, async (p, say) => {
+    await p.evaluate(() => document.querySelector('[data-goto-nav="coast"]')?.click()); await p.waitForTimeout(5000);
+    const stuck = await p.evaluate(() => ['s-cwind', 's-baro', 's-humid', 's-sun', 's-crain', 's-cpast'].filter((x) => /(Loading|Reading [\w ]+)$/.test(document.getElementById(x)?.textContent.trim() || 'Loading'))); if (stuck.length) say(`waiting on the tides: ${stuck.join(', ')}`);
   });
 }
 const total = jobs.length;

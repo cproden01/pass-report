@@ -380,13 +380,13 @@ window.Pass3D = function Pass3D(A) {
     try { const rs = (await A.cached('ski', 6e5, () => A.getJSON('data/ski.json'))).resorts || [], d = (x) => (x.place === p.id ? 0 : RESORT[x.id] ? km(p.lat, p.lon, ...RESORT[x.id]) : 99), b = rs.filter((x) => x.base != null).sort((x, y) => d(x) - d(y))[0]; if (b && d(b) < 7) g.near = b; if (b && d(b) < 2.5) g.rep = b; } catch { /* no reports */ }
     await c.p; if (A.place() !== p) return; g.est = deepAt(...at).v ?? null; S.deep = g; S.hour = -1; read(); if (S.mode === 'total') total();
   }
-  const sensor = () => { const s = A.F().snotel; return s && s.depth != null && !s.depthBad ? s : null; };
+  const sensor = () => { const s = A.F().snotel; return s && s.depth != null ? s : null; };
   function onGround() { const g = S.deep?.p === A.place()?.id ? S.deep : null, s = sensor(); if (g?.rep) return fSnow(g.rep.base); if (s && !s.far) return fSnow(s.depth); return g?.est != null ? `about ${fDeep(g.est)}` : null; }
   const fDeep = (i) => (metric() ? `${Math.round(i * 2.54)} cm` : i < 1 ? 'under 1 in' : `${Math.round(i)} in`);
   function groundRows() {
     const g = S.deep?.p === A.place()?.id ? S.deep : null, s = sensor(), out = [], row = (v, what, how) => out.push(`<div class="m3dp"><b>${v}</b><span>${what}<small>${how}</small></span></div>`);
     if (g?.near) { const x = g.near; row(fSnow(x.base), esc(x.baseAt && !/^[\d,]/.test(x.baseAt) ? x.baseAt : x.name) + (/^[\d,]/.test(x.baseAt || '') ? `, ${esc(x.baseAt)}` : ''), `ski area report${x.at ? `, ${esc(A.ago(x.at))}` : ', no time given'}${x.stale ? ', older copy' : ''}`); const more = (x.areas || []).filter((a) => a.base != null && a.name !== x.baseAt); if (more.length) row(fSnow(Math.max(...more.map((a) => a.base))), esc(more.reduce((a, b) => (b.base > a.base ? b : a)).name), 'deepest spot in the same report'); }
-    if (s) row(fSnow(s.depth), `${esc(s.name.replace(/ \(daily report\)$/, ''))}, ${fElev(s.elev)}`, `measured${s.daily ? ' by a daily observer' : ' by a snow sensor'}${s.far ? ', farther away' : ''}`);
+    if (s) row(fSnow(s.depth), `${esc(s.name.replace(/ \(daily report\)$/, ''))}, ${fElev(s.elev)}`, `measured${s.daily ? ' by a daily observer' : ' by a snow sensor'}${s.far ? ', farther away' : ''}${s.depthAt ? `, last good reading ${esc(s.depthAt)}` : ''}`);
     if (g?.est != null) row(`~${fDeep(g.est)}`, S.base ? 'Bottom of the lifts' : 'Right here', 'NOAA daily estimate');
     return out.join('') || `<p class="m3dim">${g ? 'No snow depth reports here.' : 'Reading the snow depth…'}</p>`;
   }

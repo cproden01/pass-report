@@ -37,6 +37,8 @@ const work = async () => { for (let x; !stop && (x = jobs.shift());) {
   spent += x.cost;
   try {
     const r = await fetch(x.u, { signal: AbortSignal.timeout(20000) }), d = await r.json().catch(() => null);
+    // GitHub's machines share addresses: another one asking at the same moment is a short wait, not the daily limit
+    if (r.status === 429 && /concurrent/i.test(d?.reason || '') && (x.tries = (x.tries || 0) + 1) < 4) { jobs.unshift(x); spent -= x.cost; await new Promise((ok) => setTimeout(ok, 4000)); continue; }
     if (r.status === 429) { stop = `refused: ${String(d?.reason || 'over the limit').slice(0, 90)}`; break; } // no retry: keep what we have, the next run tries again
     if (!r.ok || !d?.hourly?.time?.length) throw new Error(`HTTP ${r.status}`);
     const at = Date.now();
@@ -44,7 +46,7 @@ const work = async () => { for (let x; !stop && (x = jobs.shift());) {
     await writeFile(file(x.id, x.k), JSON.stringify({ at, u: x.u, d })); (have[x.id] ||= {})[x.k] = at; done++;
   } catch (e) { if (++failed > 8) stop = `too many failures (${e.message})`; }
 } };
-await Promise.all([1, 2, 3, 4].map(work));
+await Promise.all([1, 2, 3].map(work));
 await writeFile(new URL('index.json', OUT), JSON.stringify({ at: Date.now(), places: have }));
 if (done && process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, 'changed=1\n');
 const total = Object.values(urls).reduce((a, k) => a + Object.keys(k).length, 0), n = Object.values(have).reduce((a, k) => a + Object.keys(k).length, 0);
