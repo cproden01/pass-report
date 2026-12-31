@@ -1,17 +1,17 @@
 {
- "at": 1798719836955,
+ "at": 1798723570295,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
-   "rule": "Carry Chains or Traction Tires",
+   "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 25,
-   "roadT": 31.2,
+   "roadT": 31.3,
    "ice": false,
-   "s": 6,
+   "s": 7,
    "band": "bad",
-   "step": 0,
-   "show": 6,
+   "step": 3,
+   "show": 7,
    "place": "willamette"
   },
   "Willamette Pass east side": {
@@ -54,15 +54,15 @@
   },
   "Government Camp (Mt Hood)": {
    "pave": "Slush, Snow Pack Breaking Up",
-   "rule": "Carry Chains or Traction Tires",
+   "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 28,
-   "roadT": 29.8,
+   "roadT": 28.9,
    "ice": true,
-   "s": 5,
-   "band": "fair",
-   "step": 0,
-   "show": 6,
+   "s": 7,
+   "band": "bad",
+   "step": 3,
+   "show": 8,
    "place": "mthood"
   },
   "US 97 south of Bend": {
