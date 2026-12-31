@@ -1,5 +1,5 @@
 {
- "at": 1798743492434,
+ "at": 1798743980306,
  "sources": {
   "ODOT TripCheck": {
    "fails": 0
@@ -35,9 +35,7 @@
    "fails": 0
   },
   "DriveBC": {
-   "fails": 1,
-   "since": 1798743492434,
-   "why": "HTTP 429"
+   "fails": 0
   }
  }
 }
