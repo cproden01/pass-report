@@ -1,5 +1,5 @@
 {
- "at": 1798748239189,
+ "at": 1798750829203,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -37,7 +37,7 @@
    "s": 7,
    "band": "bad",
    "step": 3,
-   "show": 8,
+   "show": 7,
    "place": "hoodoo"
   },
   "Mt Bachelor road": {
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 28,
-   "roadT": 33.1,
+   "roadT": 33.4,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -87,7 +87,7 @@
    "s": 1,
    "band": "good",
    "step": 0,
-   "show": 3,
+   "show": 1,
    "place": "snoqualmie"
   },
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
