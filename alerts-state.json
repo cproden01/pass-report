@@ -1,12 +1,12 @@
 {
- "at": 1798745650805,
+ "at": 1798746094896,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Snow Flurries",
    "temp": 27,
-   "roadT": 31.7,
+   "roadT": 31.6,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Snow Flurries",
    "temp": 28,
-   "roadT": 32.5,
+   "roadT": 32.7,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -87,7 +87,7 @@
    "s": 1,
    "band": "good",
    "step": 0,
-   "show": 3,
+   "show": 1,
    "place": "snoqualmie"
   },
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
