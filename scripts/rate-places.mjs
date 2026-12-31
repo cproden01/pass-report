@@ -11,7 +11,7 @@ const at = Date.now(), places = {}, missing = [];
 const browser = await chrome();
 const ctx = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles' });
 // outside data goes through Node and is shared between the tabs; only the sources the rating reads get through
-const seen = new Map(), OK = /^https:\/\/(api\.weather\.gov\/(points|gridpoints)|data\.wsdot\.wa\.gov|wcc\.sc\.egov\.usda\.gov|api\.open-meteo\.com|api\.open511\.gov\.bc\.ca)/;
+const seen = new Map(), OK = /^https:\/\/(api\.weather\.gov\/(points|gridpoints)|data\.wsdot\.wa\.gov|wcc\.sc\.egov\.usda\.gov|api\.open-meteo\.com)/;
 const load = (u) => seen.get(u) || seen.set(u, fetch(u, { headers: { 'User-Agent': 'PassReport (github.com/cproden01/pass-report)' }, signal: AbortSignal.timeout(15000) })
   .then(async (x) => { if (!x.ok) seen.delete(u); return { status: x.status, type: x.headers.get('content-type') || 'application/json', body: Buffer.from(await x.arrayBuffer()) }; })
   .catch((e) => { seen.delete(u); throw e; })).get(u);
@@ -25,7 +25,7 @@ const first = await tab(), ids = process.argv.length > 2 ? process.argv.slice(2)
 const work = async (p) => { for (let id; (id = todo.shift());) {
   try {
     const { id: _, ...x } = await Promise.race([p.evaluate((i) => window.ratePlace(i), id), new Promise((_, no) => setTimeout(() => no(new Error('too slow')), 45000))]);
-    if (x.miss) missing.push(`${id} (${x.miss.map((v, i) => (v ? '' : ['hours', 'NWS', 'road', 'WSDOT'][i])).filter(Boolean)})`); else places[id] = x;
+    if (x.miss) missing.push(`${id} (${x.miss.map((v, i) => (v ? '' : ['hours', 'NWS', 'road', 'WSDOT', 'DriveBC'][i])).filter(Boolean)})`); else places[id] = x;
   } catch (e) { missing.push(`${id} (${e.message.slice(0, 60)})`); await p.reload().catch(() => {}); await p.waitForFunction(() => window.ratePlace, null, { timeout: 20000 }).catch(() => {}); }
 } };
 await Promise.all([first, ...await Promise.all([1, 2, 3, 4, 5].map(tab))].map(work));

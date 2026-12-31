@@ -32,13 +32,13 @@ async function open(id, { mood, crew, bc, down, slow, jump, phone } = {}) {
   await p.clock.setFixedTime(NOW);
   await p.route(/.*/, async (r) => {
     const u = r.request().url(), own = u.startsWith(home), type = r.request().resourceType();
-    const data = own && /\/data\/(ratings|oregon-roads|oregon-passes|ski|health|road-verify|verify|om\/)/.test(u);
+    const data = own && /\/data\/(ratings|bc-roads|oregon-roads|oregon-passes|ski|health|road-verify|verify|om\/)/.test(u);
     if (own && !data) return r.continue();
     if (type === 'image' || type === 'font') return r.abort();
     if (down?.test(u)) return r.abort();
-    if (bc && /open511/.test(u)) { // DriveBC: a crew report and maybe a closure, on the highway at Whistler (Hwy 99)
+    if (bc && /open511|bc-roads/.test(u)) { // DriveBC: a crew report and maybe a closure, on the highway at Whistler (Hwy 99)
       const ev = (type, d, state) => ({ id: d, event_type: type, severity: 'MINOR', updated: new Date(NOW - 40 * 6e4).toISOString(), description: `${d} between A Street (Squamish) and B Street (Whistler). Last update: just now.`, schedule: { intervals: ['2026-12-01T00:00/'] }, geography: { type: 'LineString', coordinates: [[-123.1, 49.8], [-122.958, 50.1], [-122.9, 50.2]] }, roads: [{ name: 'Highway 99', state }] });
-      return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { events: [ev('ROAD_CONDITION', bc[0], 'ALL_LANES_OPEN'), ...(bc[1] ? [ev('INCIDENT', 'Vehicle incident. Road closure', bc[1])] : [])] } });
+      return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { at: NOW - 20 * 6e4, events: [ev('ROAD_CONDITION', bc[0], 'ALL_LANES_OPEN'), ...(bc[1] ? [ev('INCIDENT', 'Vehicle incident. Road closure', bc[1])] : [])] } });
     }
     if (slow?.test(u)) return; // never answers
     if (/open-meteo\.com/.test(u) && !/geocoding|elevation\?/.test(u)) return r.fulfill({ json: modelAnswer(u, NOW / 1000, mood) });
@@ -109,6 +109,7 @@ if (!REC) {
 if (!REC) {
   for (const [bc, lo, hi] of [[['Slippery sections and Compact snow'], 6, 8], [['Black ice, Slippery sections, Compact snow and Compact ice'], 8, 9], [['Slushy sections'], 3, 5], [['Limited visibility with fog'], 0, 4], [['Slippery sections', 'SOME_LANES_CLOSED'], 4, 6], [['Compact snow', 'CLOSED'], 10, 10]])
     job(`DriveBC: ${bc.join(', ')}`, 'm-whistler-blackcomb', { mood: 'calm', bc }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < lo || s > hi) say(`road rating is ${s}, should be ${lo} to ${hi}`); if (hi === 10 && !/No opening time/.test(f.sum)) say('a closed road is given a time to open'); });
+  job('DriveBC refuses: the copy is used', 'm-whistler-blackcomb', { mood: 'calm', bc: ['Compact snow'], down: /open511/ }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < 6) say(`road rating is ${s} with compact snow in the site's own copy`); });
   job('snow sensor misreading', 'willamette', { jump: true }, async (p, say) => {
     const t = await p.evaluate(() => ({ obs: document.querySelector('#s-obs')?.textContent || '', tile: document.querySelector('#s-tiles')?.textContent || '' })), d = num(/On the ground\s*([\d.]+) in/, t.obs), q = num(/· ([\d.]+)″ on the ground/, t.tile);
     if (!/depth sensor is misreading/.test(t.obs)) say('does not say the depth sensor is misreading'); if (d == null || d > 45 || q !== d) say(`shows ${d} in (tile ${q}) from a sensor that is misreading`);

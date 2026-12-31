@@ -23,9 +23,9 @@ const CHECKS = [
     const d = await get('https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoMtPassReports/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json');
     need(d.features?.length > 3, 'no pass reports in the answer');
   }],
-  ['DriveBC', 'British Columbia road reports and closures', async () => {
-    const d = await get('https://api.open511.gov.bc.ca/events?format=json&status=ACTIVE&limit=200');
-    need(d.events?.length > 5, `only ${d.events?.length || 0} road events`);
+  ['DriveBC', 'British Columbia road reports and closures', () => {
+    let d; try { d = DATA('bc-roads.json'); } catch { need(false, 'no road reports'); }
+    need(d.events?.length > 5, `only ${d.events?.length || 0} road events`); need(Date.now() - d.at < 2 * 3600e3, 'could not be read for over 2 hours');
   }],
   ['National Weather Service', 'forecasts, alerts, observations', async () => {
     const d = await get('https://api.weather.gov/points/43.5895,-122.0336');

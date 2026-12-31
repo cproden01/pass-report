@@ -536,6 +536,17 @@ const PATCHY_ICE = (pave) => !/compact ice/.test(pave) && (/black ice|spots? of 
 // DriveBC's crews describe the road in set phrases: "Compact snow, Slippery sections and Slushy sections between <a> and <b>
 // (<town>). Last update: ...". Gives the words about the surface, what is falling, and the stretch.
 const paveToo = (v) => v?.pave && v.pave !== v.text; // DriveBC gives the surface alone, with no rule beside it
+// DriveBC's events around a place. It refuses callers who ask too often, so the site's own copy (scripts/fetch-drivebc.mjs) stands in; the rating job only uses that copy
+async function bcEvents(p) {
+  const d = 0.6;
+  const copy = async () => {
+    const c = await getJSON('data/bc-roads.json'); if (!(Date.now() - c.at < 3 * 3600e3)) throw new Error('old copy');
+    const near = (x) => (Array.isArray(x?.[0]) ? x.some(near) : !!x && Math.abs(x[0] - p.lon) <= d && Math.abs(x[1] - p.lat) <= d);
+    return { events: c.events.filter((e) => near(e.geography?.coordinates)), at: c.at };
+  };
+  if (RATE) return copy();
+  try { const r = await getJSON(`https://api.open511.gov.bc.ca/events?status=ACTIVE&limit=200&bbox=${p.lon - d},${p.lat - d},${p.lon + d},${p.lat + d}`); if (!r.events) throw new Error('no events'); return { events: r.events, at: Date.now() }; } catch { return copy(); }
+}
 function bcRoad(e) {
   const m = /^(.+?) (between|from|at|on|in|along|near) (.+?)\. Last update/i.exec(String(e.description || '').replace(/\s+/g, ' ')); if (!m) return null;
   const w = m[1].split(/, | and /).map((x) => x.trim()).filter(Boolean), pave = w.filter((x) => !/visib|fog|snowing|raining|blowing|smoke|wind|freezing rain/i.test(x)).join(', ');
@@ -789,8 +800,7 @@ async function loadRoads(p, t) {
   // British Columbia (DriveBC Open511)
   if (inBC(p)) {
     try {
-      const d = 0.6;
-      const r = await getJSON(`https://api.open511.gov.bc.ca/events?status=ACTIVE&limit=200&bbox=${p.lon - d},${p.lat - d},${p.lon + d},${p.lat + d}`);
+      const r = await bcEvents(p); F.bcOK = true;
       const order = ['MAJOR', 'MODERATE', 'MINOR', 'UNKNOWN'];
       const ev = r.events.filter((e) => e.event_type !== 'ROAD_CONDITION').sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity)).slice(0, 10);
       // fully closed (not "some lanes closed"), right now (not a nightly schedule), and on this spot's own highway or right at it
@@ -810,7 +820,7 @@ async function loadRoads(p, t) {
       }
       const more = cond.filter((x) => x !== own && x.km < 60).slice(0, 8);
       if (more.length) out.push(`<details class="more"><summary>Other DriveBC road reports nearby (${more.length})</summary><div class="reports">${more.map(bcRow).join('')}</div></details>`);
-      srcNote('DriveBC events', Date.now());
+      srcNote('DriveBC events', r.at);
       for (const e of r.events) {
         const c = e.geography?.type === 'Point' ? e.geography.coordinates : e.geography?.coordinates?.[0];
         const closed = shut(e);
@@ -3677,7 +3687,7 @@ async function ratePlace(id) {
   if (!F.hours?.[0]?.grid && (hero.temp == null || hero.rank > 9)) { const m = await P.meteo.catch(() => null); if (m?.current?.temperature_2m != null) { hero.rank = null; setTemp(m.current.temperature_2m, 'model estimate', 9); } }
   const sc = roadScore0();
   // no number at all beats one missing a source
-  const need = [F.hours?.length, F.hoursSrc?.startsWith('NWS') || !(await P.point), !(p.tc || p.wsdot) || F.road, !inWA(p) || F.waOK];
+  const need = [F.hours?.length, F.hoursSrc?.startsWith('NWS') || !(await P.point), !(p.tc || p.wsdot) || F.road, !inWA(p) || F.waOK, !inBC(p) || F.bcOK];
   if (!sc || need.some((x) => !x)) return { id, miss: need.map((x) => !!x) };
   const list = await crewReports(true), x = nearCrew(p, list);
   return { id, s: sc.s, est: !!sc.est, base: sc.base, why: sc.why, w: F.wsig || '', add: x ? sc.s - segScore(x, x.temp ?? null).s : 0 };

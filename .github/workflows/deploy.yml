@@ -51,6 +51,10 @@ jobs:
       - name: Copy ODOT statewide road reports, sensors and closures
         run: node scripts/fetch-oregon-roads.mjs
         continue-on-error: true
+      - name: Copy British Columbia's road reports and closures (DriveBC)
+        run: node scripts/fetch-drivebc.mjs
+        timeout-minutes: 3
+        continue-on-error: true
       - name: Read the ski areas' own snow reports
         run: node scripts/fetch-ski.mjs
         continue-on-error: true
