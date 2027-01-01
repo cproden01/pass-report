@@ -101,6 +101,18 @@ if (!REC) {
     job('calm, compact snow', id, { mood: 'calm', crew: ['Cloudy', 'Compact snow and ice', 'Traction tires advised'] }, async (p, say) => { await score(6, 8)(p, say); });
     job('road closed', id, { mood: 'storm', crew: ['Snowing', 'Closed', 'Pass closed'] }, async (p, say) => { const f = await face(p); if (!/closed/i.test(f.sign + f.sum)) say('a closed pass is not shown as closed'); });
   }
+  // "no closures" may only be said when the closures were read (Jan 1 2027: ODOT refused, and the card said there were none)
+  for (const [id, who, down] of [['willamette', 'ODOT', /oregon-roads/], ['snoqualmie', 'WSDOT', /RoadAlerts\/FeatureServer\/2/], ['m-whistler-blackcomb', 'DriveBC', /open511|bc-roads/], ['willamette', '', null]]) job(who ? `${who} closures unreadable` : 'closures readable', id, { down }, async (p, say) => {
+    await p.evaluate(() => document.querySelector('[data-goto-nav="road"]').click()); await p.waitForTimeout(1500);
+    const t = await p.evaluate(() => (document.querySelector('#s-inc')?.innerText || '').replace(/\s+/g, ' '));
+    if (who && (!t.includes(`Couldn't read ${who}`) || /No crashes, closures or hazards reported/.test(t))) say(`the closures card does not say it could not check: ${t.slice(0, 160)}`);
+    if (!who && /Couldn't read|list is from/.test(t)) say(`the closures card says it could not check, but it could: ${t.slice(0, 160)}`);
+  });
+  job('no agency covers it', 'm-mammoth-mountain', {}, async (p, say) => {
+    await p.evaluate(() => document.querySelector('[data-goto-nav="road"]').click()); await p.waitForTimeout(1500);
+    const t = await p.evaluate(() => (document.querySelector('#s-inc')?.innerText || '').replace(/\s+/g, ' '));
+    if (/No crashes, closures or hazards reported/.test(t) || !/can't tell you whether a road is closed/.test(t)) say(`the closures card claims to have checked: ${t.slice(0, 160)}`);
+  });
   // 3. a source that is down: nothing may stay on "Loading", and the page still has a bottom line
   for (const [n, down] of Object.entries({ 'Weather Service': /weather\.gov/, 'Open-Meteo': /open-meteo|data\/om/, 'road reports': /wsdot|oregon-(roads|passes)|open511/, SNOTEL: /usda\.gov/, 'tides and avalanche': /tidesandcurrents|avalanche/, everything: /^https:/ })) for (const id of ['willamette', 'bellsbeach']) job(`${n} down`, id, { down }, async (p, say) => {
     for (const v of ['road', 'weather', 'snow', 'trip', 'coast']) { await p.evaluate((n) => document.querySelector(`[data-goto-nav="${n}"]`)?.click(), v); await p.waitForTimeout(500); } // some cards load when their page is opened

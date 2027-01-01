@@ -5,6 +5,7 @@ import { writeFile, mkdir } from 'node:fs/promises';
 
 const BASE = 'https://tripcheck.com';
 const OUT = new URL('../site/data/oregon-passes.json', import.meta.url);
+const LIVE = 'https://cproden01.github.io/pass-report/data/oregon-passes.json';
 const UA = { 'User-Agent': 'pass-report-personal-app (GitHub Actions)' };
 
 const decode = (s) =>
@@ -98,15 +99,33 @@ function parsePass(html, slug) {
   };
 }
 
-const index = await get('/Pages/Mountain-Passes');
-const slugs = [...new Set([...index.matchAll(/\/Pages\/Mountain-Passes\/([a-z0-9-]+)/g)].map((m) => m[1]))];
+// When ODOT refuses, each pass keeps the copy that is live now, and `fetched` stays at the time it was really read.
+let prev = null;
+const last = async () => (prev ||= await fetch(`${LIVE}?t=${Date.now()}`, { headers: UA, signal: AbortSignal.timeout(20000) }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))));
 const passes = [];
 const errors = [];
+let index = '';
+for (const wait of [5, 20, 0]) {
+  try { index = await get('/Pages/Mountain-Passes'); break; }
+  catch (e) {
+    if (wait) { await new Promise((ok) => setTimeout(ok, wait * 1000)); continue; }
+    const d = await last(); // no last copy either: fail, and the step says so in the log
+    await writeFile(OUT, JSON.stringify(d, null, 1));
+    console.log(`${e.message}: kept the last copy, read ${d.fetched}`);
+    process.exit(0);
+  }
+}
+const slugs = [...new Set([...index.matchAll(/\/Pages\/Mountain-Passes\/([a-z0-9-]+)/g)].map((m) => m[1]))];
+let oldest = null;
 for (const slug of slugs) {
   try { passes.push(parsePass(await get(`/Pages/Mountain-Passes/${slug}`), slug)); }
-  catch (e) { errors.push(`${slug}: ${e.message}`); }
+  catch (e) {
+    errors.push(`${slug}: ${e.message}`);
+    const d = await last().catch(() => null), was = d?.passes?.find((x) => x.slug === slug);
+    if (was) { passes.push(was); if (!oldest || d.fetched < oldest) oldest = d.fetched; }
+  }
 }
 await mkdir(new URL('.', OUT), { recursive: true });
-await writeFile(OUT, JSON.stringify({ source: 'ODOT TripCheck', fetched: new Date().toISOString(), passes, errors }, null, 1));
+await writeFile(OUT, JSON.stringify({ source: 'ODOT TripCheck', fetched: oldest || new Date().toISOString(), passes, errors }, null, 1));
 console.log(`Wrote ${passes.length} passes`, errors.length ? `(${errors.length} errors: ${errors.join('; ')})` : '');
 if (!passes.length) process.exit(1);

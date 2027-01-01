@@ -6,19 +6,29 @@ import { writeFile, mkdir } from 'node:fs/promises';
 
 const BASE = 'https://tripcheck.com/Scripts/map/data/';
 const OUT = new URL('../site/data/oregon-roads.json', import.meta.url);
+const LIVE = 'https://cproden01.github.io/pass-report/data/oregon-roads.json'; // the copy that is live now, kept when ODOT refuses
 const UA = { 'User-Agent': 'pass-report-personal-app (GitHub Actions)' };
 
+let waits = [5, 20]; // seconds between tries, shared by all layers so a refusal isn't asked about over and over
 async function layer(name) {
-  const r = await fetch(`${BASE}${name}.js?t=${Date.now()}`, { headers: UA, signal: AbortSignal.timeout(30000) });
-  if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-  return (await r.json()).features || [];
+  for (;;) {
+    try {
+      const r = await fetch(`${BASE}${name}.js?t=${Date.now()}`, { headers: UA, signal: AbortSignal.timeout(30000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return (await r.json()).features || [];
+    } catch (e) {
+      if (!waits.length) throw new Error(`${name}: ${e.name === 'TimeoutError' ? 'no answer in 30 seconds' : e.message}`);
+      await new Promise((ok) => setTimeout(ok, waits.shift() * 1000));
+    }
+  }
 }
 // Web Mercator (EPSG:3857) to lat/lon
 const toLL = (g) => (g && g.x != null ? { lat: +(Math.atan(Math.exp(g.y / 6378137)) * 360 / Math.PI - 90).toFixed(5), lon: +(g.x / 6378137 * 180 / Math.PI).toFixed(5) } : {});
 const clean = (s) => String(s ?? '').replace(/<No Restriction>/gi, 'No restriction').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const n = (s) => { const v = parseFloat(s); return isNaN(v) ? null : v; };
 
-const out = { source: 'ODOT TripCheck map data', fetched: new Date().toISOString(), reports: [], stations: [], incidents: [], errors: [] };
+const now = new Date().toISOString();
+const out = { source: 'ODOT TripCheck map data', fetched: now, reports: [], cams: [], stations: [], incidents: [], errors: [], at: {} };
 
 try {
   out.reports = (await layer('rw')).filter((f) => f.attributes.activeReport).map((f) => {
@@ -60,6 +70,26 @@ for (const name of ['INCD', 'EVENT']) {
       });
     }
   } catch (e) { out.errors.push(e.message); }
+}
+
+// A part that couldn't be read keeps the copy that is live now, with the time it was really read (`at`), instead of going empty.
+// Jan 1 2027: one refusal (HTTP 403) emptied all of Oregon's reports and closures until the next run.
+const bad = { reports: /^rw:/, cams: /^cameras:/, stations: /^RWIS:/, incidents: /^(INCD|EVENT):/ };
+const failed = Object.keys(bad).filter((k) => out.errors.some((e) => bad[k].test(e)) || (k !== 'incidents' && !out[k].length));
+for (const k of Object.keys(bad)) out.at[k] = failed.includes(k) ? null : now;
+if (failed.length) {
+  try {
+    const r = await fetch(`${LIVE}?t=${Date.now()}`, { headers: UA, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const prev = await r.json();
+    for (const k of failed) {
+      const at = prev.at ? prev.at[k] : prev.errors?.some((e) => bad[k].test(e)) ? null : prev.fetched;
+      if (!at || !prev[k]) continue;
+      out[k] = prev[k]; out.at[k] = at;
+    }
+  } catch (e) { console.log(`no last copy (${e.message})`); }
+  out.fetched = Object.values(out.at).filter(Boolean).sort()[0] || now;
+  console.log('kept from the last copy:', failed.map((k) => `${k} (${out.at[k] || 'none'})`).join(', '));
 }
 
 await mkdir(new URL('.', OUT), { recursive: true });

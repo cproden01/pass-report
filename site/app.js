@@ -558,6 +558,7 @@ function bcRoad(e) {
 const noRep = (x) => (!x || /^\s*(no report|n\/a|none|unknown)\s*$/i.test(x) ? '' : x);
 // ---------- crashes, closures, hazards and road work from ODOT, WSDOT and DriveBC, in one list ----------
 const incRoad = (x) => (x.route || String(x.where || '').split(',')[0]).replace(/^HWY372$/, 'Century Dr').replace(/^ORE(\d)/, 'OR $1').replace(/^US(\d)/, 'US $1').replace(/^(OR|US|I)-(\d)/, '$1 $2');
+function incMiss(who, at) { (F.incGap ||= {})[who] = at || 0; } // an agency whose closures couldn't be read: 0, or the time of the old copy
 function addInc(x) { (F.inc ||= []).push({ ...x, route: incRoad(x) }); }
 // ODOT's types: chain notices are covered by the pass report; agency assists and long-term notes are background, not hazards
 const odotKind = (x) => (x.seasonal ? 'season' : x.closed ? 'closed' : /crash/i.test(x.sub) ? 'crash' : /Weather Event/.test(x.type) ? null
@@ -591,6 +592,7 @@ function incLi(x) {
     ${x.text ? `<br><span class="small">${esc(String(x.text).slice(0, 240))}</span>` : ''}
     <br><span class="small muted">${[delay && `<b>${esc(delay)}</b>`, x.d != null ? `${esc(Math.round(x.d * 0.621))} mi away` : '', x.at ? `updated ${esc(ago(x.at))}` : '', esc(x.src)].filter(Boolean).join(' · ')}</span></div></li>`;
 }
+const INC_SITE = { ODOT: 'https://tripcheck.com/', WSDOT: 'https://wsdot.com/travel/real-time/map/', DriveBC: 'https://www.drivebc.ca/' };
 async function drawIncidents() {
   if (!current) return;
   // ODOT incidents for anywhere in or near Oregon, whether or not a pass report is close
@@ -599,6 +601,9 @@ async function drawIncidents() {
     const at = current;
     const d = await oregonRoads().catch(() => null);
     if (at !== current) return;
+    // the last copy stands in when ODOT can't be read; with none, or an old one, the card has to say so
+    const got = d && (d.at ? Date.parse(d.at.incidents) : d.errors?.length && !d.incidents?.length ? NaN : Date.parse(d.fetched));
+    if (!got) incMiss('ODOT'); else if (Date.now() - got > 2 * 3600e3) incMiss('ODOT', got);
     for (const x of d?.incidents || []) {
       const kind = odotKind(x);
       if (kind && x.lat != null) addInc({ kind, route: x.route, title: x.sub, where: x.where, text: x.text, delay: x.severity, at: new Date(x.updated).getTime(), lat: x.lat, lon: x.lon, src: 'ODOT' });
@@ -611,13 +616,17 @@ async function drawIncidents() {
   const urgent = (l) => l.filter((x) => x.kind === 'closed' || x.kind === 'crash' || x.kind === 'hazard');
   const minor = (l) => l.filter((x) => x.kind === 'work' || x.kind === 'season');
   F.incWatch = [...urgent(rt), ...urgent(here)].find((x) => x.kind === 'closed' || x.kind === 'crash') || null;
+  const cover = inOR(current) || inWA(current) || inBC(current), site = F.roadSite;
   const block = (title, l) => {
     const u = urgent(l), m = minor(l);
-    return `<h3>${esc(title)}</h3>${u.length ? `<ul class="inclist">${u.slice(0, 8).map(incLi).join('')}</ul>` : '<p class="muted">No crashes, closures or hazards reported.</p>'}
+    return `<h3>${esc(title)}</h3>${u.length ? `<ul class="inclist">${u.slice(0, 8).map(incLi).join('')}</ul>` : `<p class="muted">${!cover ? `No crash or closure list this site can read covers this area, so it can't tell you whether a road is closed. Check ${site ? `<a href="${esc(site[1])}" target="_blank" rel="noopener">${esc(site[0])}</a>` : 'the state or province road site'} before you drive.` : Object.values(F.incGap || {}).includes(0) ? 'Nothing from the sources that answered.' : 'No crashes, closures or hazards reported.'}</p>`}
       ${m.length ? `<details class="more"><summary>Road work and seasonal closures (${m.length})</summary><ul class="inclist">${m.slice(0, 15).map(incLi).join('')}</ul></details>` : ''}`;
   };
+  // an empty list means "nothing reported" only if every agency was read
+  const gaps = Object.entries(F.incGap || {}), none = gaps.filter(([, t]) => !t).map(([w]) => w), old = gaps.filter(([, t]) => t);
+  const gap = `${none.length ? `<p class="err"><b>Couldn't read ${esc(none.join(' or '))} just now</b>, so a closure or crash may be missing here. Check ${none.map((w) => `<a href="${INC_SITE[w]}" target="_blank" rel="noopener">${w === 'ODOT' ? 'TripCheck' : w}</a>`).join(' or ')} before you drive.</p>` : ''}${old.map(([w, t]) => `<p class="small note">${esc(w)}'s list is from ${esc(ago(t))}, so something newer may be missing.</p>`).join('')}`;
   const traffic = `https://www.google.com/maps/@${current.lat.toFixed(4)},${current.lon.toFixed(4)},11z/data=!5m1!1e1`;
-  set('s-inc', `${F.routeInc ? block(`Along your drive: ${F.routeInc.name}`, rt) : ''}${block(F.routeInc ? `Also within about 25 miles of ${current.name}` : `Within about 25 miles of ${current.name}`, F.routeInc ? hereOnly : here)}
+  set('s-inc', `${gap}${F.routeInc ? block(`Along your drive: ${F.routeInc.name}`, rt) : ''}${block(F.routeInc ? `Also within about 25 miles of ${current.name}` : `Within about 25 miles of ${current.name}`, F.routeInc ? hereOnly : here)}
     <p class="small">Live traffic speeds and slowdowns aren't in any free DOT feed. <a href="${esc(traffic)}" target="_blank" rel="noopener">Open the traffic map</a> (Google Maps).</p>
     <p class="small muted">From ODOT TripCheck, WSDOT and DriveBC. Crews add a crash when they hear of it, so a fresh one can take a few minutes to show, and the site's ODOT copy updates about every 40 minutes.</p>`);
   if (typeof summarize === 'function' && F.allHours && F.incWatchShown !== (F.incWatch?.text || '')) { F.incWatchShown = F.incWatch?.text || ''; summarize(current); }
@@ -775,7 +784,7 @@ async function loadRoads(p, t) {
       const q = `query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.3)}`;
       const [pt, cl, cm, ws] = await Promise.all([
         getJSON(`${base}/TravelInfoRoadAlerts/FeatureServer/0/${q}`),
-        getJSON(`${base}/TravelInfoRoadAlerts/FeatureServer/2/${q}`).catch(() => ({ features: [] })),
+        getJSON(`${base}/TravelInfoRoadAlerts/FeatureServer/2/${q}`).catch(() => ({ features: [], miss: true })),
         getJSON(`${base}/TravelInfoCamerasWeather/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.12)}`).catch(() => ({ features: [] })),
         getJSON(`${base}/TravelInfoCamerasWeather/FeatureServer/1/query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.12)}`).catch(() => ({ features: [] })),
       ]);
@@ -784,7 +793,7 @@ async function loadRoads(p, t) {
       const alerts = [...cl.features, ...pt.features].map((f) => ({ ...f.attributes, HeadlineMessage: untag(f.attributes.HeadlineMessage), km: geoKm(p, f.geometry?.paths || (f.geometry?.x != null ? [f.geometry.x, f.geometry.y] : null)) }))
         .filter((a) => a.HeadlineMessage && !seen.has(a.HeadlineMessage) && seen.add(a.HeadlineMessage) && !/rest area/i.test(a.EventCategoryDescription || ''))
         .sort((a, b) => (b.RoadClosedFlag || 0) - (a.RoadClosedFlag || 0) || (a.EventPriorityID || 9) - (b.EventPriorityID || 9)).slice(0, 8);
-      F.roadAlerts = alerts.length; F.waOK = true;
+      F.roadAlerts = alerts.length; F.waOK = !cl.miss; if (cl.miss) incMiss('WSDOT');
       const realClosure = alerts.find((a) => a.RoadClosedFlag && (a.km <= CLOSE_KM || (passRoad && String(a.Road || '').replace(/[- ]/g, '') === passRoad)) && !/for the season|seasonal|winter closure/i.test(a.HeadlineMessage));
       if (realClosure) F.closureNearby = realClosure.HeadlineMessage;
       for (const f of [...cl.features, ...pt.features]) { const x = wsdotInc(f, untag); if (x) addInc(x); }
@@ -797,7 +806,7 @@ async function loadRoads(p, t) {
         if (!isNaN(sf) && !(Date.now() - a.WeatherReportDateTime > 3 * 3600e3)) F.surface = sf * 1.8 + 32;
         srcNote('WSDOT road weather sensor', a.WeatherReportDateTime);
       }
-    } catch {}
+    } catch { if (t === token && !F.waOK) incMiss('WSDOT'); }
   }
 
   // British Columbia (DriveBC Open511)
@@ -830,7 +839,7 @@ async function loadRoads(p, t) {
         const kind = closed ? 'closed' : /CONSTRUCTION/.test(e.event_type) ? 'work' : /INCIDENT/.test(e.event_type) && /collision|crash|vehicle incident|accident/i.test(e.description || '') ? 'crash' : /WEATHER|ROAD_CONDITION/.test(e.event_type) ? null : 'hazard';
         if (kind) addInc({ kind, route: (e.roads || []).map((x) => x.name).join(', '), title: String(e.event_type || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (x) => x.toUpperCase()), where: '', text: e.description, delay: e.severity, at: e.updated ? new Date(e.updated).getTime() : null, lat: c?.[1], lon: c?.[0], src: 'DriveBC' });
       }
-    } catch { out.push(fail('DriveBC', 'https://www.drivebc.ca/')); }
+    } catch { out.push(fail('DriveBC', 'https://www.drivebc.ca/')); if (t === token && !F.bcOK) incMiss('DriveBC'); }
   }
 
   // Official road links for wherever this is
@@ -2594,7 +2603,7 @@ async function drawRoute() {
       const all = runs.flatMap((x) => x.pts), la = all.map((q) => q[0]), lo = all.map((q) => q[1]);
       const box = `geometry=${Math.min(...lo) - 0.05},${Math.min(...la) - 0.05},${Math.max(...lo) + 0.05},${Math.max(...la) + 0.05}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects`;
       const base = 'https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer';
-      const got = await Promise.all([0, 2].map((n) => getJSON(`${base}/${n}/query?where=1%3D1&outFields=*&outSR=4326&f=json&${box}`).catch(() => ({ features: [] }))));
+      const got = await Promise.all([0, 2].map((n) => getJSON(`${base}/${n}/query?where=1%3D1&outFields=*&outSR=4326&f=json&${box}`).catch(() => { incMiss('WSDOT'); return { features: [] }; })));
       const untag = (x) => String(x || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
       for (const f of got.flatMap((g) => g.features || [])) { const x = wsdotInc(f, untag); if (x && x.lat != null && offRoute(x, runs) < 1.5) F.routeInc.list.push(x); }
     }
@@ -3683,25 +3692,27 @@ async function checkHealth() {
   if (view === 'sources') drawSources();
 }
 function healthState() {
-  const h = HEALTH || {}, down = (h.results || []).filter((x) => !x.ok);
+  // one missed check is common and the last copy covers it; two in a row is a problem
+  const h = HEALTH || {}, all = (h.results || []).filter((x) => !x.ok), down = all.filter((x) => !(x.fails < 2)), blip = all.filter((x) => x.fails < 2);
   // the job runs about every 40 minutes; 2 hours without a check means the job itself has stopped
   const stale = h.at && Date.now() - h.at > 2 * 3600e3;
-  return { h, down, stale, bad: down.length > 0 || !!stale };
+  return { h, down, blip, stale, bad: down.length > 0 || !!stale };
 }
 function healthHtml() {
-  const { h, down, stale } = healthState(), mine = F.fails || [];
+  const { h, down, blip, stale } = healthState(), mine = F.fails || [];
   if (!HEALTH) return '';
   const rows = [];
   if (h.missing) rows.push('<p class="small muted">The source check hasn\'t run yet.</p>');
-  else if (!down.length && !stale) rows.push(`<p class="hok"><b>✓ All ${h.results.length} sources working</b> <span class="small muted">· checked ${esc(ago(h.at))}</span></p>`);
+  else if (!down.length && !blip.length && !stale) rows.push(`<p class="hok"><b>✓ All ${h.results.length} sources working</b> <span class="small muted">· checked ${esc(ago(h.at))}</span></p>`);
   if (stale) rows.push(`<p class="err"><b>The automatic data copy hasn't run for ${esc(ago(h.at).replace(/ ago$/, ''))}.</b> Oregon road reports, ski reports and this check are all frozen at that time. Usually GitHub catches up by itself; if it lasts a day, the GitHub Action needs a look.</p>`);
   if (down.length) rows.push(`<div class="hbad"><p><b>${down.length === 1 ? '1 source isn\'t' : `${down.length} sources aren't`} working</b> <span class="small muted">· checked ${esc(ago(h.at))}</span></p><ul>${down.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.why)}${x.since ? `, since ${esc(ago(x.since))}` : ''}<br><span class="small muted">Affects ${esc(x.feeds)}. Cards that use it show the last copy or say they couldn't load.</span></li>`).join('')}</ul></div>`);
+  if (blip.length) rows.push(`<p class="small note">${blip.map((x) => `<b>${esc(x.name)}</b> didn't answer the last check (${esc(ago(h.at))}): ${esc(x.why)}`).join('. ')}. That happens now and then. Cards that use it show the last copy or say they couldn't load, and the site tries again at its next update${down.length ? '' : '. Everything else is working'}.</p>`);
   const au = h.audit;
   // one plain line for visitors; what it found is in the audit job's log and data/health.json
   if (au?.at) rows.push(au.problems.length
     ? `<p class="small note">The daily check of this site found something to look at <span class="muted">· ${esc(ago(au.at))}</span></p>`
     : `<p class="hok"><b>✓ Daily check of this site passed</b> <span class="small muted">· ${esc(ago(au.at))}</span></p>`);
-  if (mine.length) rows.push(`<p class="small note">On this device just now, couldn't load: ${esc(mine.join(', '))}. ${down.length ? '' : 'The server check found those working, so it\'s probably this connection, or a brief blip.'}</p>`);
+  if (mine.length) rows.push(`<p class="small note">On this device just now, couldn't load: ${esc(mine.join(', '))}. ${down.length || blip.length ? '' : 'The server check found those working, so it\'s probably this connection, or a brief blip.'}</p>`);
   return `<div class="health">${rows.join('')}</div>`;
 }
 function drawSources() {

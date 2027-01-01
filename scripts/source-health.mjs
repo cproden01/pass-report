@@ -17,7 +17,8 @@ const day = (t) => new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
 const CHECKS = [
   ['ODOT TripCheck', 'Oregon road reports, cameras and closures', () => {
     const d = DATA('oregon-roads.json');
-    need(!d.errors?.length, d.errors?.join('; ').slice(0, 160)); need(d.reports?.length > 20, `only ${d.reports?.length || 0} road reports`);
+    const e = d.errors || [], code = [...new Set(e.map((x) => (/HTTP \d+/.exec(x) || ['no answer'])[0]))].join(', ');
+    need(!e.length, `${e.length >= 5 ? 'it refused every request' : `${e.length} of 5 lists could not be read`} (${code})`); need(d.reports?.length > 20, `only ${d.reports?.length || 0} road reports`);
   }],
   ['WSDOT pass reports', 'Snoqualmie Pass conditions', async () => {
     const d = await get('https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoMtPassReports/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json');
@@ -79,7 +80,7 @@ for (const r of results) {
   if (r.ok) { if (s.sent) pushes.push(`✓ ${r.name} is working again.`); st[r.name] = { fails: 0 }; continue; }
   s.fails += 1; s.since ||= now; s.why = r.why;
   if (s.fails >= 2 && !s.sent) { pushes.push(`✗ ${r.name} isn't working (${r.why}). Affects: ${r.feeds}.`); downNow.push(s); }
-  st[r.name] = s; r.since = s.since;
+  st[r.name] = s; r.since = s.since; r.fails = s.fails;
 }
 if (pushes.length && TOPIC) {
   try {
