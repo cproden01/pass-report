@@ -37,6 +37,15 @@ export function cardsAgree() {
   const d24 = num(snow, /\+(\d+) in in 24 h/) ?? num(obs, /Last 24 h \+(\d+) in/);
   never(`black ice says no snow fell, the sensor gained ${d24} in`, d24 >= 1 && /No rain or snow in the last 24/.test(ice));
   same('snow on the ground', { tile: num(tiles, /([\d.]+) ?″ on the ground/), card: num(obs, /On the ground ([\d.]+) in/), detail: num(snow, /Snow on the ground ([\d.]+) in/) });
+  // 5a. the forecasters' snow for a day is one number (Jan 1 2027: 3.6 in the table, 2.1 in the day row)
+  const th = [...document.querySelectorAll('#s-snow table.mt th')].findIndex((x) => /NWS/.test(x.textContent));
+  if (th > 0) { const tab = [...document.querySelectorAll('#s-snow table.mt tbody tr:not(.tot)')].map((r) => num(r.children[th]?.textContent || '', /([\d.]+)/)), row = [...document.querySelectorAll('#s-days .day .ds')].map((x) => num(x.textContent, /([\d.]+)″ snow/) ?? 0);
+    for (let i = 0; i < Math.min(5, tab.length, row.length); i++) if (tab[i] != null) never(`NWS snow for day ${i + 1}: the table says ${tab[i]} in, the day row ${row[i]} in`, Math.abs(tab[i] - row[i]) > (row[i] >= 10 ? 0.6 : 0.15)); }
+  const rest = (/Rest of today: (.*?)\./.exec(days) || [])[1];
+  never(`"${rest}" next to a report of snow or ice on the road`, /Mostly dry/.test(rest || '') && /(snow|ice|icy|slush|chains required)/i.test((/Reported now: (.*?)\(/.exec(days) || [])[1] || ''));
+  const cc = (sel, n) => Object.fromEntries([...document.querySelectorAll(`${sel} tbody tr`)].map((r) => [(/^(Today|\w{3})/.exec(r.textContent.trim()) || [])[1], num(r.children[n]?.textContent || '', /(\d+)%/)]).filter(([, v]) => v != null));
+  const c1 = cc('#s-crain .raintab', 3), c2 = cc('#s-cpast .ctab:last-of-type', 5);
+  for (const k of Object.keys(c1)) if (c2[k] != null) same(`chance of rain ${k} on the coast`, { 'rain card': c1[k], 'week ahead': c2[k] });
   // 5b. best snow days: the "most snow" day is the day tile with the most
   const most = document.querySelector('#s-best [data-most]')?.dataset.most, dayIn = [...document.querySelectorAll('#s-days .day .ds')].map((x) => num(x.textContent, /([\d.]+)″ snow/) ?? 0);
   if (dayIn.length) same('most snow in a day', { 'best days': most == null ? null : +most, tiles: Math.max(...dayIn) });

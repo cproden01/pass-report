@@ -414,6 +414,7 @@ const envelope = (p, d) => `geometry=${p.lon - d},${p.lat - d},${p.lon + d},${p.
 let F = {};
 let P = {}; // shared promises for the current place
 const srcNote = (name, at, note) => { (F.src ||= []).push({ name, at, note }); };
+const twice = (f) => f().catch(() => new Promise((ok) => setTimeout(ok, 2500)).then(f)); // one more try: a single blip shouldn't hide an alert
 const ago = (ms) => {
   if (!ms || isNaN(ms)) return '';
   const m = Math.round((Date.now() - ms) / 60e3);
@@ -657,7 +658,7 @@ async function loadRoads(p, t) {
     }
     if (best) {
       const age = Date.now() - new Date(d.fetched);
-      srcNote('ODOT TripCheck copy (GitHub, about every 30 min)', new Date(d.fetched).getTime(), age > 75 * 60e3 ? 'Older than usual: GitHub may be running the update late.' : '');
+      srcNote('ODOT TripCheck copy (GitHub, about every 40 min)', new Date(d.fetched).getTime(), age > 75 * 60e3 ? 'Older than usual: GitHub may be running the update late.' : '');
       // TripCheck lists a pass page's crew segments in its own order (Mt Hood's page starts with Ochoco Summit),
       // so sort them by distance from this spot, using the statewide copy's locations for each segment
       const sw = inOR(p) ? await oregonRoads().catch(() => null) : null;
@@ -958,7 +959,7 @@ async function loadNWS(p, t) {
   nwsLink = `https://forecast.weather.gov/MapClick.php?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}`;
   drawLinks();
 
-  const a1 = getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).then((d) => {
+  const a1 = twice(() => getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`)).then((d) => {
     if (t !== token) return;
     const a = d.features.map((f) => f.properties);
     hero.alerts = a.map((x) => x.event); drawHero();
@@ -1165,6 +1166,11 @@ function dayStats(k) {
 }
 const dayKeyOM = (x) => (typeof x === 'number' ? dayKey(x * 1000 + 6 * 3600e3, F.tz) : x); // unixtime = local midnight
 
+// "mostly dry" can't follow a report of snow on the road: with little new snow, what is there now stays
+const restToday = (road, est) => (est.g > 1 ? est.text
+  : road.g !== 4 && /wet/i.test(road.pave || '') && !/snow|ice|icy|slush|frost/i.test(road.pave) && (F.hours || []).slice(0, 12).some((h) => h.temp != null && h.temp <= 32) ? 'Little or no new rain or snow, but the road is wet now and can freeze as it gets colder. Watch for black ice.'
+  : !(road.g >= 3 || /snow|ice|icy|slush|frost/i.test(road.pave || '')) ? est.text
+  : road.g === 4 ? 'Closed until the crews say otherwise.' : 'Little or no new snow, so expect much the same road as reported until crews clear it, and ice where anything melts and refreezes.');
 // What the road will probably be like, from the forecast. An estimate, never a report.
 function driveOutlook(d) {
   const cold = d.lo <= 31, wet = d.snow >= 0.1 || d.rain >= 0.03;
@@ -1480,7 +1486,7 @@ function drawDay(k) {
     <p class="small muted">Every hour: temperature, feels-like when wind or heat changes it, and chance of precipitation. Tap an hour for wind, humidity and amounts. From ${esc(F.hoursSrc || 'the forecast')}${F.elev ? ` at ${F.elev.toLocaleString()} ft` : ''}.</p>
     <div class="drive" data-g="${today && road ? Math.max(road.g, est.g) : est.g}">
       <h4>Driving${today ? '' : ' (forecast estimate)'} ${scoreBadge(today && F.score ? F.score : dayScore(d))}</h4>
-      ${today && road ? `<p><b>Reported now:</b> ${esc(road.text)}${paveToo(road) ? `, ${esc(paveSays(road))}` : ''} <span class="small muted">(${esc(road.src)}${road.at ? `, ${esc(ago(road.at))}` : ''})</span></p><p><b>Rest of today:</b> ${esc(est.text)}</p>`
+      ${today && road ? `<p><b>Reported now:</b> ${esc(road.text)}${paveToo(road) ? `, ${esc(paveSays(road))}` : ''} <span class="small muted">(${esc(road.src)}${road.at ? `, ${esc(ago(road.at))}` : ''})</span></p><p><b>Rest of today:</b> ${esc(restToday(road, est))}</p>`
         : `<p>${esc(est.text)}</p>`}
       ${F.zoneRule ? `<p class="small"><b>Standing rule here:</b> ${esc(F.zoneRule)}</p>` : ''}
       ${today ? '' : '<p class="small muted">No DOT publishes road conditions ahead of time. This is worked out from the forecast snow, rain, snow level and temperature. Check the live report the day you drive.</p>'}
@@ -1648,9 +1654,9 @@ async function loadModels(p, t) {
       .map((m) => ({ ...m, vals: (m.k !== 'ncep_nbm_conus' && ratioSnow(m)) || days.map((_, i) => d.daily[`snowfall_sum_${m.k}`]?.[i]) }));
     F.ratioNote = true;
     if (grid?.properties?.snowfallAmount) {
-      const tz = (await P.point)?.properties?.timeZone || d.timezone, sums = {};
-      for (const [tm, v] of hourly(grid.properties.snowfallAmount, true)) { const k = dayKey(tm, tz); sums[k] = (sums[k] || 0) + v / 25.4; }
-      const vals = days.map((k) => (k in sums ? Math.round(sums[k] * 10) / 10 : null));
+      // the same hours, and the same snow at this spot's height, that the day row adds up, so the two always match
+      await P.hours; if (t !== token) return;
+      const vals = days.map((k) => { const hs = (F.allHours || []).filter((h) => h.grid && h.day === k); return hs.length ? Math.round(sumShown(hs) * 10) / 10 : null; });
       if (vals.some((v) => v != null)) cols.unshift({ k: 'nws', n: 'NWS forecasters', c: 'nws', vals });
     }
     const maxDay = Math.max(1, ...cols.flatMap((c) => c.vals.map((v) => v || 0)));
@@ -2757,7 +2763,8 @@ function blackIce() {
   if (!cold) {
     const fz = hrs.slice(1, 19).find((h) => h.temp != null && h.temp <= 32);
     const wetBefore = fz && (wet || hrs.slice(0, hrs.indexOf(fz) + 1).some((h) => h.type !== 'dry'));
-    if (fz && wetBefore) later = `Refreeze likely from about ${hourLbl(fz.t, F.tz)}, when the forecast drops to ${Math.round(fz.temp)}°F${fz.type === 'snow' ? (hrs.slice(0, hrs.indexOf(fz)).some((h) => h.type === 'snow') ? ', with snow still falling' : ' as snow starts') : ''}.`;
+    if (fz && wetBefore && F.obsTemp && !F.obsTemp.model && F.obsTemp.v <= 32) later = `The air is already at ${Math.round(F.obsTemp.v)}°F, so wet spots can freeze from now on.`;
+    else if (fz && wetBefore) later = `Refreeze likely from about ${hourLbl(fz.t, F.tz)}, when the forecast drops to ${Math.round(fz.temp)}°F${fz.type === 'snow' ? (hrs.slice(0, hrs.indexOf(fz)).some((h) => h.type === 'snow') ? ', with snow still falling' : ' as snow starts') : ''}.`;
   }
   return { lvl, why: why.join(' '), later };
 }
@@ -3529,7 +3536,7 @@ function summarize(p) {
   const cfl = road?.g === 3 ? chainFloor(road.text).f : 0, carOk = cfl === 5 || cfl === 3 ? cfl : 0;
   let lvl, head;
   if (road?.g === 4 || F.closureNearby) { lvl = 4; head = 'Closed. Don\'t plan to cross right now.'; }
-  else if ((road?.g === 3 && !carOk) || alerts.some((a) => /Blizzard|Ice Storm/i.test(a.event))) { lvl = 3; head = 'Hard driving. Expect to need chains.'; }
+  else if ((road?.g === 3 && !carOk) || alerts.some((a) => /Blizzard|Ice Storm/i.test(a.event))) { lvl = 3; head = road?.g === 3 && /traction tires (are )?allowed/i.test(road.rule || '') ? 'Hard driving. Chains required; traction tires are enough on most cars.' : 'Hard driving. Expect to need chains.'; }
   else if (carOk === 5) { lvl = 2; head = 'Go prepared. Traction tires are required.'; }
   else if (road?.g === 2 || carOk || (crewSky() && crewSky().w !== 'raining') || snow24 >= 1 || wintry.length || nowH?.type === 'snow') { lvl = 2; head = 'Go prepared. Carry chains or have traction tires.'; }
   else if (roadScore()?.est && snow48 < 6 && (F.snotel?.depth > 0 || Math.min(99, ...hrs.slice(0, 24).map((h) => h.temp ?? 99)) <= 34)) { lvl = 0; head = 'No current road report here. The forecast alone looks quiet, so check before you go.'; }
@@ -3546,7 +3553,7 @@ function summarize(p) {
     const soon = /snow/.test(crewSky()?.w || '') || !firstSnow || firstSnow.t - Date.now() < 3 * 3600e3;
     head = `Getting worse: ${rtxt ? `${rtxt} of snow` : `about ${Math.round(snow48)} in of snow`} in the next 48 hours${soon ? '' : `, starting around ${when(firstSnow.t)}`}. Expect chains${soon ? '' : ' after that'}.`;
   }
-  const later = F.models ? Math.max(F.models.nws7 || 0, F.models.agree ? F.models.lo : 0) - all48 : 0;
+  const later = F.models ? Math.max(F.models.nws7 || 0, F.models.agree ? F.models.lo : 0) - snow48 : 0;
 
   // pts: the short Today summary. det: the full detail, shown on the Snow page.
   const pts = [], det = [];
@@ -3885,7 +3892,8 @@ function show(p) {
     if (n < 6) early(n + 1);
   }, n ? 5000 : 10000);
   early(0);
-  Promise.allSettled([loadRates(), loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), loadHours(p, t), loadSnotel(p, t), loadSki(p, t), loadAir(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
+  P.hours = loadHours(p, t);
+  Promise.allSettled([loadRates(), loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), P.hours, loadSnotel(p, t), loadSki(p, t), loadAir(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
     if (t === token) { F.loaded = true; drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(() => {}); }
     whole = true;
     if (t !== token) return;
@@ -4555,6 +4563,7 @@ function drawNext() {
       const low = night.reduce((m, h) => (h.temp < m.temp ? h : m), night[0]), first = night.find((h) => h.temp <= 32);
       const already = !up && night[0].temp <= 32;
       if (already) freeze = `Below freezing now, ${low.t > Date.now() ? `${Math.round(low.temp)}°F by ${clock(low.t)}` : `about ${Math.round(low.temp)}°F`}${night.every((h) => h.temp <= 32) ? ', and it stays below freezing until morning' : ''}.${wet ? ' <b>Wet or snowy road is icy.</b>' : ' Any wet patches are frozen.'}`;
+      else if (first && night.every((h) => h.temp <= 32) && before.some((h) => h.t >= Date.now() - H) && before.filter((h) => h.t >= Date.now() - H).every((h) => h.temp == null || h.temp <= 32)) freeze = `Below freezing all day and night, ${Math.round(low.temp)}°F by ${clock(low.t)}.${/snow|ice|icy/i.test(`${F.road?.pave || ''} ${F.road?.text || ''}`) ? ' <b>Snow and ice on the road stay frozen.</b>' : wet ? ' <b>Wet road turns icy.</b>' : ' Any wet patches freeze.'}`;
       else if (first) freeze = `${wet ? '<b>Refreeze after dark:</b>' : 'After dark:'} 32°F by ${clock(first.t)}, ${Math.round(low.temp)}°F by ${clock(low.t)}.${wet ? ' Wet road turns icy.' : ' Any wet patches freeze.'}`;
       else freeze = `Stays above freezing tonight (low ${Math.round(low.temp)}°F).`;
     }
@@ -5191,7 +5200,7 @@ async function loadCoast() {
   const gauge = p.coast?.gauge ? GAUGES.find((g) => g[0] === p.coast.gauge) : GAUGES.slice().sort((a, b) => km(p.lat, p.lon, a[2], a[3]) - km(p.lat, p.lon, b[2], b[3]))[0];
   const gaugeNear = gauge && km(p.lat, p.lon, gauge[2], gauge[3]) < 120;
   const [td, sg, gh, alerts, marine] = await Promise.all([tideData(st.id).catch(() => null), gaugeNear ? surgeAt(gauge[0]).catch(() => null) : null, gaugeNear ? gaugeHighs(gauge[0]).catch(() => null) : null,
-    getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).catch(() => null), marineZone(p).catch(() => null)]);
+    twice(() => getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`)).catch(() => null), marineZone(p).catch(() => null)]);
   if (t !== token) return;
   F.marine = marine;
   if (marine?.updated) { srcNote(`NWS marine forecast, ${marine.name}`, Date.parse(marine.updated)); drawSources(); }
@@ -5383,14 +5392,15 @@ async function loadCoastPast(p, t) {
       const fm = fx.reduce((a, i) => ((dd.wind_gusts_10m_max[i] || 0) > (dd.wind_gusts_10m_max[a] || 0) ? i : a), fx[0]);
       // the Weather Service's own top gust for each day, where it differs a lot from the model's
       const ng = (i) => { const k = dayKey(dd.time[i] * 1000 + 12 * 3600e3, om.timezone), g = (F.allHours || []).filter((h) => h.grid && h.day === k && h.gust != null && (k !== today || h.t > Date.now() - 3600e3)).map((h) => h.gust), v = g.length >= (k === today ? 1 : 18) ? Math.round(Math.max(...g)) : null; return v != null && Math.abs(v - (dd.wind_gusts_10m_max[i] || 0)) >= 8 ? v : null; }, two = fx.some((i) => ng(i) != null);
+      const pcs = rainChance(om, om.timezone), sn = fx.reduce((a, i) => a + ((dd.snowfall_sum[i] || 0) >= 0.1 ? dd.snowfall_sum[i] : 0), 0);
       const dn = (i) => fmtIn(dd.time[i] * 1000 + 12 * 3600e3, om.timezone, { weekday: 'long' });
       html += `<h3 class="avysub">The week ahead</h3>
-      <p>Next 7 days at ${esc(p.name)}: <b>${inch(fs('rain_sum'))} in of rain</b>${fs('snowfall_sum') >= 0.1 ? `, <b>${inch(fs('snowfall_sum'))}″ of snow</b>` : ', no snow'}; strongest gusts ${Math.round(dd.wind_gusts_10m_max[fm] || 0)} mph from the ${esc(compass(dd.wind_direction_10m_dominant[fm]))} on ${esc(dn(fm))}.
+      <p>Next 7 days at ${esc(p.name)}: <b>${inch(fs('rain_sum'))} in of rain</b>${sn >= 0.1 ? `, <b>${inch(sn)}″ of snow</b>` : fs('snowfall_sum') >= 0.05 ? ', a trace of snow' : ', no snow'}; strongest gusts ${Math.round(dd.wind_gusts_10m_max[fm] || 0)} mph from the ${esc(compass(dd.wind_direction_10m_dominant[fm]))} on ${esc(dn(fm))}.
         <span class="small muted">Compared with the past week: ${fs('rain_sum') > sum('rain_sum') + 0.1 ? 'wetter' : fs('rain_sum') < sum('rain_sum') - 0.1 ? 'drier' : 'about as wet'}.</span></p>
       <div class="scroll"><table class="ptab ctab"><thead><tr><th>Day</th><th>High / low</th><th>Rain</th><th>Snow</th><th>Top gust</th><th>Chance of rain</th></tr></thead><tbody>${fx.map((i) => `<tr>
         <th>${esc(dayKey(dd.time[i] * 1000 + 12 * 3600e3, om.timezone) === today ? 'Today' : fmtIn(dd.time[i] * 1000 + 12 * 3600e3, om.timezone, { weekday: 'short', month: 'short', day: 'numeric' }))}</th><td>${Math.round(dd.temperature_2m_max[i])}° / ${Math.round(dd.temperature_2m_min[i])}°F</td>
         <td>${(dd.rain_sum[i] || 0) >= 0.05 ? `${inch(dd.rain_sum[i])} in` : (dd.rain_sum[i] || 0) >= 0.01 ? 'trace' : '–'}</td><td>${(dd.snowfall_sum[i] || 0) >= 0.1 ? `${inch(dd.snowfall_sum[i])}″` : '–'}</td>
-        <td>${Math.round(dd.wind_gusts_10m_max[i] || 0)} mph ${esc(compass(dd.wind_direction_10m_dominant[i]))}${ng(i) != null ? `<br><span class="small muted">NWS ${ng(i)}</span>` : ''}</td><td>${dd.precipitation_probability_max?.[i] != null ? `${Math.round(dd.precipitation_probability_max[i])}%` : '–'}</td></tr>`).join('')}</tbody></table></div>
+        <td>${Math.round(dd.wind_gusts_10m_max[i] || 0)} mph ${esc(compass(dd.wind_direction_10m_dominant[i]))}${ng(i) != null ? `<br><span class="small muted">NWS ${ng(i)}</span>` : ''}</td><td>${((v) => (v != null ? `${Math.round(v)}%` : '–'))(pcs[dayKey(dd.time[i] * 1000 + 12 * 3600e3, om.timezone)])}</td></tr>`).join('')}</tbody></table></div>
       ${two ? '<p class="small">Two forecasts for the wind: the big number is the weather model, "NWS" is the Weather Service forecasters (the wind card above uses theirs). On an exposed beach, plan for the higher one.</p>' : ''}
       <p class="small muted">Open-Meteo's forecast for this spot. The first 3 days are fairly reliable; after that, timing and amounts often shift.</p>`;
     }
@@ -5428,6 +5438,12 @@ function rainFit() {
   const hid = new Set(SET.hide || []), n = ['s-humid', 's-sun', 's-crain'].filter((id) => !hid.has(id)).length;
   el.classList.toggle('wide', n % 2 === 1);
 }
+// the highest hourly chance of rain for each day from now on, one answer for both coast tables
+function rainChance(om, tz) {
+  const h = om?.hourly, by = {};
+  h?.time?.forEach((s, i) => { const t = s * 1000, v = h.precipitation_probability?.[i]; if (t >= hourNow() && v != null) { const k = dayKey(t, tz); by[k] = Math.max(by[k] || 0, v); } });
+  return by;
+}
 // when it will rain here, and how much
 function drawRain(p, om) {
   rainFit();
@@ -5464,7 +5480,7 @@ function drawRain(p, om) {
   set('s-crain', `${head}
     <div class="tnowrow"><div><span class="k">Next 24 hours</span><b>${inch(sum(864e5))} in</b></div><div><span class="k">Next 3 days</span><b>${inch(sum(3 * 864e5))} in</b></div><div><span class="k">Next 7 days</span><b>${inch(sum(7 * 864e5))} in</b></div></div>
     ${real.filter((s0) => s0 !== nx && s0.end >= now && s0.tot >= 0.05).slice(0, 3).length ? `<p class="small"><b>After that:</b> ${real.filter((s0) => s0 !== nx && s0.end >= now && s0.tot >= 0.05).slice(0, 3).map((s0) => `${esc(span(s0))}, ${amt(s0.tot)}`).join('; ')}.</p>` : ''}
-    <div class="scroll"><table class="ptab ctab raintab"><thead><tr><th>Day</th><th>When</th><th>Rain</th><th>Chance</th></tr></thead><tbody>${days.slice(0, 7).map((d) => `<tr><th>${esc(dayKey(now, tz) === d.k ? 'Today' : `${fmtIn(d.t, tz, { weekday: 'short' })} ${fmtIn(d.t, tz, { day: 'numeric' })}`)}</th><td>${esc(part(d.hrs))}</td>
+    <div class="scroll"><table class="ptab ctab raintab"><thead><tr><th>Day</th><th>When</th><th>Rain</th><th>Chance</th></tr></thead><tbody>${days.slice(0, 7).map((d) => `<tr><th>${esc(dayKey(now, tz) === d.k ? 'Today' : `${fmtIn(d.t, tz, { weekday: 'short' })} ${fmtIn(d.t, tz, { day: 'numeric' })}`)}</th><td>${esc(part(d.hrs))}${!d.hrs.length && d.pc >= 40 ? ` <span class="small muted">(chance from ${esc(tm(H.find((x) => dayKey(x.t, tz) === d.k && x.pc >= 40).t))})</span>` : ''}</td>
       <td class="rnum">${d.mm >= 0.01 ? `<span class="rbar" style="width:${Math.max(3, Math.round(d.mm / mx * 34))}px"></span>` : ''}${d.mm >= 0.05 ? `${inch(d.mm)} in` : d.mm >= 0.01 ? 'trace' : '–'}</td><td class="rnum">${d.pc != null ? `${Math.round(d.pc)}%` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="small" id="nwsrain"></p>
     <details class="more"><summary>How this works</summary><p class="small muted">Open-Meteo's hourly forecast for this spot (the best-matching weather models; NOAA's models in the US). "Rain" is all precipitation as water; a wet hour is 0.01 in or more, and spells join across dry gaps of up to 2 hours. "Chance" is the highest hourly chance of rain that day. Amounts past 3 days are rough. The NWS line is the Weather Service's own forecast for the same spot, as a check.</p></details>`);
