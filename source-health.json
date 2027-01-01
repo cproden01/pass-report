@@ -1,5 +1,5 @@
 {
- "at": 1798779022565,
+ "at": 1798782252884,
  "sources": {
   "ODOT TripCheck": {
    "fails": 0
@@ -20,9 +20,7 @@
    "fails": 0
   },
   "NOAA tides": {
-   "fails": 1,
-   "since": 1798779022565,
-   "why": "No Predictions data was found. Please make sure the Datum input is valid."
+   "fails": 0
   },
   "Hoodoo snow report": {
    "fails": 0
