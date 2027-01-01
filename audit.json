@@ -1,13 +1,29 @@
 {
- "at": 1798833855294,
+ "at": 1798836698188,
  "checks": 1873,
- "problems": [],
+ "problems": [
+  {
+   "place": "mthood",
+   "where": "script error",
+   "what": "Access to fetch at 'https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/wpc_wssi/MapServer/1/query?geometry=-121.7537,45.3018&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&ou"
+  },
+  {
+   "place": "willamette",
+   "where": "cards disagree",
+   "what": "headline \"Hard driving. Expect to need chains. Now 4/10 Chai\" at 4/10"
+  },
+  {
+   "place": "m-willamette-pass-resort",
+   "where": "cards disagree",
+   "what": "headline \"Hard driving. Expect to need chains. Now 4/10 Chai\" at 4/10"
+  }
+ ],
  "notes": [],
  "compared": [
   "willamette 2027-01-01: tile 0\", NWS 0.0\"",
   "willamette 2027-01-02: tile 1.7\", NWS 1.7\"",
   "willamette 2027-01-03: tile 6.4\", NWS 6.4\"",
-  "willamette snow depth: app 30\", SNOTEL 107\" (the app says the sensor is misreading)",
+  "willamette snow depth: app 30\", SNOTEL 120\" (the app says the sensor is misreading)",
   "hoodoo 2027-01-01: tile 0\", NWS 0.0\"",
   "hoodoo 2027-01-02: tile 1.9\", NWS 1.9\"",
   "hoodoo 2027-01-03: tile 6.9\", NWS 6.9\"",
@@ -20,14 +36,14 @@
   "snoqualmie 2027-01-02: tile 0.4\", NWS 0.4\"",
   "snoqualmie 2027-01-03: tile 2.8\", NWS 2.8\"",
   "snoqualmie snow depth: app 50\", SNOTEL 50\"",
-  "willamette rating: page 7, shared 7",
-  "cards compared with each other at 63 places, 0 with a contradiction",
+  "willamette rating: page 4, shared 4",
+  "cards compared with each other at 63 places, 2 with a contradiction",
   "12 British Columbia places checked against DriveBC's own road reports and closures",
   "camera Lodge · Mt Ashland (1 of 4): video plays",
-  "camera Central Base · The Summit at Snoqualmie (1 of 10): player open, no video seen yet",
   "camera Base Area · Willamette Pass Resort (1 of 2): player open, no video seen yet",
-  "camera Central Top · The Summit at Snoqualmie (2 of 10): player open, no video seen yet",
+  "camera Central Base · The Summit at Snoqualmie (1 of 10): player open, no video seen yet",
   "camera Eagle Peak · Willamette Pass Resort (2 of 2): player open, no video seen yet",
+  "camera Central Top · The Summit at Snoqualmie (2 of 10): player open, no video seen yet",
   "camera West Base · The Summit at Snoqualmie (3 of 10): player open, no video seen yet",
   "103 links checked, 0 dead"
  ]
