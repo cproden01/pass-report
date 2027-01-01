@@ -864,8 +864,8 @@ async function loadRoads(p, t) {
   if (!out.length) out.push(`<p>No state DOT pass report is wired up for this spot. ${st && ROADS_511[st] ? `Check <a href="${esc(ROADS_511[st][1])}" target="_blank" rel="noopener">${esc(ROADS_511[st][0])}</a>.` : 'Use the official road links below.'}</p>`);
   set('s-road', out.join(''));
   drawIncidents().catch(() => {});
-  camList = cams.slice(0, 9); placeCams = camList;
-  set('s-cams', (cams.length ? `<div class="cams">${camList.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('figure').classList.add('camoff')" onload="this.closest('figure').classList.remove('camoff')"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
+  placeCams = cams.slice(0, 9); // the open viewer keeps its own list (camList), so a refresh doesn't swap cameras under it
+  set('s-cams', (cams.length ? `<div class="cams">${placeCams.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('figure').classList.add('camoff')" onload="this.closest('figure').classList.remove('camoff')"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
     <p class="small muted">Tap a camera to watch it: the newest photo loads every 30 seconds. These are still cameras that the DOT updates about once a minute, not video.</p>` : '<p class="muted">No DOT cameras found near this spot.</p>') + '<p><button type="button" class="mtjump" data-jump="s-mtcams" hidden></button></p>');
   const c1 = cams[0];
   set('s-cam1', c1 ? (() => { const u = `${c1.url}${c1.url.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 120e3)}`;

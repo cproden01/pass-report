@@ -117,6 +117,8 @@ if (!REC) {
     if (t.hid || t.n !== 2) say(`shows ${t.n} of 2 cameras`); if (!/photo from 5 h/.test(t.x)) say('an old photo does not say so');
     await p.evaluate(() => { document.querySelector('[data-goto-nav="snow"]').click(); document.querySelector('#s-mtcams .camopen').click(); });
     const v = await p.evaluate(() => document.querySelector('.cvimg iframe')?.src || ''); if (!/youtube/.test(v)) say('the live video does not open');
+    await p.evaluate(() => document.getElementById('refresh').click()); await p.waitForFunction(() => !document.getElementById('refresh').classList.contains('spin'), null, { timeout: 20000 }).catch(() => {}); // a refresh while watching must not swap in the road cameras
+    await p.evaluate(() => document.querySelector('.cvnext').click()); const nx = await p.evaluate(() => document.querySelector('.cvtitle').textContent); if (!/Old photo/.test(nx)) say(`"next" went to ${nx}`);
     await p.evaluate(() => document.querySelector('.cvx').click()); if (await p.evaluate(() => document.querySelectorAll('.cvimg iframe').length)) say('the video keeps playing after closing');
   });
   job('mountain cameras: none at the beach', 'bellsbeach', { mood: 'calm' }, async (p, say) => { if (await p.evaluate(() => !document.getElementById('s-mtcams').hidden)) say('shows ski area cameras'); });

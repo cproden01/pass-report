@@ -184,7 +184,8 @@ try {
 // 5c. British Columbia: a highway DriveBC says is closed, or covered in compact snow or ice, right at one of our places must show in its rating
 try {
   const c = await b.newContext({ serviceWorkers: 'block' }), p0 = await c.newPage(); await p0.goto(SITE); const mt = await p0.evaluate(() => (window.MOUNTAINS || []).map((m) => m.slice(0, 4))); await c.close();
-  const rate = (await get(`${SITE}data/ratings.json?t=${Date.now()}`)).places, ev = (await get('https://api.open511.gov.bc.ca/events?format=json&status=ACTIVE&limit=500')).events || [];
+  const rate = (await get(`${SITE}data/ratings.json?t=${Date.now()}`)).places, bc = () => get('https://api.open511.gov.bc.ca/events?format=json&status=ACTIVE&limit=500'), rest = () => new Promise((r) => setTimeout(r, 30000)), // it refuses after many requests: wait and ask again
+    ev = (await bc().catch(() => rest().then(bc)).catch(() => rest().then(bc))).events || [];
   const flat = (x) => (Array.isArray(x?.[0]) ? x.flatMap(flat) : x ? [x] : []), km = (la, lo, q) => Math.hypot((q[1] - la) * 111.2, (q[0] - lo) * 111.2 * Math.cos(la * Math.PI / 180));
   let n = 0;
   for (const [name, reg, la, lo] of mt.filter((m) => /British Columbia/.test(m[1]))) {
