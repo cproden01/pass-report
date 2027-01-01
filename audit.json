@@ -1,16 +1,21 @@
 {
- "at": 1798815846767,
- "checks": 1632,
+ "at": 1798830782827,
+ "checks": 1669,
  "problems": [
   {
    "place": "willamette",
-   "where": "snow · Snow on the ground",
-   "what": "app says 30\" at Cascade Summit, SNOTEL's latest reading is 27\""
+   "where": "mountain cameras",
+   "what": "OR58 at Salt Creek Tunnel · ODOT (2 of 4): no player"
   },
   {
-   "place": "m-sunshine-village",
-   "where": "cards disagree",
-   "what": "best days says little or no snow, a day tile has more"
+   "place": "snoqualmie",
+   "where": "mountain cameras",
+   "what": "I-90 at MP 52: Snoqualmie Summit · WSDOT (2 of 8): no player"
+  },
+  {
+   "place": "snoqualmie",
+   "where": "mountain cameras",
+   "what": "I-90 at MP 55.1: Hyak · WSDOT (3 of 8): no player"
   }
  ],
  "notes": [
@@ -19,22 +24,25 @@
  "compared": [
   "willamette 2027-01-01: tile 0\", NWS 0.0\"",
   "willamette 2027-01-02: tile 1.7\", NWS 1.7\"",
-  "willamette 2027-01-03: tile 8\", NWS 7.9\"",
-  "willamette snow depth: app 30\", SNOTEL 27\"",
+  "willamette 2027-01-03: tile 6.4\", NWS 6.4\"",
+  "willamette snow depth: app 30\", SNOTEL 107\" (the app says the sensor is misreading)",
   "hoodoo 2027-01-01: tile 0\", NWS 0.0\"",
-  "hoodoo 2027-01-02: tile 1.7\", NWS 1.7\"",
-  "hoodoo 2027-01-03: tile 7.8\", NWS 7.8\"",
+  "hoodoo 2027-01-02: tile 1.9\", NWS 1.9\"",
+  "hoodoo 2027-01-03: tile 6.9\", NWS 6.9\"",
   "hoodoo snow depth: app 40\", SNOTEL 40\"",
   "mthood 2027-01-01: tile 0\", NWS 0.0\"",
-  "mthood 2027-01-02: tile 0.9\", NWS 0.9\"",
-  "mthood 2027-01-03: tile 5.6\", NWS 5.6\"",
-  "mthood snow depth: app 67\", SNOTEL 67\"",
+  "mthood 2027-01-02: tile 1\", NWS 1.0\"",
+  "mthood 2027-01-03: tile 3.7\", NWS 3.7\"",
+  "mthood snow depth: app 67\", SNOTEL 66\"",
   "snoqualmie 2027-01-01: tile 0\", NWS 0.0\"",
   "snoqualmie 2027-01-02: tile 0.4\", NWS 0.4\"",
-  "snoqualmie 2027-01-03: tile 4.1\", NWS 4.1\"",
+  "snoqualmie 2027-01-03: tile 2.8\", NWS 2.8\"",
   "snoqualmie snow depth: app 50\", SNOTEL 50\"",
   "willamette rating: page 7, shared 7",
-  "cards compared with each other at 63 places, 1 with a contradiction",
+  "cards compared with each other at 63 places, 0 with a contradiction",
+  "camera Base Area · Willamette Pass Resort (1 of 2): player open, no video seen yet",
+  "camera Lodge · Mt Ashland (1 of 4): video plays",
+  "camera Central Base · The Summit at Snoqualmie (1 of 10): player open, no video seen yet",
   "103 links checked, 0 dead"
  ]
 }
