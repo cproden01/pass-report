@@ -1,5 +1,5 @@
 {
- "at": 1798827893170,
+ "at": 1798830342461,
  "sources": {
   "ODOT TripCheck": {
    "fails": 0
@@ -17,9 +17,7 @@
    "fails": 0
   },
   "SNOTEL (USDA)": {
-   "fails": 1,
-   "since": 1798827893170,
-   "why": "could not connect"
+   "fails": 0
   },
   "NOAA tides": {
    "fails": 0
@@ -37,6 +35,9 @@
    "fails": 0
   },
   "DriveBC": {
+   "fails": 0
+  },
+  "Ski area cameras": {
    "fails": 0
   }
  }
