@@ -48,6 +48,11 @@ export function cardsAgree() {
   const ord = (x) => (x === 'Best' ? 1 : parseInt(x, 10)), tags = [...document.querySelectorAll('#s-best .day')].filter((x) => x.querySelector('.btag')).sort((x, y) => ord(x.querySelector('.btag').textContent) - ord(y.querySelector('.btag').textContent)).map((x) => x.querySelector('.dn').textContent).join(' ');
   const listed = [...document.querySelectorAll('#s-best .brank li b:first-child')].map((x) => x.textContent.replace(/[,:].*/, '')).join(' ');
   if (listed) same('order of the snow days', { tiles: tags, list: listed });
+  // 5c. snow conditions: the same word for a day on both cards, and the best day is not one the rating calls rainy or icy while a better one is listed
+  const chip = (e) => e?.querySelector('.cchip')?.textContent, bt = [...document.querySelectorAll('#s-best .day')], pick = document.querySelector('#s-cond [data-cday][aria-pressed=true]')?.dataset.cday, bestChip = chip(document.querySelector('#s-best .isbest'));
+  if (pick && document.querySelector('#s-cond .chead')) same('snow condition of the day picked', { 'best days': chip(bt.find((x) => x.dataset.bday === pick)), conditions: document.querySelector('#s-cond .body > .chead .cchip')?.textContent });
+  never(`the best snow day is "${bestChip}" while another ranked day is powder`, /Rainy|Icy|Slushy|Wet/.test(bestChip || '') && bt.some((x) => x.querySelector('.btag') && chip(x) === 'Powder'));
+  never('says there is no real powder day, a day is rated Powder', /no real powder day'?$|light week with no real/.test(document.querySelector('#s-best .pwin')?.textContent || '') && bt.some((x) => chip(x) === 'Powder'));
   // 6. avalanche danger
   same('avalanche danger', { tile: num(tiles, /Avalanche (\d) /), card: num(avy, /^(\d) /) });
   // 7. today's range holds the temperature now

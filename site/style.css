@@ -996,3 +996,19 @@ body[data-view=map3d].m3full .side{display:none}body[data-view=map3d].m3full .ap
 .cvimg img[hidden]{display:none}
 /* chance of rain or snow: readable in dark mode too */
 .hr .hp{color:light-dark(#2f6fdf,#7fb0ff)}.hr .hp.lo{opacity:.75}
+
+/* snow conditions */
+#s-cond[hidden]{display:none!important}
+.cchip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--q);color:#fff;font-size:11.5px;font-weight:700;line-height:1.55;white-space:nowrap}
+.day .cchip{margin-top:3px}
+.cstars{color:light-dark(#b07a00,#f2c14e);letter-spacing:1px;font-size:16px}.cstars i{font-style:normal;color:light-dark(#d3d9d6,#3a4641)}
+.chead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 8px;font-size:17px}.chead .cchip{font-size:13px}
+.cpills{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;scrollbar-width:none}.cpills button{flex:none;min-height:36px;padding:4px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.cpills button[aria-pressed=true]{background:var(--sign);border-color:var(--sign);color:#fff}
+.cwet{display:flex;align-items:center;gap:10px;max-width:420px;margin:4px 0 12px;font-size:13px;font-weight:700;color:var(--muted)}.cwet div{position:relative;flex:1;height:8px;border-radius:9px;background:linear-gradient(90deg,#a5561b,#3f7fb8 60%,#9cc8ff)}
+.cwet i{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #10171b;transform:translate(-50%,-50%)}
+.shours{display:flex;gap:4px;padding-bottom:6px;margin-bottom:4px}
+.shr{flex:none;width:80px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;border-radius:10px;border:2px solid transparent;background:light-dark(#f5f7f6,#111816);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.shr .ht{font-weight:700;font-size:13px;white-space:nowrap}.shr .sbit{font-size:12px;font-weight:700;color:light-dark(#2f6fdf,#7fb0ff)}.shr .cchip{padding:1px 6px;font-size:11px}
+.shr[aria-pressed=true]{border-color:light-dark(#2e8b57,#58c28b)}
+.cdet p{margin:0 0 8px}

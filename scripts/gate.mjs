@@ -24,6 +24,7 @@ const flat = (v, sum) => Array.from({ length: 32 }, (_, i) => ({ validTime: `${n
 const MOODS = { // °C, mm an hour
   calm: { temperature: flat(7.2), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(2750), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } },
   storm: { temperature: flat(-5), snowfallAmount: flat(12.7, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
+  freeze: { temperature: flat(-5), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } }, // after five days at 45°F
 };
 async function open(id, { mood, crew, bc, down, slow, jump, phone } = {}) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: phone ? { width: 375, height: 740 } : { width: 1300, height: 1000 }, isMobile: !!phone, hasTouch: !!phone });
@@ -43,7 +44,7 @@ async function open(id, { mood, crew, bc, down, slow, jump, phone } = {}) {
     if (slow?.test(u)) return; // never answers
     if (/data\/mtcams/.test(u)) return r.fulfill({ json: { at: NOW, errors: [], pics: {}, resorts: [{ id: 'willamette', name: 'Willamette Pass Resort', lat: 43.5966, lon: -122.0336, page: 'https://example.com/', cams: [
       { n: 'Base Area', src: 'live video', play: 'https://www.youtube.com/embed/aaaaaaaaaaa?autoplay=1' }, { n: 'Old photo', src: 'photo', img: 'https://example.com/a.jpg', photoAt: NOW - 5 * 36e5 }] }] } });
-    if (/open-meteo\.com/.test(u) && !/geocoding|elevation\?/.test(u)) return r.fulfill({ json: modelAnswer(u, NOW / 1000, mood) });
+    if (/open-meteo\.com/.test(u) && !/geocoding|elevation\?/.test(u)) return r.fulfill({ json: modelAnswer(u, NOW / 1000, mood === 'freeze' ? 'calm' : mood) });
     if (/data\/(ratings|om\/)/.test(u)) return r.fulfill({ status: 404, body: '' }); // work everything out here
     const key = data ? LIVE + u.split('/data/')[1].split('?')[0] : u;
     if (REC && !day.a[key]) { try { const x = await fetch(key, { headers: { 'User-Agent': 'PassReport (github.com/cproden01/pass-report)', Accept: r.request().headers().accept || '*/*' }, signal: AbortSignal.timeout(20000) }); if (x.ok) day.a[key] = { t: x.headers.get('content-type') || 'application/json', b: await x.text() }; } catch {} }
@@ -112,6 +113,13 @@ if (!REC) {
   for (const [bc, lo, hi] of [[['Slippery sections and Compact snow'], 6, 8], [['Black ice, Slippery sections, Compact snow and Compact ice'], 8, 9], [['Slushy sections'], 3, 5], [['Limited visibility with fog'], 0, 4], [['Slippery sections', 'SOME_LANES_CLOSED'], 4, 6], [['Compact snow', 'CLOSED'], 10, 10]])
     job(`DriveBC: ${bc.join(', ')}`, 'm-whistler-blackcomb', { mood: 'calm', bc }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < lo || s > hi) say(`road rating is ${s}, should be ${lo} to ${hi}`); if (hi === 10 && !/No opening time/.test(f.sum)) say('a closed road is given a time to open'); });
   job('DriveBC refuses: the copy is used', 'm-whistler-blackcomb', { mood: 'calm', bc: ['Compact snow'], down: /open511/ }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < 6) say(`road rating is ${s} with compact snow in the site's own copy`); });
+  // snow conditions with known answers: cold half-inch-an-hour snow is powder, 45°F is slush, 45°F and then a hard freeze is ice
+  for (const [mood, want] of [['storm', /^(Powder|Windblown)$/], ['calm', /^Slushy$/], ['freeze', /^Icy$/]]) job(`snow conditions: ${mood}`, 'willamette', { mood }, async (p, say) => {
+    await p.evaluate(() => document.querySelector('[data-goto-nav="snow"]').click());
+    const w = await p.evaluate(() => [...document.querySelectorAll('#s-best .day')].map((x) => x.querySelector('.cchip')?.textContent || 'nothing')); w.slice(1, 5).forEach((x) => { if (!want.test(x)) say(`a day is rated ${x}`); });
+    const hr = await p.evaluate(() => { document.querySelectorAll('#s-cond [data-cday]')[1].click(); document.querySelectorAll('#s-cond .shr')[20].click(); return { n: document.querySelectorAll('#s-cond .shr').length, d: document.querySelector('#s-cond .cdet')?.textContent || '', on: [...document.querySelectorAll('#s-cond .shr')].findIndex((x) => x.getAttribute('aria-pressed') === 'true') }; });
+    if (hr.n < 20 || hr.on !== 20 || !/Wet-bulb/.test(hr.d) || BROKEN.test(hr.d)) say(`hour by hour does not work: ${hr.n} hours, picked ${hr.on}, "${hr.d.slice(0, 80)}"`);
+  });
   job('mountain cameras', 'willamette', { mood: 'calm' }, async (p, say) => {
     const t = await p.evaluate(() => ({ hid: document.getElementById('s-mtcams').hidden, n: document.querySelectorAll('#s-mtcams figure').length, x: document.getElementById('s-mtcams').textContent }));
     if (t.hid || t.n !== 2) say(`shows ${t.n} of 2 cameras`); if (!/photo from 5 h/.test(t.x)) say('an old photo does not say so');

@@ -143,7 +143,7 @@ const omUrls = (p) => {
   const b = omBase(p), all = MODELS.map((m) => m.k).join(',');
   const k = skiSpot(p), sk = `https://api.open-meteo.com/v1/forecast?latitude=${(+k.lat).toFixed(4)}&longitude=${(+k.lon).toFixed(4)}&forecast_days=7&past_days=7&${OM_UNITS}`;
   return {
-    meteo: `${b}&forecast_days=7&past_days=1&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,precipitation,snowfall_water_equivalent,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover&daily=weather_code,sunrise,sunset`,
+    meteo: `${b}&forecast_days=7&past_days=5&timeformat=unixtime&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m&hourly=freezing_level_height,precipitation,snowfall_water_equivalent,temperature_2m,wind_gusts_10m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,cloud_cover,snow_depth&daily=weather_code,sunrise,sunset`,
     prof: `${sk}&hourly=temperature_2m,wind_speed_10m,precipitation,${PL_VARS}`,
     precip: `${sk}&hourly=precipitation&models=${MEAN_MODELS}`,
     spread: `${b}&forecast_days=10&timeformat=unixtime&hourly=temperature_2m,precipitation,wind_gusts_10m&models=${all}`,
@@ -793,6 +793,8 @@ async function loadRoads(p, t) {
       if (wst && t === token) {
         const a = wst.attributes;
         setTemp(+a.TemperatureFarhenheit, `WSDOT road sensor, ${a.WeatherStationDescription}${wst.elevFt ? ` (${wst.elevFt.toLocaleString()} ft)` : ''}, ${ago(a.WeatherReportDateTime)}`, 1, a.WeatherReportDateTime);
+        const sf = parseFloat(a.SurfaceTemperature); // the road itself, in whole °C ('N/A' where it isn't measured)
+        if (!isNaN(sf) && !(Date.now() - a.WeatherReportDateTime > 3 * 3600e3)) F.surface = sf * 1.8 + 32;
         srcNote('WSDOT road weather sensor', a.WeatherReportDateTime);
       }
     } catch {}
@@ -1025,8 +1027,8 @@ async function buildHours(p) {
   if (om?.hourly?.time) om.hourly.time.forEach((s, i) => code.set(s * 1000, om.hourly.weather_code?.[i]));
   const hrs = [];
   // the last 24 hours (rain and snow that fell), for the black-ice estimate
-  if (om?.hourly?.time) F.past = om.hourly.time.map((s, i) => { const w = omWet(om.hourly, i); return { t: s * 1000, qpf: w.all, rain: w.rain, temp: om.hourly.temperature_2m?.[i] }; })
-    .filter((h) => h.t >= now - 24 * 3600e3 && h.t < now);
+  if (om?.hourly?.time) { const o = om.hourly; F.pastAll = o.time.map((s, i) => { const w = omWet(o, i); return { t: s * 1000, qpf: w.all, rain: w.rain, snow: w.snow, temp: o.temperature_2m?.[i], dew: o.dew_point_2m?.[i], wind: o.wind_speed_10m?.[i], gust: o.wind_gusts_10m?.[i], ground: o.snow_depth?.[i] }; }).filter((h) => h.t <= now); // and the last 5 days, for the snow conditions
+    F.past = F.pastAll.filter((h) => h.t >= now - 24 * 3600e3 && h.t < now); }
   if (grid) {
     const g = grid.properties;
     const sn = hourly(g.snowfallAmount, true), q = hourly(g.quantitativePrecipitation, true), lv = hourly(g.snowLevel), tp = hourly(g.temperature),
@@ -1217,6 +1219,111 @@ function drawDays() {
   F.week = days; drawBest();
 }
 
+// ---------- snow conditions: powder, heavy, slushy, icy, hour by hour ----------
+// No ski area here publishes this, so it is worked out: the last 5 days (model weather at this height, with the measured new snow) and then
+// the same forecast hours as the rest of the page are stepped through one at a time, keeping track of the new snow, how dry it is, and
+// whether the surface has thawed or been rained on and frozen again.
+// Wet-bulb temperature, °F: what a falling flake or a snow surface feels once evaporation has cooled it; it decides snow or rain better than air temperature
+function wetBulb(T, dew, elevFt) {
+  if (T == null || dew == null) return null;
+  const es = (c) => 6.112 * Math.exp(17.67 * c / (c + 243.5)), t = (T - 32) / 1.8, d = Math.min((dew - 32) / 1.8, t), P = 1013.25 * (1 - 2.25577e-5 * (elevFt || 0) / 3.28084) ** 5.25588;
+  let lo = d, hi = t; for (let i = 0; i < 30; i++) { const w = (lo + hi) / 2; if (es(w) - 0.000665 * P * (t - w) > es(d)) hi = w; else lo = w; }
+  return (lo + hi) / 2 * 1.8 + 32;
+}
+const COND = { // short word, the words in full, stars (5 is best), color
+  deep: ['Powder', 'Deep, light powder', 5, '#1d6fd1'], powder: ['Powder', 'Light powder', 4, '#1d6fd1'], fresh: ['Fresh', 'Fresh snow', 4, '#3f7fb8'],
+  soft: ['Soft', 'A little new snow on top', 3, '#4d7f97'], windy: ['Windblown', 'New snow, packed and moved by wind', 3, '#6f7480'], packed: ['Packed', 'Packed snow', 3, '#5f7d72'], firm: ['Firm', 'Old, firm snow', 2, '#70767a'],
+  heavy: ['Heavy', 'Heavy, wet new snow', 2, '#a8680c'], damp: ['Damp', 'Soft, damp snow', 2, '#9a6f1e'], slush: ['Slushy', 'Slushy snow', 1, '#a5561b'], rain: ['Rainy', 'Rain-soaked snow', 1, '#a5561b'], mixed: ['Wet', 'Wet, with rain and snow mixed', 1, '#a8680c'],
+  crust: ['Crusty', 'Thin new snow over ice', 2, '#8a5aa8'], icy: ['Icy', 'Hard, icy snow', 1, '#a1306a'] };
+const condStars = (s) => `<span class="cstars" role="img" aria-label="${s} out of 5 stars">${'★'.repeat(s)}<i>${'★'.repeat(5 - s)}</i></span>`;
+const condChip = (k) => `<span class="cchip" style="--q:${COND[k][3]}">${COND[k][0]}</span>`;
+function snowCond(up = 0) { // up: feet above this spot
+  if (!F.hours?.length || !F.pastAll?.length) return null;
+  const H = 3600e3, t0 = hourNow(), dT = -up * 0.0033, sk = F.skiHere, skOk = sk && Date.now() - (sk.at || sk.seen || 0) < 30 * H;
+  const past = F.pastAll.filter((h) => h.t < F.hours[0].t).map((h) => ({ ...h }));
+  // new snow that was measured (the sensor nearby, the ski area's stake) corrects the model's past; a sensor reads low as snow settles
+  const sn = F.snotel && !F.snotel.far && !F.snotel.depthBad ? F.snotel : null;
+  const fix = (a, b, seen) => { const hs = past.filter((h) => h.t >= t0 - b * H && h.t < t0 - a * H), m = hs.reduce((s, h) => s + h.snow, 0), v = seen.filter((x) => x != null && x >= 0); if (!hs.length || !v.length) return;
+    const want = Math.max(...v, 0.5 * m); if (m >= 0.2) hs.forEach((h) => { h.snow *= want / m; }); else if (want >= 0.5) { const c = hs.filter((h) => h.temp <= 33), l = c.length ? c : hs; l.forEach((h) => { h.snow += (want - m) / l.length; }); } };
+  fix(0, 24, [sn?.d24, skOk ? sk.new24 : null]); fix(24, 72, [sn?.d72 != null && sn.d24 != null ? sn.d72 - sn.d24 : null, skOk && sk.new72 != null && sk.new24 != null ? sk.new72 - sk.new24 : null]);
+  const hs = [...past, ...F.hours.map((h) => ({ t: h.t, temp: hrTemp(h), dew: h.dew, qpf: h.qpf || 0, rain: h.type === 'rain' ? h.qpf || 0 : h.type === 'mix' ? (h.qpf || 0) / 2 : 0, mix: h.type === 'mix', level: h.level, snow: h.snow || 0, snowAll: h.snowAll, wind: h.wind, gust: h.gust, h }))];
+  const elev = (F.elev || 0) + up, out = new Map(), depth = [sn?.depth, skOk ? sk.base : null].filter((x) => x != null);
+  let bare = depth.length ? Math.max(...depth) < 3 : !(hs.find((h) => h.t >= t0 - H)?.ground > 0), wet = 0, peak = 0, ice = false, since = 0, thawAt = null, thawBy = '', added = 0;
+  hs.forEach((x, i) => {
+    let { temp: T, dew, snow, rain } = x; if (T == null) return;
+    if (up) { T += dT; if (dew != null) dew = Math.min(dew + dT * 0.8, T); if (rain > 0) { if (x.level != null ? x.level <= elev : T <= 32.5) { T = Math.min(T, 32.5); snow += rain * snowRatio(T); rain = 0; } else T = Math.max(T, 33); } }
+    const tw = wetBulb(T, dew, elev) ?? T, melting = T >= 33.5 && tw > 32;
+    // water at the surface, 0 to 1: rain and thaw add to it, cold freezes it
+    if (rain >= 0.01 && T > 31) wet += rain * 8;
+    if (melting) wet += (tw - 32) * 0.06; else if (tw < 32) wet -= (32 - tw) * 0.05;
+    wet = Math.max(0, Math.min(1, wet));
+    if (wet >= 0.3) { peak = 1; since = 0; thawAt = x.t; thawBy = rain >= 0.01 ? 'rain' : melting ? 'thaw' : thawBy || 'thaw'; ice = false; } else { if (peak && wet < 0.15 && T <= 32) ice = true; since += snow; }
+    if (x.t >= t0) added += snow; if (added >= 2) bare = false;
+    x.s = snow; x.w = snow > 0 ? snow / Math.max(3, Math.min(25, !up && x.h && x.qpf > 0.005 && x.h.type === 'snow' ? (x.snowAll ?? snow) / x.qpf : snowRatio(T))) : 0;
+    if (x.t < t0) return;
+    const win = (n) => hs.slice(Math.max(0, i - n + 1), i + 1), sum = (a, f) => a.reduce((s, h) => s + (h[f] || 0), 0), d1 = sum(win(24), 's'), d2 = sum(win(48), 's'), d4 = sum(win(96), 's'), w2 = sum(win(48), 'w'), ratio = w2 > 0.01 ? d2 / w2 : null, f = d1 + 0.5 * (d2 - d1);
+    const blow = win(12).some((h) => h.wind >= 20 || h.gust >= 35);
+    let k;
+    if (bare) k = null;
+    else if (rain >= 0.01 && T > 31.5) k = x.mix ? 'mixed' : 'rain';
+    else if (wet >= 0.3) k = d1 >= 2 ? 'heavy' : T >= 38 || wet >= 0.9 ? 'slush' : 'damp';
+    else if (ice && since < 1) k = 'icy';
+    else if (ice && since < 3) k = 'crust';
+    else if (d1 >= 2 && ratio < 8) k = 'heavy';
+    else if (f >= 1.5 && blow) k = 'windy';
+    else if (d1 >= 3 && ratio >= 11 && !(ice && since < 6)) k = d1 >= 6 ? 'deep' : 'powder';
+    else if (f >= 2.5) k = 'fresh';
+    else if (f >= 0.8) k = 'soft';
+    else k = d4 >= 1 ? 'packed' : 'firm';
+    out.set(x.t, { t: x.t, k, T, tw, d1, d2, d4, ratio, since, ice, wet, thawAt, thawBy, blow, wind: x.wind, gust: x.gust, rain, snow });
+  });
+  return out;
+}
+// a ski day, 9 AM to 4 PM: the condition most of its hours have, and the morning and afternoon when they differ
+function dayCond(k, map) {
+  const c = [...(map || new Map()).values()].filter((x) => x.k && dayKey(x.t, F.tz) === k).map((x) => ({ ...x, lh: localHour(x.t, F.tz) })).filter((x) => x.lh >= 9 && x.lh < 16);
+  const most = (a) => { const n = {}; a.forEach((x) => { n[x.k] = (n[x.k] || 0) + 1; }); return Object.keys(n).sort((p, q) => n[q] - n[p])[0] || null; };
+  return c.length ? { k: most(c), am: most(c.filter((x) => x.lh < 12)), pm: most(c.filter((x) => x.lh >= 12)), hs: c } : null;
+}
+let condSel = null, condFor = null, condHr = null;
+function condWhy(x) {
+  const at = (t) => `${esc(fmtIn(t, F.tz, { weekday: 'short', hour: 'numeric' }))}`, fell = x.d1 >= 0.1 ? `${inch(x.d1)} in of new snow in 24 hours` : 'no new snow in 24 hours', dry = x.ratio == null ? '' : x.ratio >= 13 ? 'light and dry' : x.ratio >= 11 ? 'fairly dry' : x.ratio >= 9 ? 'a little dense' : x.ratio >= 7.5 ? 'dense' : 'heavy and wet', T = `${Math.round(x.T)}°F`;
+  const thaw = x.thawBy === 'rain' ? 'rain soaked it' : 'it thawed';
+  return { rain: `Rain is falling on the snow at ${T}.`, mixed: `Rain and snow are mixed at ${T}, so the surface is getting wet.`, slush: `It is ${T} and the surface is melting.`, damp: `It is ${T}, and the surface has started to melt.`, heavy: x.wet >= 0.3 && x.T > 32 ? `There is ${fell}, but it is ${T} and getting wet.` : `There is ${fell}, and it fell warm or got damp, so it is heavy.`,
+    icy: `Until ${at(x.thawAt)} ${thaw}, then it froze. ${x.since >= 0.1 ? `Only ${inch(x.since)} in has` : 'Nothing has'} fallen on top since.`, crust: `Until ${at(x.thawAt)} ${thaw}, then it froze. ${inch(x.since)} in of new snow lies on top, so edges can reach the ice.`,
+    windy: `There is ${inch(x.d2)} in of new snow in 2 days, but wind up to ${Math.round(Math.max(x.gust || 0, x.wind || 0))} mph ${x.gust >= 35 || x.wind >= 20 ? 'is moving it' : 'now, and more in the hours before, has moved it'}: expect scoured spots and stiff drifts.`, deep: `There is ${fell}, ${dry}.`, powder: `There is ${fell}, ${dry}.`,
+    fresh: x.d1 >= 2.5 ? `There is ${fell}, ${dry}.` : `${inch(x.d2)} in fell in the last 2 days, ${dry}.`, soft: `${inch(x.d2)} in fell in the last 2 days on top of packed snow.`, packed: `${inch(x.d4)} in fell in the last 4 days, with ${x.d1 >= 0.1 ? `${inch(x.d1)} in` : 'nothing new'} in the last 24 hours.`, firm: 'Under an inch has fallen in 4 days.' }[x.k];
+}
+function drawCond() {
+  const box = document.getElementById('s-cond'), week = F.week, map = F.cond; if (!box) return;
+  const days = (week || []).map((d, i) => ({ d, i, c: dayCond(d.k, map), hs: [...(map || new Map()).values()].filter((x) => (i === 0 ? x.t < hourNow() + 24 * 3600e3 : dayKey(x.t, F.tz) === d.k)) }));
+  const any = days.some((x) => x.hs.some((h) => h.k)); box.hidden = !any; if (!any) return; // no snow on the ground here
+  if (condFor !== current.id || !days.some((x) => x.d.k === condSel)) { condFor = current.id; condSel = (days.find((x) => x.c) || days[0]).d.k; condHr = null; }
+  const X = days.find((x) => x.d.k === condSel), c = X.c, hs = X.hs, nm = X.i === 0 ? 'Today' : new Date(`${X.d.k}T12:00`).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+  if (!hs.some((h) => h.t === condHr)) condHr = (c?.hs.find((h) => h.k === c.k) || hs.find((h) => h.k) || hs[0])?.t;
+  const x = hs.find((h) => h.t === condHr), dir = (h) => (h.lh ?? localHour(h.t, F.tz));
+  const split = c?.am && c?.pm && c.am !== c.pm, res = SUMMITS.find(([re]) => re.test(current.name || '')), up = res && F.elev && res[3] - F.elev >= 800 ? res[3] - F.elev : 0, top = up ? dayCond(X.d.k, F.condTop) : null;
+  const ratio = (c?.hs.find((h) => h.k === c.k) || x)?.ratio, fresh = (c?.hs.find((h) => h.k === c.k) || x)?.d2, soaked = c && /rain|mixed|slush|damp|heavy/.test(c.k), pos = soaked ? Math.min(0.28, Math.max(0.04, ((ratio || 5) - 3) / 20)) : Math.max(0.05, Math.min(0.96, ((ratio || 8) - 4) / 12));
+  const row = (k, v) => (v == null || v === '' ? '' : `<div><span class="k">${k}</span><b>${v}</b></div>`);
+  set('s-cond', `<div class="cpills" role="group" aria-label="Pick a day">${days.map((y) => `<button type="button" data-cday="${y.d.k}" aria-pressed="${y.d.k === condSel}">${esc(y.i === 0 ? 'Today' : fmtDay(y.d.k))}</button>`).join('')}</div>
+    ${c ? `<p class="chead">${condChip(c.k)} <b>${COND[c.k][1]}</b> ${condStars(COND[c.k][2])}<span class="small muted">${esc(nm)}, 9 AM to 4 PM</span></p>${split ? `<p><b>Morning:</b> ${COND[c.am][1].toLowerCase()}. <b>Afternoon:</b> ${COND[c.pm][1].toLowerCase()}.</p>` : ''}
+      ${fresh >= 0.5 || soaked ? `<div class="cwet" role="img" aria-label="${soaked ? 'Wet' : ratio >= 11 ? 'Toward powdery' : 'In between wet and powdery'}"><span>Wet</span><div><i style="left:${Math.round(pos * 100)}%"></i></div><span>Powdery</span></div>` : ''}
+      ${top && top.k && X.i < 4 ? `<p><b>At the top</b> (${res[3].toLocaleString()} ft, about ${Math.round(up * 0.0033)}°F colder): ${top.k === c.k ? 'much the same' : /deep|powder|fresh|windy/.test(top.k) ? 'more new snow, and drier' : COND[top.k][1].toLowerCase()}. Wind up there isn't counted.</p>` : ''}` : `<p class="muted">${X.i === 0 ? 'The ski day is over. The hours ahead:' : 'No rating for this day.'}</p>`}
+    <div class="scroll"><div class="shours" role="group" aria-label="Pick an hour">${hs.map((h) => `<button type="button" class="shr" data-chour="${h.t}" aria-pressed="${h.t === condHr}"><span class="ht">${esc(h.t === hourNow() ? 'Now' : hourOnly(h.t, F.tz))}</span><b>${Math.round(h.T)}°</b><span class="sbit">${h.snow >= 0.05 ? `+${inch(h.snow)}″` : h.rain >= 0.01 ? 'rain' : '&nbsp;'}</span>${h.k ? condChip(h.k) : ''}</button>`).join('')}</div></div>
+    ${x ? `<div class="hrd cdet">${x.k ? `<p class="chead">${condChip(x.k)} <b>${COND[x.k][1]}</b> ${condStars(COND[x.k][2])}<span class="small muted">${esc(fmtIn(x.t, F.tz, { weekday: 'short', hour: 'numeric' }))}</span></p><p>${condWhy(x)}</p>` : ''}
+      <div class="dstats">${row('New snow, last 24 h', x.d1 >= 0.05 ? `${inch(x.d1)} in` : 'None')}${row('Water in the new snow', x.d2 >= 0.5 && x.ratio ? `${Math.round(100 / x.ratio)}%<span class="per">${x.ratio >= 13 ? 'light and dry' : x.ratio >= 11 ? 'fairly dry' : x.ratio >= 9 ? 'a little dense' : x.ratio >= 7.5 ? 'dense' : 'heavy and wet'}</span>` : null)}
+      ${row('Temperature', `${Math.round(x.T)}°F`)}${row('Wet-bulb', `${Math.round(x.tw)}°F`)}${row('Gusts', x.gust != null ? `${Math.round(x.gust)} mph` : null)}</div></div>` : ''}
+    ${X.i >= 3 ? '<p class="small">This far out, the amount and the temperature can still change, so take it as a hint.</p>' : ''}
+    <p class="small muted">An estimate, not a report: the ski areas here don't publish how the snow skis. 5 stars is best (the road rating runs the other way: 10 is closed). It steps through the last 5 days of weather and the forecast at ${F.elev ? `${Math.round(F.elev).toLocaleString()} ft` : 'this spot'}: new snow, how much water is in it (about 7% is average Utah powder, 14% is heavy and wet), thaw or rain that froze again, and wind. Measured new snow from the sensor nearby or the ski area corrects the past days. It describes ungroomed snow: a groomed run is usually better than "icy" or "crusty" sounds, and sun can soften slopes that shade keeps hard. It says nothing about avalanche danger.</p>`);
+}
+document.addEventListener('click', (e) => {
+  const d = e.target.closest('[data-cday]'), h = e.target.closest('[data-chour]'); if (!d && !h) return;
+  const x = document.querySelector('#s-cond .shours')?.parentElement.scrollLeft || 0;
+  if (d) { condSel = d.dataset.cday; condHr = null; } else condHr = +h.dataset.chour;
+  drawCond(); const s = document.querySelector('#s-cond .shours')?.parentElement; if (h && s) s.scrollLeft = x;
+  document.querySelector(d ? `#s-cond [data-cday="${condSel}"]` : `#s-cond [data-chour="${condHr}"]`)?.focus({ preventScroll: true });
+});
+
 // ---------- snow report: the best snow days of the week ----------
 // Built from the same hours as the day-by-day tiles. The best day to be out is often not the day the most snow falls: what counts is
 // what fell since the lifts closed (4 PM) by 9 AM, plus some of what falls during the day, less for wind, rain, wet snow and a bad road.
@@ -1228,13 +1335,13 @@ function bestDays() {
     if (close == null || (i === 0 && Date.now() > close - 3 * H)) return null; // today is over by early afternoon
     const from = close - 24 * H, hs = all.filter((h) => h.t >= from && h.t < close), night = hs.filter((h) => h.t < nine), day = hs.filter((h) => h.t >= nine);
     let fresh = sum(night, (h) => h.snow), seen = false;
-    if (i === 0 && F.snotel && !F.snotel.far && F.snotel.d24 > fresh) { fresh = F.snotel.d24; seen = true; } // already on the ground this morning
+    if (i === 0) { const sk = F.skiHere, m = Math.max(F.snotel && !F.snotel.far && !F.snotel.depthBad ? F.snotel.d24 || 0 : 0, sk && Date.now() - (sk.at || sk.seen || 0) < 30 * H ? sk.new24 || 0 : 0); if (m > fresh) { fresh = m; seen = true; } } // already on the ground this morning
     const more = sum(day, (h) => h.snow), snowy = hs.filter((h) => h.type === 'snow' && h.qpf > 0), wat = sum(snowy, (h) => h.qpf), ratio = wat > 0.05 ? sum(snowy, (h) => h.snowAll ?? h.snow) / wat : null;
     const rain = sum(hs.filter((h) => h.type === 'rain' || h.type === 'mix'), (h) => h.qpf), gust = Math.max(0, ...day.map((h) => h.gust || 0)), skies = day.map((h) => h.sky).filter((x) => x != null);
     const sky = skies.length ? skies.reduce((a, b) => a + b, 0) / skies.length : null, temps = day.map((h) => h.temp).filter((x) => x != null), hi = temps.length ? Math.max(...temps) : null;
-    const road = i === 0 && F.score ? F.score.s : dayScore(d).s, wet = rain >= 0.05 ? 'rain' : ratio != null && ratio < 9 ? 'heavy' : '', ride = fresh + 0.5 * more;
-    const score = (Math.min(fresh, 14) + 0.4 * Math.min(more, 8)) * (gust >= 55 ? 0.5 : gust >= 40 ? 0.8 : 1) * (wet === 'rain' ? 0.5 : wet ? 0.8 : 1) * (road >= 8 ? 0.7 : 1) * (1 - 0.04 * i);
-    return { k: d.k, i, fresh, more, seen, ride, ratio, wet, gust, sky, hi, road, score, from, close, late: hs.length && hs[0].t > from + H && !seen, total: fresh + more, past9: i === 0 && nine != null && Date.now() > nine };
+    const q = dayCond(d.k, F.cond), road = i === 0 && F.score ? F.score.s : dayScore(d).s, wet = rain >= 0.05 ? 'rain' : q ? (/heavy|slush|damp|rain|mixed/.test(q.k) ? 'heavy' : '') : ratio != null && ratio < 9 ? 'heavy' : '', ride = fresh + 0.5 * more;
+    const score = (Math.min(fresh, 14) + 0.4 * Math.min(more, 8)) * (gust >= 55 ? 0.5 : gust >= 40 ? 0.8 : 1) * (q ? q.hs.reduce((a, x) => a + [0, 0.4, 0.7, 0.9, 1, 1.1][COND[x.k][2]], 0) / q.hs.length : wet === 'rain' ? 0.5 : wet ? 0.8 : 1) * (road >= 8 ? 0.7 : 1) * (1 - 0.04 * i);
+    return { k: d.k, i, q, fresh, more, seen, ride, ratio, wet, gust, sky, hi, road, score, from, close, late: hs.length && hs[0].t > from + H && !seen, total: fresh + more, past9: i === 0 && nine != null && Date.now() > nine };
   }).filter(Boolean);
 }
 // share of the ensemble's runs with at least `min` inches between two times (each stamp covers the hour before it)
@@ -1247,35 +1354,37 @@ let bestSel = null, bestFor = null; // a day tapped in the best-days row
 function drawBest() {
   const week = F.week; if (!week?.length || !current) return;
   if (bestFor !== current.id || !week.some((d) => d.k === bestSel)) { bestSel = null; bestFor = current.id; }
+  F.cond = snowCond(); { const r = SUMMITS.find(([re]) => re.test(current.name || '')), up = r && F.elev ? r[3] - F.elev : 0; F.condTop = up >= 800 ? snowCond(up) : null; } drawCond();
   const days = bestDays(), nm = (k, o = { weekday: 'short', month: 'short', day: 'numeric' }) => (k === week[0].k ? 'Today' : new Date(`${k}T12:00`).toLocaleDateString([], o)), dy = (k) => esc(nm(k, { weekday: 'long' })).replace('Today', 'today');
   const top = [...week].sort((a, b) => shownSnow(b) - shownSnow(a))[0], most = shownSnow(top);
-  const rank = days.filter((d) => d.ride >= 0.5).sort((a, b) => b.score - a.score), best = rank[0], real = best && rank.some((d) => d.ride >= 3), pow = real ? rank.filter((d) => d.ride >= 3) : rank, b = pow[0], min = real ? 3 : 1;
+  const rank = days.filter((d) => d.ride >= 0.5).sort((a, b) => b.score - a.score), best = rank[0], good = (d) => [d.q?.k, d.q?.am, d.q?.pm].some((k) => /deep|powder/.test(k)) || (d.ride >= 3 && !/rain|mixed|slush|icy/.test(d.q?.k)), real = best && rank.some(good), pow = real ? rank.filter(good) : rank, b = pow[0], min = real ? 3 : 1;
   // every day with fresh snow, best first: the real powder days, then the rest
   const order = b ? [...pow, ...days.filter((d) => !pow.includes(d) && d.total >= 0.1).sort((x, y) => y.score - x.score)] : [], nth = (n) => (n === 1 ? 'Best' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
   // the spot can sit far below the lifts (Government Camp and Timberline)
   const resort = SUMMITS.find(([re]) => re.test(current.name || '')), up = resort && F.elev && resort[3] - F.elev > 1500 ? `These amounts are for ${Math.round(F.elev).toLocaleString()} ft. More usually falls higher up at ${esc(resort[1].replace(/ \(.*/, ''))}: see Snow coming.` : '';
-  const amt = (d) => [d.fresh >= 0.1 ? `<b>${inch(d.fresh)} in</b> ${d.seen ? 'gained in the last 24 hours (measured)' : d.past9 ? 'forecast to have fallen by 9 AM' : `${d.late ? 'more ' : 'fresh '}by 9 AM`}` : '', d.more >= 0.1 ? `<b>${inch(d.more)} in</b>${d.fresh >= 0.1 ? ' more' : ''} from 9 AM to 4 PM` : ''].filter(Boolean).join(', ');
+  const amt = (d) => [d.fresh >= 0.1 ? `<b>${inch(d.fresh)} in</b> ${d.seen ? 'new in the last 24 hours (measured)' : d.past9 ? 'forecast to have fallen by 9 AM' : `${d.late ? 'more ' : 'fresh '}by 9 AM`}` : '', d.more >= 0.1 ? `<b>${inch(d.more)} in</b>${d.fresh >= 0.1 ? ' more' : ''} from 9 AM to 4 PM` : ''].filter(Boolean).join(', ');
   const odds = (d) => { const p = d.i === 0 ? null : runsWith(min, d.from, d.close); return p == null ? '' : `${p >= 0.75 ? 'Likely' : p >= 0.4 ? 'Fair chance' : 'Uncertain'}: ${p > 0.99 ? 'nearly all' : p < 0.01 ? 'almost no' : `${Math.round(p * 100)}% of`} model runs have ${min} in or more by 4 PM.`; };
-  const bad = (d) => [d.gust >= 40 ? `gusts reach ${Math.round(d.gust)} mph${d.gust >= 55 ? ' and lifts may stop' : ''}` : '', d.wet === 'rain' ? 'some rain is mixed in' : d.wet ? 'the snow is heavy and wet' : '', d.road >= 8 ? `the road is rated about ${d.road}/10 and may close` : ''].filter(Boolean);
+  const bad = (d) => [d.gust >= 40 ? `gusts reach ${Math.round(d.gust)} mph${d.gust >= 55 ? ' and lifts may stop' : ''}` : '', d.wet === 'rain' ? 'some rain is mixed in' : d.wet ? 'the snow is heavy and wet' : '', d.q?.k === 'icy' || d.q?.k === 'crust' ? 'there is ice under it' : '', d.road >= 8 ? `the road is rated about ${d.road}/10 and may close` : ''].filter(Boolean);
   const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
-  const tile = (d, i) => { const x = days.find((e) => e.k === d.k); return `<button type="button" class="day${b && d.k === b.k ? ' isbest' : ''}" data-bday="${d.k}" aria-pressed="${d.k === bestSel}">${order.some((e) => e.k === d.k) ? `<span class="btag">${nth(order.findIndex((e) => e.k === d.k) + 1)}</span>` : ''}${dayTile(d, i, x && x.fresh >= 0.1 ? `${inch(x.fresh)}″ ${x.seen ? 'new, last 24 h' : 'fresh by 9 AM'}` : '')}</button>`; };
+  const tile = (d, i) => { const x = days.find((e) => e.k === d.k); return `<button type="button" class="day${b && d.k === b.k ? ' isbest' : ''}" data-bday="${d.k}" aria-pressed="${d.k === bestSel}">${order.some((e) => e.k === d.k) ? `<span class="btag">${nth(order.findIndex((e) => e.k === d.k) + 1)}</span>` : ''}${dayTile(d, i, x && x.fresh >= 0.1 ? `${inch(x.fresh)}″ ${x.seen ? 'new, last 24 h' : 'fresh by 9 AM'}` : '')}${((q) => (q ? condChip(q) : ''))(dayCond(d.k, F.cond)?.k)}</button>`; };
   let say, ranks = '';
   if (!b) {
     say = `<p class="pwin"><b>${most >= 0.5 ? 'No good snow day' : 'Little or no snow'}</b> in the next week.</p>${most >= 0.5 ? `<p class="small">The most falls ${top.k === week[0].k ? 'today' : `on ${dy(top.k)}`} (${inch(most)} in)${top.k === week[week.length - 1].k ? ', too late for that day, so the next morning may be better' : ', and too little of it is down in time to ski'}.</p>` : ''}`;
   } else {
     const why = [], up1 = (t) => t.replace(/^./, (c) => c.toUpperCase());
     // days with more to ski, and what is wrong with them
-    const more = pow.filter((d) => d !== b && d.ride > b.ride + 0.3).sort((x, y) => y.ride - x.ride).slice(0, 2);
+    const more = rank.filter((d) => d !== b && d.ride > b.ride + 0.3).sort((x, y) => y.ride - x.ride).slice(0, 2);
     const plus = b.more >= 0.1 ? `, plus ${inch(b.more)} in more by 4 PM` : '';
-    if (b.seen) why.push(`The nearest sensor gained <b>${inch(b.fresh)} in</b> in the last 24 hours, so it is already on the ground${plus}.`);
+    if (b.seen) why.push(`<b>${inch(b.fresh)} in</b> of new snow was measured here in the last 24 hours, so it is already on the ground${plus}.`);
     else if (b.fresh < 0.1) why.push(`It has the most snow to ski, but it falls during the day: <b>${inch(b.more)} in</b> from 9 AM to 4 PM.`);
-    else why.push(`${more.length ? 'It has plenty of fresh snow' : days.every((d) => d === b || d.fresh <= b.fresh) ? 'It has the most fresh snow when the lifts open' : 'It has the most snow to ski over the whole day'}: <b>${inch(b.fresh)} in by 9 AM</b>${plus}.`);
+    else why.push(`${more.length ? (b.fresh >= 3 ? 'It has plenty of fresh snow' : 'Its new snow should be in better shape') : days.every((d) => d === b || d.fresh <= b.fresh) ? 'It has the most fresh snow when the lifts open' : 'It has the most snow to ski over the whole day'}: <b>${inch(b.fresh)} in by 9 AM</b>${plus}.`);
     for (const d of more) { const w = bad(d); why.push(`${up1(dy(d.k))} has more (${inch(d.total)} in by 4 PM), but ${w.length ? list(w) : d.i > b.i ? 'it is further out, so less certain' : 'conditions are not as good'}.`); }
     if (most >= 0.5 && top.k === b.k) why.push(`It is also the day the most snow falls (${inch(most)} in, midnight to midnight).`);
     else if (most >= 0.5 && !more.some((d) => d.k === top.k)) {
       const all = top.hs.reduce((a, h) => a + h.snow, 0), eve = top.hs.filter((h) => localHour(h.t, F.tz) >= 16).reduce((a, h) => a + h.snow, 0), next = week[week.findIndex((d) => d.k === top.k) + 1]?.k === b.k, tx = days.find((d) => d.k === top.k), tw = tx ? bad(tx) : [];
       why.push(`The most snow falls ${top.k === week[0].k ? 'today' : `on ${dy(top.k)}`} (${inch(most)} in)${next && eve >= 0.35 * all ? `, but much of it comes after the lifts close at 4 PM, so it is fresh for ${dy(b.k)} morning` : tw.length ? `, but ${list(tw)}` : tx && tx.fresh < b.fresh - 0.3 ? `, but only ${inch(tx.fresh)} in of fresh snow is down by 9 AM` : ''}.`);
     }
+    if (b.q?.k) why.push(`Snow on the slopes: ${b.q.am && b.q.pm && b.q.am !== b.q.pm ? `${COND[b.q.am][1].toLowerCase()} in the morning, ${COND[b.q.pm][1].toLowerCase()} in the afternoon` : COND[b.q.k][1].toLowerCase()} (estimate).`);
     const w = bad(b);
     if (w.length) why.push(`Watch out: ${list(w)}.`);
     if (b.hi != null && b.wet !== 'rain' && b.hi >= 33) why.push(`The high is ${Math.round(b.hi)}°F, so go early: the snow can turn heavy by afternoon.`);
@@ -1283,8 +1392,8 @@ function drawBest() {
     const o = odds(b); if (o) why.push(o);
     const none = week.filter((d) => !order.some((e) => e.k === d.k));
     if (order.length > 1) ranks = `<h3 class="bh">Best to worst</h3><ol class="brank">${order.map((d, i) => { const w = bad(d), up2 = order.slice(0, i).some((e) => d.ride > e.ride + 0.3);
-      return `<li><b>${esc(nm(d.k))}:</b> ${amt(d).replace(/<\/?b>/g, '')}${w.length ? `, but ${list(w)}` : up2 ? ', but it is further out and less certain' : ''}.</li>`; }).join('')}</ol>${none.length ? `<p class="small">Not ranked: ${none.map((d) => `${esc(nm(d.k, { weekday: 'short' }))} (${days.some((e) => e.k === d.k) ? (shownSnow(d) >= 0.1 ? 'its snow falls after the lifts close' : 'no snow') : 'too late in the day'})`).join(', ')}.</p>` : ''}`;
-    say = `<p class="pwin"><b>Best ${real ? 'powder' : 'snow'} day: ${esc(nm(b.k))}</b>${real ? '' : ', but it\'s a light week with no real powder day'}</p><ul class="bwhy">${why.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+      return `<li><b>${esc(nm(d.k))}:</b> ${amt(d).replace(/<\/?b>/g, '')}${w.length ? `, but ${list(w)}` : up2 ? ', but it is further out and less certain' : ''}.</li>`; }).join('')}</ol>${none.length ? `<p class="small">Not ranked: ${none.map((d) => `${esc(nm(d.k, { weekday: 'short' }))} (${days.some((e) => e.k === d.k) ? (shownSnow(d) >= 0.1 ? 'its snow falls after the lifts close' : 'no new snow') : 'too late in the day'})`).join(', ')}.</p>` : ''}`;
+    say = `<p class="pwin"><b>Best ${real ? 'powder' : 'snow'} day: ${esc(nm(b.k))}</b>${real ? '' : (/deep|powder/.test(dayCond(week[0].k, F.cond)?.k) ? ', but no real powder day is coming after today' : ', but it\'s a light week with no real powder day')}</p><ul class="bwhy">${why.map((x) => `<li>${x}</li>`).join('')}</ul>`;
   }
   const x = bestSel && days.find((d) => d.k === bestSel);
   const pick = !bestSel ? '' : `<p class="bpick"><b>${esc(nm(bestSel))}:</b> ${!x ? 'too late in the day to count.' : x.total < 0.1 ? (shownSnow(week[x.i]) >= 0.1 ? 'its snow falls after the lifts close at 4 PM, so it counts for the next day.' : 'no snow.') : `${amt(x)}.`}${x ? ` High ${Math.round(x.hi)}°F, gusts to ${Math.round(x.gust)} mph.${bad(x).filter((q) => !/^gusts/.test(q)).map((q) => ` ${q.replace(/^./, (c) => c.toUpperCase())}.`).join('')}${x.total >= 0.1 && odds(x) ? ` ${odds(x)}` : ''}` : ''}</p>`;
@@ -1294,7 +1403,7 @@ function drawBest() {
     ${pow.some((d) => d.total >= 8) ? '<p class="small"><b>Backcountry:</b> big snow days are also when avalanches are most likely. <button type="button" class="linkish" data-goto-nav="avalanche">Check the avalanche forecast</button></p>' : ''}
     <p class="small muted">From the ${F.hours?.[0]?.grid ? 'National Weather Service' : 'Open-Meteo'} forecast at ${F.elev ? `${Math.round(F.elev).toLocaleString()} ft` : 'this spot'}. The snow on each tile is what falls that day, midnight to midnight. Fresh by 9 AM counts from 4 PM the day before, when lifts close, so it can be more than the day's own number. Wind, rain, wet snow and a bad road move a day down. Days further out change the most. The model runs often come in low on mountain snow, so a low percent means the timing or amount is less certain, not that it won't snow.</p>`);
 }
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-bday]'); if (!b) return; bestSel = bestSel === b.dataset.bday ? null : b.dataset.bday; const x = b.parentElement.scrollLeft; drawBest(); const row = document.querySelector('#s-best .days'); if (row) row.scrollLeft = x; document.querySelector(`#s-best [data-bday="${b.dataset.bday}"]`)?.focus({ preventScroll: true }); });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-bday]'); if (!b) return; bestSel = bestSel === b.dataset.bday ? null : b.dataset.bday; if (bestSel) { condSel = bestSel; condHr = null; } const x = b.parentElement.scrollLeft; drawBest(); const row = document.querySelector('#s-best .days'); if (row) row.scrollLeft = x; document.querySelector(`#s-best [data-bday="${b.dataset.bday}"]`)?.focus({ preventScroll: true }); });
 
 function drawDay(k) {
   const el = document.getElementById('daydetail');
@@ -1385,7 +1494,7 @@ function drawHour() {
   const row = (k, v) => (v == null || v === '' ? '' : `<div><span class="k">${k}</span><b>${v}</b></div>`);
   const ftR = (x) => (Math.round(x / 100) * 100).toLocaleString();
   const lvl = h.level != null && F.elev ? (h.level <= F.elev ? `${ftR(Math.max(0, h.level))} ft<span class="per">below this spot</span>` : `${ftR(h.level)} ft<span class="per">${ftR(h.level - F.elev)} ft above this spot</span>`) : null;
-  const sc = typeof crossScore === 'function' ? crossScore(h) : null;
+  const sc = typeof crossScore === 'function' ? crossScore(h) : null, tw = wetBulb(T, h.dew != null ? Math.min(h.dew, T) : null, F.elev);
   el.innerHTML = `<div class="hrd">
     <div class="hrtop"><span class="hrbig">${ic}</span><div><div class="hrt">${esc(fmtIn(h.t, tz, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</div>
       <b class="hrtemp">${T != null ? `${r(T)}°F` : '–'}</b> <span>${esc(word)}${T !== h.temp ? ' · measured now' : ''}</span>
@@ -1398,6 +1507,8 @@ function drawHour() {
       ${row('Rain', rn && rn.v >= 0.01 ? `${Math.round(rn.v * 100) / 100} in <span class="per">${esc(rn.txt)}</span>` : 'None')}
       ${row('Humidity', h.rh != null ? `${r(rhAt(h, T))}%` : null)}
       ${row('Dew point', h.dew != null ? `${r(h.dew)}°F` : null)}
+      ${row('Wet-bulb temperature', tw != null ? `${r(tw)}°F${tw > 45 ? '' : `<span class="per">${hrType(h) !== 'dry' ? { snow: 'falling as snow', mix: 'rain and snow mixed', rain: 'falling as rain' }[hrType(h)] : tw <= 32.5 ? 'cold enough for snow' : tw <= 35 ? 'snow or rain' : 'rain, not snow'}</span>`}` : null)}
+      ${isNowHr(h) && F.surface != null && !isNaN(F.surface) ? row('Road surface', `${r(F.surface)}°F<span class="per">measured${F.surface <= 32 ? ', freezing' : ''}</span>`) : ''}
       ${row('Cloud cover', h.sky != null ? `${r(h.sky)}%` : null)}
       ${row('Snow level', lvl)}
       ${row('Visibility', h.vis != null ? `${h.vis >= 10 ? '10+' : h.vis < 1 ? (Math.round(h.vis * 4) / 4 || 0.1) : Math.round(h.vis)} mi${h.fog ? `<span class="per">${esc(h.fog)}</span>` : ''}` : h.fog ? `<span class="per">${esc(h.fog)}</span>` : null)}
@@ -1639,7 +1750,7 @@ async function loadSki(p, t) {
     const rs = d.resorts || [];
     if (!rs.length) { set('s-ski', '<p class="muted">No ski area reports right now.</p>'); return; }
     // the one at this place first, otherwise the nearest by our saved places
-    const here = rs.find((x) => x.place === p.id);
+    const here = rs.find((x) => x.place === p.id); F.skiHere = here || null; if (here && F.week) drawBest();
     for (const x of rs) if (x.new7d != null && x.new7d < Math.max(x.new24 || 0, x.new48 || 0, x.new72 || 0)) { x.bad7 = x.new7d; x.new7d = null; }
     const v = (n, u = '"') => (n == null ? '–' : `${inch(n)}${u}`);
     const when = (x) => x.at ? `${ago(x.at)}` : `numbers first seen ${ago(x.seen)} (the resort gives no time)`;
@@ -2100,6 +2211,7 @@ function roadScore0() {
   // ice risk means liquid water meeting a frozen road; falling snow is already counted above
   const liq = (h) => h.type === 'rain' || h.type === 'mix' || h.fzra, wetPave = /wet|slush|breaking up/i.test(r?.pave || ''), rainNow = /rain/.test(crewSky()?.w || '');
   if (F.surface != null && F.surface <= 32 && (wetPave || rainNow || hrs.some(liq))) { s += 1; why.push(`Road surface ${Math.round(F.surface)}°F, and ${wetPave ? `crews report "${paveTxt(r.pave)}"` : 'rain'}: ice risk, +1.`); }
+  else if (F.surface != null && F.surface <= 35 && F.obsTemp && !F.obsTemp.model && F.obsTemp.v <= 32 && (wetPave || rainNow)) { s += 1; why.push(`Road surface ${Math.round(F.surface)}°F with the air at ${Math.round(F.obsTemp.v)}°F, and ${wetPave ? `crews report "${paveTxt(r.pave)}"` : 'rain'}: close to freezing, +1.`); }
   else if (F.surface == null && F.obsTemp && !F.obsTemp.model && F.obsTemp.v <= 32 && (wetPave || rainNow || hrs.some(liq))) {
     s += 1; why.push(`Air ${Math.round(F.obsTemp.v)}°F at the nearest sensor, and ${wetPave ? `crews report "${paveTxt(r.pave)}"` : 'rain'}: ice risk, +1.`); }
   // no sensor here: rain the crews report, with the Weather Service putting the air at freezing, can ice the road
@@ -3737,6 +3849,7 @@ function show(p) {
   P.meteo.catch(() => {});
   document.title = `${p.name} · Pass Report`;
   drawChips(); drawHero(); drawLinks();
+  document.getElementById('s-cond').hidden = true;
   for (const id of ['s-road', 's-alerts', 's-avy', 's-snow', 's-level', 's-fcst', 's-cams', 's-afd', 's-days', 's-obs', 's-fresh', 's-rate', 's-tiles', 's-radar', 's-verify', 's-cam1', 's-plan', 's-log', 's-odds', 's-snowsum', 's-route', 's-ice', 's-compare', 's-next', 's-best', 's-bands', 's-spread']) set(id, '<p class="loading">Loading</p>');
   $('#s-fcst h2').textContent = 'National Weather Service forecast';
   set('s-sum', '<p class="loading">Reading every source</p>');
@@ -3860,6 +3973,7 @@ function contextText() {
   }
   const md = F.modelDays;
   if (md) L.push(`\nSNOW BY SOURCE (in/day, ${md.days.join(', ')})\n${md.cols.map((c) => `${c.n}: ${c.vals.map((v) => (v == null ? '-' : v)).join(', ')}`).join('\n')}`);
+  { const cs = (F.week || []).map((d) => [d, dayCond(d.k, F.cond)]).filter(([, c]) => c?.k); if (cs.length) L.push(`\nSNOW CONDITIONS FOR SKIING (this app's estimate, 9 AM to 4 PM, ungroomed, stars out of 5 with 5 best): ${cs.map(([d, c]) => `${d.k} ${COND[c.k][1].toLowerCase()} (${COND[c.k][2]})${c.am && c.pm && c.am !== c.pm ? `, morning ${COND[c.am][0].toLowerCase()}, afternoon ${COND[c.pm][0].toLowerCase()}` : ''}`).join('; ')}.`); }
   if (F.snotel?.depth != null) L.push(`\nMEASURED: ${F.snotel.depth} in snow on the ground at SNOTEL ${F.snotel.name} (${F.snotel.elev} ft), 24 h change ${F.snotel.d24 != null ? `${F.snotel.d24} in` : 'unknown (depth sensor misreading)'}.${F.snotel.depthAt ? ` The depth is from ${F.snotel.depthAt}, its last believable reading.` : ''}`);
   if (Array.isArray(F.wssi) && F.wssi.some((d) => d.lv)) L.push(`\nNWS WINTER STORM SEVERITY INDEX (expected impacts, scaled to local normal)\n${F.wssi.map((d) => `Day ${d.day}: ${d.lv ? d.lv.w : 'none'}`).join('\n')}`);
   if (F.bands) L.push(`\nBY ELEVATION (model air temperature at each height; snow from precipitation and temperature)\n${F.bands.rows.map((r) => `${r.n} ${r.z} ft: now ${r.now ? Math.round(r.now.t) : '?'}F, next 24 h ${r.d1 ? `${Math.round(r.d1.lo)}-${Math.round(r.d1.hi)}F, snow ${inch(r.d1.snow)} in` : '?'}, 72 h snow ${r.d3 ? inch(r.d3.snow) : '?'} in, rain ${r.d3 ? Math.round(r.d3.rain * 100) / 100 : '?'} in, wind to ${r.d1 ? Math.round(r.d1.wind) : '?'} mph`).join('\n')}`);
@@ -4033,7 +4147,7 @@ const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'
   ['Road', [['s-inc', 'Crashes and closures'], ['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
   ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion'], ['s-spread', 'Every model, 10 days'], ['s-map', 'Map']]],
   ['Coast', [['s-cwind', 'Wind and where it comes from'], ['s-baro', 'Barometer'], ['s-crain', 'Rain coming'], ['s-humid', 'Humidity and dew point'], ['s-sun', 'Sun and beach lows'], ['s-cpast', 'The past week and the week ahead']]],
-  ['Snow report', [['s-best', 'Best snow days this week'], ['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-ski', 'Ski area snow reports'], ['s-mtcams', 'Mountain cameras'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
+  ['Snow report', [['s-best', 'Best snow days this week'], ['s-cond', 'Snow conditions, hour by hour'], ['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-ski', 'Ski area snow reports'], ['s-mtcams', 'Mountain cameras'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 const SET_GROUPS = [['look', 'Look', 'Color, dark mode, text size, contrast'], ['layout', 'Layout', 'Page menu, saved places, where the app opens'],
   ['units', 'Units and clock', '°F or °C, 12- or 24-hour time'], ['drive', 'Driving', 'Your vehicle and speed'],
   ['snow', 'Snow and maps', 'Ski-area snow height, map style'], ['cards', 'Cards', 'Hide cards you never use'], ['devices', 'My devices', 'Same settings and road log on your phone and computer'], ['data', 'Alerts and data', 'Phone alerts, clearing saved data']];
