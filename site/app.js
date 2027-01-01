@@ -535,6 +535,7 @@ const gaugeTxt = (o) => (o.dep >= 1 && o.type === 'snow' ? `About ${o.dep} in of
 const PATCHY_ICE = (pave) => !/compact ice/.test(pave) && (/black ice|spots? of ice|patch(y|es)( of)? ice|icy spots|isolated ice|scattered ice/.test(pave) || (/\bice|icy/.test(pave) && /in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave)));
 // DriveBC's crews describe the road in set phrases: "Compact snow, Slippery sections and Slushy sections between <a> and <b>
 // (<town>). Last update: ...". Gives the words about the surface, what is falling, and the stretch.
+const paveSays = (v) => `${String(v.pave).toLowerCase()}${v.paveFrom ? ` ${v.paveFrom.mi} mi away at ${v.paveFrom.name}` : ''}`; // a surface from the next crew along says so
 const paveToo = (v) => v?.pave && v.pave !== v.text; // DriveBC gives the surface alone, with no rule beside it
 // DriveBC's events around a place. It refuses callers who ask too often, so the site's own copy (scripts/fetch-drivebc.mjs) stands in; the rating job only uses that copy
 async function bcEvents(p) {
@@ -858,7 +859,7 @@ async function loadRoads(p, t) {
   if (t !== token) return;
   hero.road = verdict; hero.roadDone = true; F.road = verdict;
   // the one-line summary always matches the report the rating uses
-  const take = verdict ? `${verdict.text}${paveToo(verdict) ? `, ${verdict.pave.toLowerCase()}` : ''}, per ${verdict.src}${verdict.at ? ` ${ago(verdict.at)}` : ''}.` : '';
+  const far = verdict?.paveFrom, take = verdict ? `${verdict.text}${!far && paveToo(verdict) ? `, ${verdict.pave.toLowerCase()}` : ''}, per ${verdict.src}${verdict.at ? ` ${ago(verdict.at)}` : ''}.${far ? ` They gave no road surface here; ${far.mi} mi away it is ${verdict.pave.toLowerCase()}.` : ''}` : '';
   for (let i = 0; i < out.length; i++) out[i] = out[i].replace('<p class="take">__TAKE__</p>', take ? `<p class="take">${esc(take)}</p>` : '')
     .replace('__PASSOPEN__', F.nearShown ? '<details class="more"><summary>All crew reports on the TripCheck pass page</summary>' : '').replace('__PASSCLOSE__', F.nearShown ? '</details>' : '');
   if (!out.length) out.push(`<p>No state DOT pass report is wired up for this spot. ${st && ROADS_511[st] ? `Check <a href="${esc(ROADS_511[st][1])}" target="_blank" rel="noopener">${esc(ROADS_511[st][0])}</a>.` : 'Use the official road links below.'}</p>`);
@@ -1357,7 +1358,7 @@ function drawDay(k) {
     <p class="small muted">Every hour: temperature, feels-like when wind or heat changes it, and chance of precipitation. Tap an hour for wind, humidity and amounts. From ${esc(F.hoursSrc || 'the forecast')}${F.elev ? ` at ${F.elev.toLocaleString()} ft` : ''}.</p>
     <div class="drive" data-g="${today && road ? Math.max(road.g, est.g) : est.g}">
       <h4>Driving${today ? '' : ' (forecast estimate)'} ${scoreBadge(today && F.score ? F.score : dayScore(d))}</h4>
-      ${today && road ? `<p><b>Reported now:</b> ${esc(road.text)}${paveToo(road) ? `, ${esc(String(road.pave).toLowerCase())}` : ''} <span class="small muted">(${esc(road.src)}${road.at ? `, ${esc(ago(road.at))}` : ''})</span></p><p><b>Rest of today:</b> ${esc(est.text)}</p>`
+      ${today && road ? `<p><b>Reported now:</b> ${esc(road.text)}${paveToo(road) ? `, ${esc(paveSays(road))}` : ''} <span class="small muted">(${esc(road.src)}${road.at ? `, ${esc(ago(road.at))}` : ''})</span></p><p><b>Rest of today:</b> ${esc(est.text)}</p>`
         : `<p>${esc(est.text)}</p>`}
       ${F.zoneRule ? `<p class="small"><b>Standing rule here:</b> ${esc(F.zoneRule)}</p>` : ''}
       ${today ? '' : '<p class="small muted">No DOT publishes road conditions ahead of time. This is worked out from the forecast snow, rain, snow level and temperature. Check the live report the day you drive.</p>'}
@@ -2600,6 +2601,7 @@ function blackIce() {
   const r = F.road, hrs = F.hours || [], past = F.past || [];
   if (!hrs.length) return null;
   const pave = paveTxt(r?.pave), sky = crewSky()?.w || '', sn = nearSnow();
+  const awayTxt = r?.paveFrom ? ` ${r.paveFrom.mi} mi away` : ''; // the surface is from the next crew along
   const iceRep = /ice|icy/.test(pave), age = r?.at ? Date.now() - r.at : null;
   const T = F.obsTemp ? F.obsTemp.v : hrs[0].temp, Ts = F.surface;
   const cold = (Ts != null ? Ts : T) <= 32, nearCold = (Ts != null ? Ts : T) <= 36.5;
@@ -2615,13 +2617,13 @@ function blackIce() {
   let lvl;
   const tTxt = `${Math.round(T)}°F${Ts != null ? ` (road surface ${Math.round(Ts)}°F)` : ''}`;
   if (falling && cold) { lvl = 'High'; why.push(`${hrs[0].fzra || /freezing/.test(sky) ? 'Freezing rain' : 'Rain or wet snow'} is falling with the road at or below freezing (${tTxt}).`); }
-  else if (iceRep && age != null && age < 3 * 3600e3 && T <= 36) { lvl = 'High'; why.push(`Crews reported ${pave} ${ago(r.at)}, and it is still ${tTxt}.`); }
-  else if (cold && iceRep) { lvl = 'High'; why.push(`Crews report ${pave}${r?.at ? ` (${ago(r.at)})` : ''} and it is ${tTxt}, so the ice is staying.`); }
+  else if (iceRep && age != null && age < 3 * 3600e3 && T <= 36) { lvl = 'High'; why.push(`Crews reported ${pave}${awayTxt} ${ago(r.paveFrom?.at || r.at)}, and it is still ${tTxt}.`); }
+  else if (cold && iceRep) { lvl = 'High'; why.push(`Crews report ${pave}${awayTxt}${r?.at ? ` (${ago(r.paveFrom?.at || r.at)})` : ''} and it is ${tTxt}, so the ice is staying.`); }
   else if (cold && wet) { lvl = 'High'; why.push(`It is ${tTxt} after ${wet24 >= 0.05 ? `${Math.round(wet24 * 100) / 100} in of rain in the last 24 hours` : `a report of "${pave || 'rain'}"`}: any water left on the road freezes.`); }
-  else if (cold && (snowing || snowRep)) { lvl = 'Moderate'; why.push(`${snowing ? 'Snow is falling' : `Crews report ${pave}`} at ${tTxt}: expect a snowy road more than black ice, but plowed, sanded or worn-through stretches can glaze over.`); }
-  else if (iceRep && T >= 38 && !falling) { lvl = 'Low'; why.push(`Crews reported ${pave} ${ago(r.at)}, but it has warmed to ${tTxt} with nothing falling, so most of it has probably melted. Shaded spots and bridges can stay icy.`); }
+  else if (cold && (snowing || snowRep)) { lvl = 'Moderate'; why.push(`${snowing ? 'Snow is falling' : `Crews report ${pave}${awayTxt}`} at ${tTxt}: expect a snowy road more than black ice, but plowed, sanded or worn-through stretches can glaze over.`); }
+  else if (iceRep && T >= 38 && !falling) { lvl = 'Low'; why.push(`Crews reported ${pave}${awayTxt} ${ago(r.paveFrom?.at || r.at)}, but it has warmed to ${tTxt} with nothing falling, so most of it has probably melted. Shaded spots and bridges can stay icy.`); }
   else if (nearCold && wet) { lvl = 'Moderate'; why.push(`It is ${tTxt}, close to freezing, after wet weather. Shade, bridges and overpasses freeze first${day ? '' : ', and it is dark'}.`); }
-  else if (iceRep) { lvl = 'Moderate'; why.push(`Crews reported ${pave} ${ago(r.at)} and it is ${tTxt}.`); }
+  else if (iceRep) { lvl = 'Moderate'; why.push(`Crews reported ${pave}${awayTxt} ${ago(r.paveFrom?.at || r.at)} and it is ${tTxt}.`); }
   else if (nearCold && fellSnow) { lvl = 'Moderate'; why.push(`The ${sn.name} sensor gained ${fellSnow} and it is ${tTxt}: snow left on the road can melt in the sun or under tires and freeze again.`); }
   else if (!wet) { lvl = 'Low'; why.push(`${past.length ? 'No rain in the last 24 hours' : 'No rain forecast now'} and no wet or icy road reported, so there is little water on the road to freeze.`); }
   else { lvl = 'Low'; why.push(`It is ${tTxt}, above freezing${T >= 40 ? '' : ', but watch shaded spots and bridges'}.`); }
@@ -3428,7 +3430,7 @@ function summarize(p) {
     const clean = (x) => String(x || '').trim().replace(/[.\s]+$/, '');
     const stale = age > 6 * 3600e3;
     const sensed = [F.obsTemp && !F.obsTemp.model ? `air ${Math.round(F.obsTemp.v)}°F` : '', F.surface != null ? `road surface ${Math.round(F.surface)}°F` : ''].filter(Boolean).join(', ');
-    pts.push([stale ? 'Road (old report)' : 'Road', `${stale ? `Out of date: the crews last reported ${ago(road.at)}. ` : ''}${clean(road.text)}${paveToo(road) ? `; ${clean(road.pave).toLowerCase()}` : ''}. ${road.src}${road.at && !stale ? `, ${ago(road.at)}` : ''}.${stale ? ` Go by what is measured now${sensed ? ` (${sensed})` : ''}, the forecast and the road cameras, not this report.` : ''}`]);
+    pts.push([stale ? 'Road (old report)' : 'Road', `${stale ? `Out of date: the crews last reported ${ago(road.at)}. ` : ''}${clean(road.text)}${paveToo(road) ? `; ${clean(paveSays(road))}` : ''}. ${road.src}${road.at && !stale ? `, ${ago(road.at)}` : ''}.${stale ? ` Go by what is measured now${sensed ? ` (${sensed})` : ''}, the forecast and the road cameras, not this report.` : ''}`]);
   } else if (F.roadSite) pts.push(['Road', `No pass report wired up here. Check ${F.roadSite[0]}.`]);
   if (F.closureNearby) pts.push(['Closure', F.closureNearby]);
   if (F.obsTemp || nowH) {
@@ -3794,7 +3796,7 @@ async function shareSummary(btn) {
   const head = document.querySelector('#s-sum .bl')?.textContent || '';
   const alerts = [...document.querySelectorAll('#ppills .pill')].map((x) => x.textContent).join(', ');
   const text = [`${current?.name || 'Pass Report'}${sc ? `: road ${sc.s}/10 (${RATE_WORD(sc).toLowerCase()})` : ''}`,
-    v ? `${v.text}${paveToo(v) ? `, ${String(v.pave).toLowerCase()}` : ''} (${v.src || 'DOT'}${v.at ? `, ${ago(v.at)}` : ''})` : '',
+    v ? `${v.text}${paveToo(v) ? `, ${paveSays(v)}` : ''} (${v.src || 'DOT'}${v.at ? `, ${ago(v.at)}` : ''})` : '',
     head, alerts ? `Alerts: ${alerts}` : ''].filter(Boolean).join('\n');
   const url = `${location.origin}${location.pathname}#${current?.id || ''}`;
   try {
