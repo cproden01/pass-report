@@ -1,5 +1,5 @@
 {
- "at": 1798806715067,
+ "at": 1798810714195,
  "sources": {
   "ODOT TripCheck": {
    "fails": 0
@@ -20,7 +20,9 @@
    "fails": 0
   },
   "NOAA tides": {
-   "fails": 0
+   "fails": 1,
+   "since": 1798810714195,
+   "why": "HTTP 400"
   },
   "Hoodoo snow report": {
    "fails": 0
