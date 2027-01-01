@@ -1167,7 +1167,7 @@ function dayStats(k) {
 const dayKeyOM = (x) => (typeof x === 'number' ? dayKey(x * 1000 + 6 * 3600e3, F.tz) : x); // unixtime = local midnight
 
 // "mostly dry" can't follow a report of snow on the road: with little new snow, what is there now stays
-const restToday = (road, est) => (est.g > 1 ? est.text
+const restToday = (road, est) => (est.g > 1 && !/^Mostly dry/.test(est.text) ? est.text
   : road.g !== 4 && /wet/i.test(road.pave || '') && !/snow|ice|icy|slush|frost/i.test(road.pave) && (F.hours || []).slice(0, 12).some((h) => h.temp != null && h.temp <= 32) ? 'Little or no new rain or snow, but the road is wet now and can freeze as it gets colder. Watch for black ice.'
   : !(road.g >= 3 || /snow|ice|icy|slush|frost/i.test(road.pave || '')) ? est.text
   : road.g === 4 ? 'Closed until the crews say otherwise.' : 'Little or no new snow, so expect much the same road as reported until crews clear it, and ice where anything melts and refreezes.');
