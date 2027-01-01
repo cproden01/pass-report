@@ -1267,6 +1267,7 @@ function snowCond(up = 0) { // up: feet above this spot
     if (bare) k = null;
     else if (rain >= 0.01 && T > 31.5) k = x.mix ? 'mixed' : 'rain';
     else if (wet >= 0.3) k = d1 >= 2 ? 'heavy' : T >= 38 || wet >= 0.9 ? 'slush' : 'damp';
+    else if (ice && since < 3 && melting && T >= 35) k = 'damp'; // an icy surface softens well above freezing
     else if (ice && since < 1) k = 'icy';
     else if (ice && since < 3) k = 'crust';
     else if (d1 >= 2 && ratio < 8) k = 'heavy';
