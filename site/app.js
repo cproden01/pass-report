@@ -434,7 +434,7 @@ function parseLocal(s, tz = 'America/Los_Angeles') {
 }
 const tzFmt = {};
 const fmtIn = (ms, tz, o) => { o = H24(o); const k = tz + JSON.stringify(o); return (tzFmt[k] ||= new Intl.DateTimeFormat([], { ...o, timeZone: tz || undefined })).format(ms); };
-const dayKey = (ms, tz) => { const o = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(ms).map((x) => [x.type, x.value])); return `${o.year}-${o.month}-${o.day}`; };
+const dayFmt = {}, dayKey = (ms, tz) => { const o = Object.fromEntries((dayFmt[tz] ||= new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit' })).formatToParts(ms).map((x) => [x.type, x.value])); return `${o.year}-${o.month}-${o.day}`; };
 const hourLbl = (ms, tz) => fmtIn(ms, tz, { weekday: 'short', hour: 'numeric' });
 const hourOnly = (ms, tz) => fmtIn(ms, tz, { hour: 'numeric' });
 const localHour = (ms, tz) => +fmtIn(ms, tz, { hour: 'numeric', hour12: false }) % 24;
@@ -1276,13 +1276,13 @@ function snowCond(up = 0) { // up: feet above this spot
     else if (f >= 2.5) k = 'fresh';
     else if (f >= 0.8) k = 'soft';
     else k = d4 >= 1 ? 'packed' : 'firm';
-    out.set(x.t, { t: x.t, k, T, tw, d1, d2, d4, ratio, since, ice, wet, thawAt, thawBy, blow, wind: x.wind, gust: x.gust, rain, snow });
+    out.set(x.t, { t: x.t, day: x.h?.day ?? dayKey(x.t, F.tz), lh: localHour(x.t, F.tz), k, T, tw, d1, d2, d4, ratio, since, ice, wet, thawAt, thawBy, blow, wind: x.wind, gust: x.gust, rain, snow });
   });
   return out;
 }
 // a ski day, 9 AM to 4 PM: the condition most of its hours have, and the morning and afternoon when they differ
 function dayCond(k, map) {
-  const c = [...(map || new Map()).values()].filter((x) => x.k && dayKey(x.t, F.tz) === k).map((x) => ({ ...x, lh: localHour(x.t, F.tz) })).filter((x) => x.lh >= 9 && x.lh < 16);
+  const c = [...(map || new Map()).values()].filter((x) => x.k && x.day === k && x.lh >= 9 && x.lh < 16);
   const most = (a) => { const n = {}; a.forEach((x) => { n[x.k] = (n[x.k] || 0) + 1; }); return Object.keys(n).sort((p, q) => n[q] - n[p])[0] || null; };
   return c.length ? { k: most(c), am: most(c.filter((x) => x.lh < 12)), pm: most(c.filter((x) => x.lh >= 12)), hs: c } : null;
 }
@@ -1297,7 +1297,7 @@ function condWhy(x) {
 }
 function drawCond() {
   const box = document.getElementById('s-cond'), week = F.week, map = F.cond; if (!box) return;
-  const days = (week || []).map((d, i) => ({ d, i, c: dayCond(d.k, map), hs: [...(map || new Map()).values()].filter((x) => (i === 0 ? x.t < hourNow() + 24 * 3600e3 : dayKey(x.t, F.tz) === d.k)) }));
+  const days = (week || []).map((d, i) => ({ d, i, c: dayCond(d.k, map), hs: [...(map || new Map()).values()].filter((x) => (i === 0 ? x.t < hourNow() + 24 * 3600e3 : x.day === d.k)) }));
   const any = days.some((x) => x.hs.some((h) => h.k)); box.hidden = !any; if (!any) return; // no snow on the ground here
   if (condFor !== current.id || !days.some((x) => x.d.k === condSel)) { condFor = current.id; condSel = (days.find((x) => x.c) || days[0]).d.k; condHr = null; }
   const X = days.find((x) => x.d.k === condSel), c = X.c, hs = X.hs, nm = X.i === 0 ? 'Today' : new Date(`${X.d.k}T12:00`).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
