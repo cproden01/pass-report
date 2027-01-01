@@ -1,12 +1,12 @@
 {
- "at": 1798826138119,
+ "at": 1798827893115,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Clear, no precipitation",
    "temp": 23,
-   "roadT": 28.9,
+   "roadT": 29.3,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -18,7 +18,7 @@
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
-   "temp": 21,
+   "temp": 25,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -53,16 +53,16 @@
    "place": ""
   },
   "Government Camp (Mt Hood)": {
-   "pave": "Spots of Ice",
+   "pave": "Bare Pavement",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Partly Cloudy",
-   "temp": 26,
-   "roadT": 28.8,
+   "weather": "Clear, no precipitation",
+   "temp": 32,
+   "roadT": 30.2,
    "ice": false,
-   "s": 6,
-   "band": "bad",
+   "s": 1,
+   "band": "good",
    "step": 0,
-   "show": 6,
+   "show": 1,
    "place": "mthood"
   },
   "US 97 south of Bend": {
@@ -106,7 +106,7 @@
   "Tombstone Pass (US 20)": {
    "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Partly Cloudy",
+   "weather": "Clear, no precipitation",
    "temp": 25,
    "roadT": null,
    "ice": false,
@@ -122,18 +122,18 @@
   "Government Camp (Mt Hood)": 1798680605407
  },
  "snow": {
-  "checked": 1798810714130,
+  "checked": 1798827892956,
   "Mt Bachelor (mid-mountain)": {
-   "at": 1798647219184,
-   "inches": 10
+   "at": 1798827892979,
+   "inches": 7
   },
   "Hoodoo / Santiam Pass": {
    "at": 1798647219185,
    "inches": 7
   },
   "Willamette Pass": {
-   "at": 1798558121489,
-   "inches": 14
+   "at": 1798827892981,
+   "inches": 6
   },
   "Timberline (Mt Hood)": {
    "at": 1797994956859,
