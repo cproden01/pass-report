@@ -982,3 +982,17 @@ body[data-view=map3d].m3full .side{display:none}body[data-view=map3d].m3full .ap
 .bwhy li{margin:3px 0}
 .bpick{margin:0 0 12px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;line-height:1.45}
 @media(max-width:600px){.days{grid-template-columns:repeat(7,80px)}#s-best .days{grid-template-columns:repeat(7,86px)}.day .dr{white-space:nowrap}}
+
+/* mountain cameras */
+#s-mtcams[hidden],.mtjump[hidden]{display:none!important}
+#s-mtcams h3{margin:14px 0 8px}#s-mtcams h3:first-child{margin-top:0}
+.camopen.vid::after{content:"▶ Live"}
+#s-mtcams .camopen:not(.vid)::after{content:"Photo"}
+#s-mtcams .cams{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}#s-mtcams .cams img,.camopen.nopic{aspect-ratio:16/9}
+.camopen.nopic{background:linear-gradient(160deg,#2b3a42,#10171b)}
+.camopen.nopic::before{content:"▶";position:absolute;inset:0;display:grid;place-items:center;font-size:34px;color:rgba(255,255,255,.85)}
+.camopen.nopic:not(.vid)::before{content:"Tap to open";font-size:15px}
+.cvimg iframe{display:block;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 190px);border:0;border-radius:8px;background:#111}
+.cvimg img[hidden]{display:none}
+/* chance of rain or snow: readable in dark mode too */
+.hr .hp{color:light-dark(#2f6fdf,#7fb0ff)}.hr .hp.lo{opacity:.75}

@@ -865,13 +865,14 @@ async function loadRoads(p, t) {
   set('s-road', out.join(''));
   drawIncidents().catch(() => {});
   camList = cams.slice(0, 9); placeCams = camList;
-  set('s-cams', cams.length ? `<div class="cams">${camList.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('figure').classList.add('camoff')" onload="this.closest('figure').classList.remove('camoff')"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
-    <p class="small muted">Tap a camera to watch it: the newest photo loads every 30 seconds. These are still cameras that the DOT updates about once a minute, not video.</p>` : '<p class="muted">No DOT cameras found near this spot.</p>');
+  set('s-cams', (cams.length ? `<div class="cams">${camList.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('figure').classList.add('camoff')" onload="this.closest('figure').classList.remove('camoff')"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
+    <p class="small muted">Tap a camera to watch it: the newest photo loads every 30 seconds. These are still cameras that the DOT updates about once a minute, not video.</p>` : '<p class="muted">No DOT cameras found near this spot.</p>') + '<p><button type="button" class="mtjump" data-jump="s-mtcams" hidden></button></p>');
   const c1 = cams[0];
   set('s-cam1', c1 ? (() => { const u = `${c1.url}${c1.url.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 120e3)}`;
     return `<figure class="cam1"><button type="button" class="camopen" data-cam="0" aria-label="Open the live camera: ${esc(c1.title)}"><img src="${esc(u)}" alt="${esc(c1.title)}" onerror="this.closest('figure').classList.add('noimg')"></button>
-      <figcaption>${esc(c1.title)} <span class="muted">· ${esc(c1.src)}</span> <button type="button" data-jump="s-cams">${cams.length > 1 ? `All ${Math.min(cams.length, 9)} cameras` : 'Cameras'}</button></figcaption>
-      <p class="small muted nocam">The camera image didn't load (no connection or the camera is offline).</p></figure>`; })() : '<p class="muted">No DOT camera near this spot.</p>');
+      <figcaption>${esc(c1.title)} <span class="muted">· ${esc(c1.src)}</span> <button type="button" data-jump="s-cams">${cams.length > 1 ? `All ${Math.min(cams.length, 9)} cameras` : 'Cameras'}</button><button type="button" class="mtjump" data-jump="s-mtcams" hidden></button></figcaption>
+      <p class="small muted nocam">The camera image didn't load (no connection or the camera is offline).</p></figure>`; })() : '<p class="muted">No DOT camera near this spot.</p><p><button type="button" class="mtjump" data-jump="s-mtcams" hidden></button></p>');
+  mtJump();
   roadLinks = links;
   drawLinks();
   drawHero();
@@ -1367,6 +1368,9 @@ function drawDay(k) {
   drawHour();
 }
 let selHour = null;
+// the forecast's humidity belongs to the forecast temperature: with a measured temperature, work it out again from the dew point
+const vap = (f) => { const c = (f - 32) / 1.8; return Math.exp(17.625 * c / (243.04 + c)); };
+const rhAt = (h, T) => (T == null || T === h.temp || h.dew == null ? h.rh : Math.min(100, 100 * vap(Math.min(h.dew, T)) / vap(T)));
 function drawHour() {
   const el = document.getElementById('hrdetail'), all = F.allHours || [], h = all.find((x) => x.t === selHour);
   if (!el || !h) return;
@@ -1391,7 +1395,7 @@ function drawHour() {
       ${row('Gusts', h.gust != null ? `${r(h.gust)} mph` : null)}
       ${row('Chance of precip', h.pop != null ? `${r(h.pop)}%` : null)}
       ${row('Rain', rn && rn.v >= 0.01 ? `${Math.round(rn.v * 100) / 100} in <span class="per">${esc(rn.txt)}</span>` : 'None')}
-      ${row('Humidity', h.rh != null ? `${r(h.rh)}%` : null)}
+      ${row('Humidity', h.rh != null ? `${r(rhAt(h, T))}%` : null)}
       ${row('Dew point', h.dew != null ? `${r(h.dew)}°F` : null)}
       ${row('Cloud cover', h.sky != null ? `${r(h.sky)}%` : null)}
       ${row('Snow level', lvl)}
@@ -2828,6 +2832,25 @@ document.addEventListener('click', (e) => {
 // ---------- offline: last good data, served by the service worker ----------
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+// ---------- the ski areas' own cameras (scripts/fetch-mtcams.mjs) ----------
+let mtCams = [];
+const mtJump = () => document.querySelectorAll('.mtjump').forEach((b) => { b.hidden = !mtCams.length; b.textContent = `Mountain cameras (${mtCams.length})`; });
+async function loadMtCams(p, t) {
+  mtCams = []; mtJump(); const box = document.getElementById('s-mtcams'); box.hidden = true;
+  let d; try { d = await cached('mtcams', 10 * 60e3, () => getJSON('data/mtcams.json')); } catch { d = null; }
+  if (t !== token) return;
+  const near = (d?.resorts || []).map((r) => ({ ...r, km: km(p.lat, p.lon, r.lat, r.lon) })).filter((r) => r.km <= 14).sort((a, b) => !a.cams.length - !b.cams.length || a.km - b.km), own = near.some((r) => r.km < 4);
+  const shot = (r, c) => { const i = mtCams.push({ title: c.n, url: c.img || c.pic, play: c.play, src: c.src === 'WSDOT' ? 'WSDOT' : r.name, page: r.page, pageName: `${r.name}'s site`, about: c.play ? 'live video, in the ski area\'s own player' : c.src === 'WSDOT' ? 'a still camera run by WSDOT' : 'a still camera run by the ski area' }) - 1;
+    const late = c.photoAt && d.at - c.photoAt > 90 * 60e3, pic = c.big ? null : c.img || c.pic; // an old photo says so; a very big one only loads on tap
+    return `<figure><button type="button" class="camopen${c.play ? ' vid' : ''}${pic ? '' : ' nopic'}" data-cam="${i}" data-camset="mt" aria-label="Open the camera: ${esc(c.n)}, ${esc(r.name)}">${pic ? `<img loading="lazy" src="${esc(`${pic}?t=${Math.floor(Date.now() / 300e3)}`)}" alt="${esc(c.n)}" onerror="${c.play ? "this.parentNode.classList.add('nopic');this.remove()" : "this.closest('figure').classList.add('camoff')"}">` : ''}</button><figcaption>${esc(c.n)}${c.src === 'WSDOT' ? ' <span class="muted">· WSDOT</span>' : ''}${late ? ` <span class="muted">· photo from ${esc(ago(c.photoAt))}</span>` : ''}</figcaption></figure>`; };
+  const html = near.filter((r) => r.cams.length || r.page).map((r) => (r.cams.length ? `<h3>${esc(r.name)}${r.km >= 4 ? ` <span class="muted small">${Math.round(r.km * 0.621)} mi away</span>` : ''}</h3><div class="cams">${r.cams.map((c) => shot(r, c)).join('')}</div><p class="small"><a href="${esc(r.page)}" target="_blank" rel="noopener">Camera page on ${esc(r.name)}'s site</a></p>`
+    : `<p><a href="${esc(r.page)}" target="_blank" rel="noopener">${esc(r.name)}'s cameras</a> <span class="muted">play only on its own site.</span></p>`));
+  if (!own && p.ski && p.kind === 'Ski area') html.unshift(`<p class="muted">This ski area's cameras aren't connected here. <a href="${esc(p.ski)}" target="_blank" rel="noopener">Open its own site</a></p>`);
+  if (!html.length) return;
+  set('s-mtcams', html.join('') + (mtCams.length ? `<p class="small muted">Tap one to watch.${mtCams.some((c) => c.play) ? ' ▶ is live video. A dark tile has no current picture to show until you open it.' : ''} They come from the ski areas, so one can be off at night or iced over.</p>` : ''));
+  box.hidden = false; mtJump(); if (mtCams.length) srcNote('Ski area cameras', d.at);
+}
+
 // ---------- live camera viewer: the newest photo, reloaded every 30 seconds ----------
 let camList = [], camAt = 0, camTimer = null;
 const camSrc = (c, fresh) => `${c.url}${c.url.includes('?') ? '&' : '?'}t=${fresh ? Date.now() : Math.floor(Date.now() / 60e3)}`;
@@ -2839,11 +2862,13 @@ camBox.innerHTML = `<div class="cvpanel"><div class="cvtop"><p class="cvtitle"><
   <div class="cvbar"><button type="button" class="cvprev" aria-label="Previous camera">‹</button><p class="cvinfo small"></p><button type="button" class="cvnext" aria-label="Next camera">›</button></div>
   <p class="small cvlink"></p></div>`;
 document.body.appendChild(camBox);
+const camPlayer = (src, title) => { camBox.querySelector('.cvimg iframe')?.remove(); camBox.querySelector('.cvimg img').hidden = !!src;
+  if (src) { const f = document.createElement('iframe'); f.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.title = title; f.src = src; camBox.querySelector('.cvimg').prepend(f); } };
 function camLoad() {
-  const c = camList[camAt]; if (!c) return;
+  const c = camList[camAt]; if (!c || c.play) return;
   const img = camBox.querySelector('.cvimg img'), pre = new Image(), want = camAt;
   pre.onload = () => { if (want !== camAt) return; img.src = pre.src; camBox.querySelector('.cverr').hidden = true;
-    camBox.querySelector('.cvinfo').textContent = `Live · checked ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })} · next check in 30 s`; };
+    camBox.querySelector('.cvinfo').textContent = `${c.about ? 'Photo' : 'Live'} · checked ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })} · next check in 30 s`; };
   pre.onerror = () => { if (want === camAt) camBox.querySelector('.cverr').hidden = false; };
   pre.src = camSrc(c, true);
 }
@@ -2851,17 +2876,18 @@ function camOpen(i) {
   camAt = (i + camList.length) % camList.length;
   const c = camList[camAt];
   camBox.querySelector('.cvtitle').textContent = `${c.title} · ${c.src}${camList.length > 1 ? ` (${camAt + 1} of ${camList.length})` : ''}`;
-  const img = camBox.querySelector('.cvimg img'); img.alt = c.title; img.src = camSrc(c);
-  camBox.querySelector('.cvinfo').textContent = 'Loading the newest photo';
-  camBox.querySelector('.cvlink').innerHTML = c.page ? `<a href="${esc(c.page)}" target="_blank" rel="noopener">Open on ${esc(c.pageName)}</a> · a still camera, updated by the DOT about once a minute` : '';
+  const img = camBox.querySelector('.cvimg img'); img.alt = c.title; camPlayer(c.play, c.title); camBox.querySelector('.cverr').hidden = true;
+  if (c.play) img.removeAttribute('src'); else img.src = camSrc(c);
+  camBox.querySelector('.cvinfo').textContent = c.play ? 'Live video from the ski area' : 'Loading the newest photo';
+  camBox.querySelector('.cvlink').innerHTML = c.page ? `<a href="${esc(c.page)}" target="_blank" rel="noopener">Open on ${esc(c.pageName)}</a> · ${esc(c.about || 'a still camera, updated by the DOT about once a minute')}` : '';
   camBox.querySelectorAll('.cvprev, .cvnext').forEach((b) => { b.hidden = camList.length < 2; });
   camBox.hidden = false; document.body.classList.add('noscroll');
   camLoad(); clearInterval(camTimer); camTimer = setInterval(() => { if (!document.hidden) camLoad(); }, 30e3);
 }
-function camClose() { camBox.hidden = true; document.body.classList.remove('noscroll'); clearInterval(camTimer); camTimer = null; }
+function camClose() { camPlayer(null); camBox.hidden = true; document.body.classList.remove('noscroll'); clearInterval(camTimer); camTimer = null; }
 document.addEventListener('click', (e) => {
   const o = e.target.closest('[data-cam]');
-  if (o) { camList = o.dataset.camset === 'route' ? routeCams : placeCams; camOpen(+o.dataset.cam); return; }
+  if (o) { camList = o.dataset.camset === 'route' ? routeCams : o.dataset.camset === 'mt' ? mtCams : placeCams; camOpen(+o.dataset.cam); return; }
   if (camBox.hidden) return;
   if (e.target.closest('.cvx') || e.target === camBox) camClose();
   else if (e.target.closest('.cvprev')) camOpen(camAt - 1);
@@ -3499,6 +3525,7 @@ const SOURCES = [
     ['NWS co-op and CoCoRaHS (ACIS)', 'daily snowfall measured by observers', 'https://www.cocorahs.org/', /ACIS/],
     ['Forecast check', "this app's own record of how past forecasts compared with what fell", null, null]]],
   ['Ski area reports', [
+    ['Ski area cameras', 'live video and photos from Willamette Pass, the Summit at Snoqualmie, Timberline, Hoodoo, Mt Bachelor, Mt Ashland and White Pass', null, /Ski area cameras/],
     ['Hoodoo', 'the morning conditions report: base and new snow', 'https://skihoodoo.com/the-mountain/mountain-lift-status/', /Ski area report/],
     ['Timberline Lodge', 'new snow since 5 AM, 24 and 72 hours, base at 6,000 ft, season total', 'https://timberlinelodge.com/conditions', /Ski area report/],
     ['Willamette Pass Resort', 'new snow 24 h, 48 h and 7 days, base, lifts open', 'https://www.willamettepass.ski/weather-conditions-webcams', /Ski area report/],
@@ -3714,7 +3741,7 @@ function show(p) {
   $('#s-sum').dataset.lvl = '';
   $('#refresh').classList.add('spin');
   drawRoute(); drawCompare();
-  loadBands(p, t); loadSpread(p, t); loadWssi(p, t); lazyViews();
+  loadBands(p, t); loadSpread(p, t); loadWssi(p, t); loadMtCams(p, t); lazyViews();
   checkHealth();
   // one source that hangs must not hold back the bottom line and the rating: from 10 seconds on, show what there is, and say so
   let whole = false;
@@ -4004,7 +4031,7 @@ const CARDS = [['Today', [['s-tiles', 'At a glance'], ['s-next', 'Next 24 hours'
   ['Road', [['s-inc', 'Crashes and closures'], ['s-compare', 'Which pass?'], ['s-route', 'Your drive'], ['s-ice', 'Black ice'], ['s-rate', 'Road rating explained'], ['s-cams', 'Cameras'], ['s-log', 'Your road log']]],
   ['Weather', [['s-alerts', 'Weather alerts'], ['s-radar', 'Radar'], ['s-afd', 'Forecaster discussion'], ['s-spread', 'Every model, 10 days'], ['s-map', 'Map']]],
   ['Coast', [['s-cwind', 'Wind and where it comes from'], ['s-baro', 'Barometer'], ['s-crain', 'Rain coming'], ['s-humid', 'Humidity and dew point'], ['s-sun', 'Sun and beach lows'], ['s-cpast', 'The past week and the week ahead']]],
-  ['Snow report', [['s-best', 'Best snow days this week'], ['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-ski', 'Ski area snow reports'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
+  ['Snow report', [['s-best', 'Best snow days this week'], ['s-powder', 'Snow coming'], ['s-bands', 'By elevation'], ['s-snow', 'Every source side by side'], ['s-odds', 'Snow odds'], ['s-obs', 'Snow on the ground'], ['s-ski', 'Ski area snow reports'], ['s-mtcams', 'Mountain cameras'], ['s-level', 'Snow level vs. this spot'], ['s-verify', 'Scorecard']]]];
 const SET_GROUPS = [['look', 'Look', 'Color, dark mode, text size, contrast'], ['layout', 'Layout', 'Page menu, saved places, where the app opens'],
   ['units', 'Units and clock', '°F or °C, 12- or 24-hour time'], ['drive', 'Driving', 'Your vehicle and speed'],
   ['snow', 'Snow and maps', 'Ski-area snow height, map style'], ['cards', 'Cards', 'Hide cards you never use'], ['devices', 'My devices', 'Same settings and road log on your phone and computer'], ['data', 'Alerts and data', 'Phone alerts, clearing saved data']];

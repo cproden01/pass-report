@@ -32,7 +32,7 @@ async function open(id, { mood, crew, bc, down, slow, jump, phone } = {}) {
   await p.clock.setFixedTime(NOW);
   await p.route(/.*/, async (r) => {
     const u = r.request().url(), own = u.startsWith(home), type = r.request().resourceType();
-    const data = own && /\/data\/(ratings|bc-roads|oregon-roads|oregon-passes|ski|health|road-verify|verify|om\/)/.test(u);
+    const data = own && /\/data\/(ratings|bc-roads|mtcams|oregon-roads|oregon-passes|ski|health|road-verify|verify|om\/)/.test(u);
     if (own && !data) return r.continue();
     if (type === 'image' || type === 'font') return r.abort();
     if (down?.test(u)) return r.abort();
@@ -41,6 +41,8 @@ async function open(id, { mood, crew, bc, down, slow, jump, phone } = {}) {
       return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { at: NOW - 20 * 6e4, events: [ev('ROAD_CONDITION', bc[0], 'ALL_LANES_OPEN'), ...(bc[1] ? [ev('INCIDENT', 'Vehicle incident. Road closure', bc[1])] : [])] } });
     }
     if (slow?.test(u)) return; // never answers
+    if (/data\/mtcams/.test(u)) return r.fulfill({ json: { at: NOW, errors: [], pics: {}, resorts: [{ id: 'willamette', name: 'Willamette Pass Resort', lat: 43.5966, lon: -122.0336, page: 'https://example.com/', cams: [
+      { n: 'Base Area', src: 'live video', play: 'https://www.youtube.com/embed/aaaaaaaaaaa?autoplay=1' }, { n: 'Old photo', src: 'photo', img: 'https://example.com/a.jpg', photoAt: NOW - 5 * 36e5 }] }] } });
     if (/open-meteo\.com/.test(u) && !/geocoding|elevation\?/.test(u)) return r.fulfill({ json: modelAnswer(u, NOW / 1000, mood) });
     if (/data\/(ratings|om\/)/.test(u)) return r.fulfill({ status: 404, body: '' }); // work everything out here
     const key = data ? LIVE + u.split('/data/')[1].split('?')[0] : u;
@@ -110,6 +112,14 @@ if (!REC) {
   for (const [bc, lo, hi] of [[['Slippery sections and Compact snow'], 6, 8], [['Black ice, Slippery sections, Compact snow and Compact ice'], 8, 9], [['Slushy sections'], 3, 5], [['Limited visibility with fog'], 0, 4], [['Slippery sections', 'SOME_LANES_CLOSED'], 4, 6], [['Compact snow', 'CLOSED'], 10, 10]])
     job(`DriveBC: ${bc.join(', ')}`, 'm-whistler-blackcomb', { mood: 'calm', bc }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < lo || s > hi) say(`road rating is ${s}, should be ${lo} to ${hi}`); if (hi === 10 && !/No opening time/.test(f.sum)) say('a closed road is given a time to open'); });
   job('DriveBC refuses: the copy is used', 'm-whistler-blackcomb', { mood: 'calm', bc: ['Compact snow'], down: /open511/ }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < 6) say(`road rating is ${s} with compact snow in the site's own copy`); });
+  job('mountain cameras', 'willamette', { mood: 'calm' }, async (p, say) => {
+    const t = await p.evaluate(() => ({ hid: document.getElementById('s-mtcams').hidden, n: document.querySelectorAll('#s-mtcams figure').length, x: document.getElementById('s-mtcams').textContent }));
+    if (t.hid || t.n !== 2) say(`shows ${t.n} of 2 cameras`); if (!/photo from 5 h/.test(t.x)) say('an old photo does not say so');
+    await p.evaluate(() => { document.querySelector('[data-goto-nav="snow"]').click(); document.querySelector('#s-mtcams .camopen').click(); });
+    const v = await p.evaluate(() => document.querySelector('.cvimg iframe')?.src || ''); if (!/youtube/.test(v)) say('the live video does not open');
+    await p.evaluate(() => document.querySelector('.cvx').click()); if (await p.evaluate(() => document.querySelectorAll('.cvimg iframe').length)) say('the video keeps playing after closing');
+  });
+  job('mountain cameras: none at the beach', 'bellsbeach', { mood: 'calm' }, async (p, say) => { if (await p.evaluate(() => !document.getElementById('s-mtcams').hidden)) say('shows ski area cameras'); });
   job('snow sensor misreading', 'willamette', { jump: true }, async (p, say) => {
     const t = await p.evaluate(() => ({ obs: document.querySelector('#s-obs')?.textContent || '', tile: document.querySelector('#s-tiles')?.textContent || '' })), d = num(/On the ground\s*([\d.]+) in/, t.obs), q = num(/· ([\d.]+)″ on the ground/, t.tile);
     if (!/depth sensor is misreading/.test(t.obs)) say('does not say the depth sensor is misreading'); if (d == null || d > 45 || q !== d) say(`shows ${d} in (tile ${q}) from a sensor that is misreading`);

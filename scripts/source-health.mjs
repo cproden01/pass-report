@@ -48,6 +48,10 @@ const CHECKS = [
     const d = await get(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=672:WA:SNTL&elements=SNWD&duration=DAILY&beginDate=${f(t - 4 * 864e5)}&endDate=${f(t)}`);
     need(d?.[0]?.data?.[0]?.values?.some((v) => v.value != null), 'no readings in the last 4 days');
   }],
+  ['Ski area cameras', 'Mountain cameras card', () => {
+    let d; try { d = DATA('mtcams.json'); } catch { need(false, 'the camera list is missing'); }
+    const gone = d.resorts.filter((r) => !r.cams.length && r.id !== 'skibowl').map((r) => r.name); need(!gone.length, `no cameras found for ${gone.join(', ')}`);
+  }],
   ['NOAA tides', 'Greenbank tide table and Seattle surge', async () => {
     const d = await get(`https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&station=9447883&begin_date=${day(Date.now())}&range=24&datum=MLLW&interval=hilo&units=english&time_zone=gmt&format=json&application=pass-report`);
     need(d.predictions?.length >= 2, d.error?.message || 'no tide predictions');

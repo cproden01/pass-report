@@ -198,6 +198,24 @@ try {
   compared.push(`${n} British Columbia places checked against DriveBC's own road reports and closures`);
 } catch (e) { notes.push(`DriveBC check skipped (${e.message})`); }
 
+// 5d. the ski areas' live video really plays inside this site (YouTube sometimes asks automated visitors to sign in: that is not a fault)
+try {
+  const c = await b.newContext({ viewport: { width: 1300, height: 900 }, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
+  await Promise.all([['willamette', 2], ['snoqualmie', 3], ['m-mt-ashland', 1]].map(async ([id, n]) => {
+    const p = await c.newPage(); await p.goto(`${SITE}?audit=${Date.now()}#${id}`); await p.waitForFunction(() => document.querySelector('#s-mtcams .camopen'), null, { timeout: 45000 });
+    await p.evaluate(() => { document.querySelector('[data-goto-nav="snow"]').click(); document.querySelector('#s-mtcams .camopen').click(); });
+    for (let i = 0; i < n; i++) {
+      await p.waitForTimeout(11000); checks++;
+      const title = await p.evaluate(() => document.querySelector('.cvtitle').textContent), f = p.frames().find((x) => /youtube\.com\/embed|brownrice/.test(x.url()));
+      const s = f ? await f.evaluate(() => ({ t: (document.querySelector('.ytp-error-content, .ytp-error')?.textContent || '').replace(/\s+/g, ' ').slice(0, 140), v: document.querySelector('video')?.currentTime || 0, r: document.querySelector('video')?.readyState || 0 })).catch((e) => ({ t: e.message.slice(0, 80), v: 0, r: 0 })) : { t: 'no player', v: 0, r: 0 };
+      if (s.t && !/bot|sign in/i.test(s.t)) bad(id, 'mountain cameras', `${title}: ${s.t}`); else compared.push(`camera ${title}: ${s.v > 0 || s.r > 1 ? 'video plays' : s.t || 'player open, no video seen yet'}`);
+      await p.evaluate(() => document.querySelector('.cvnext').click());
+    }
+    await p.close();
+  }));
+  await c.close();
+} catch (e) { notes.push(`mountain camera check skipped (${e.message.slice(0, 120)})`); }
+
 // 6. links to other sites still exist (only "not found" and dead addresses count: many sites refuse automated visits)
 {
   const src = ['app.js', 'mountains.js', 'index.html'].map((f) => readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8')).join('\n');
