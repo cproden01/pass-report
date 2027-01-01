@@ -26,7 +26,7 @@ const MOODS = { // °C, mm an hour
   storm: { temperature: flat(-5), snowfallAmount: flat(12.7, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
   freeze: { temperature: flat(-5), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } }, // after five days at 45°F
 };
-async function open(id, { mood, crew, bc, down, slow, jump, phone } = {}) {
+async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone } = {}) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: phone ? { width: 375, height: 740 } : { width: 1300, height: 1000 }, isMobile: !!phone, hasTouch: !!phone });
   await c.addInitScript(() => localStorage.setItem('rw.safety', '1'));
   const p = await c.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message));
@@ -57,7 +57,7 @@ async function open(id, { mood, crew, bc, down, slow, jump, phone } = {}) {
     }
     if (crew) {
       const [w, road, rule] = crew;
-      if (/oregon-roads/.test(u)) { const j = JSON.parse(b); for (const x of j.reports) Object.assign(x, { weather: w, pavement: road, chains: rule, updated: new Date(NOW - 40 * 6e4).toISOString() }); b = JSON.stringify(j); }
+      if (/oregon-roads/.test(u)) { const j = JSON.parse(b); for (const x of j.reports) Object.assign(x, { weather: w, pavement: road, chains: rule, updated: new Date(NOW - (crewAge || 2 / 3) * 36e5).toISOString() }); b = JSON.stringify(j); }
       if (/oregon-passes/.test(u)) { const j = JSON.parse(b); j.passes = []; b = JSON.stringify(j); }
       if (/TravelInfoMtPassReports/.test(u)) { const j = JSON.parse(b); for (const f of j.features) Object.assign(f.attributes, { Weather: w, RoadCondition: road, PublicMessage1: rule, PublicMessage2: rule }); b = JSON.stringify(j); }
     }
@@ -107,6 +107,11 @@ if (!REC) {
     const t = await p.evaluate(() => (document.querySelector('#s-inc')?.innerText || '').replace(/\s+/g, ' '));
     if (who && (!t.includes(`Couldn't read ${who}`) || /No crashes, closures or hazards reported/.test(t))) say(`the closures card does not say it could not check: ${t.slice(0, 160)}`);
     if (!who && /Couldn't read|list is from/.test(t)) say(`the closures card says it could not check, but it could: ${t.slice(0, 160)}`);
+  });
+  // a crew report from five days ago may not lead the page (Jan 1 2027: "Expect to need chains" from Dec 27, next to 4/10)
+  for (const id of ['willamette', 'hoodoo']) job('crew report five days old', id, { mood: 'calm', crew: ['Cloudy', 'Packed snow', 'Chains required'], crewAge: 120 }, async (p, say) => {
+    const f = await face(p); if (/chains required|need chains/i.test(f.sign + f.sum)) say(`an old chain rule is shown as current: ${f.sign.slice(0, 120)}`);
+    if (!/too old/i.test(f.sign)) say(`the sign does not say the report is too old: ${f.sign.slice(0, 120)}`);
   });
   job('no agency covers it', 'm-mammoth-mountain', {}, async (p, say) => {
     await p.evaluate(() => document.querySelector('[data-goto-nav="road"]').click()); await p.waitForTimeout(1500);

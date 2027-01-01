@@ -463,10 +463,10 @@ function drawHero() {
   $('#sign').style.setProperty('--sc', sc ? SCORE_COL[sc.s] : '#9aa3a0');
   $('#signscore').innerHTML = sc ? `<b>${sc.s}</b><i>/10</i>` : '';
   $('#signk').textContent = sc ? `Road · ${RATE_WORD(sc)}` : 'Road';
-  $('#signtext').textContent = v ? v.text : (hero.roadDone ? 'No crew report here' : 'Checking…');
+  $('#signtext').textContent = v ? v.text : (hero.roadDone ? (hero.oldRoad ? 'No current crew report' : 'No crew report here') : 'Checking…');
   const old = v?.at && Date.now() - v.at > 6 * 3600e3;
   $('#sign').classList.toggle('stale', !!old);
-  $('#signsub').innerHTML = v ? `${esc(`${old ? `Old report (${ago(v.at)}): check the cameras. ` : ''}${v.sub}`)}${v.rule ? `<details class="rulefull"><summary>Full chain rule</summary>${esc(v.rule)}</details>` : ''}` : esc(hero.roadDone ? (sc ? 'Rating estimated from the forecast' : 'See the official road links') : '');
+  $('#signsub').innerHTML = v ? `${esc(`${old ? `Old report (${ago(v.at)}): check the cameras. ` : ''}${v.sub}`)}${v.rule ? `<details class="rulefull"><summary>Full chain rule</summary>${esc(v.rule)}</details>` : ''}` : esc(hero.roadDone ? (sc ? `${hero.oldRoad ? `The last one is from ${ago(hero.oldRoad)}, too old to use. ` : ''}Rating estimated from the forecast` : 'See the official road links') : '');
 }
 // A sensor only speaks for this spot if it sits at about the same elevation (Government Camp is 2,000 ft below Timberline).
 async function pickSensor(list, p, maxKm) {
@@ -868,7 +868,10 @@ async function loadRoads(p, t) {
     } catch {}
   }
   if (t !== token) return;
-  hero.road = verdict; hero.roadDone = true; F.road = verdict;
+  // after three days a report says nothing about today: its chain rule must not lead the page either (a closed road stays closed)
+  F.oldRoad = null;
+  if (verdict?.at && Date.now() - verdict.at > 72 * 3600e3 && verdict.g !== 4 && !/\bclosed\b/i.test(verdict.pave || '')) { F.oldRoad = verdict.at; verdict = null; }
+  hero.road = verdict; hero.roadDone = true; F.road = verdict; hero.oldRoad = F.oldRoad;
   // the one-line summary always matches the report the rating uses
   const far = verdict?.paveFrom, take = verdict ? `${verdict.text}${!far && paveToo(verdict) ? `, ${verdict.pave.toLowerCase()}` : ''}, per ${verdict.src}${verdict.at ? ` ${ago(verdict.at)}` : ''}.${far ? ` They gave no road surface here; ${far.mi} mi away it is ${verdict.pave.toLowerCase()}.` : ''}` : '';
   for (let i = 0; i < out.length; i++) out[i] = out[i].replace('<p class="take">__TAKE__</p>', take ? `<p class="take">${esc(take)}</p>` : '')
@@ -2206,7 +2209,7 @@ function roadScore0() {
     }
   } else if (F.allHours?.length) {
     const e = estToday();
-    if (e) { s = e.s; est = true; why.push('No crew report here, so this is estimated from today\'s forecast.', ...e.why); }
+    if (e) { s = e.s; est = true; why.push(F.oldRoad ? `The last crew report is from ${ago(F.oldRoad)}, too old to use, so this is estimated from today's forecast.` : 'No crew report here, so this is estimated from today\'s forecast.', ...e.why); }
   }
   if (s == null) return null;
   const base = Math.max(0, Math.min(10, s)); // the road itself, before what only counts for the next few hours
@@ -2348,7 +2351,7 @@ function drawTiles(sc, snow24, snow48) {
   const tNow = F.obsTemp ? F.obsTemp.v : now?.temp ?? null, fl = now ? feelsLike(tNow, now.wind, now.rh) : null;
   const t = (view, k, big, sub, col) => `<button type="button" class="tile" data-goto="${view}"${col ? ` style="--sc:${col}"` : ''}><span class="k">${k}</span><b>${big}</b><span class="sub">${sub}</span></button>`;
   set('s-tiles', `<div class="tiles">
-    ${t('road', 'Road', sc ? `${sc.s}<small>/10</small> ${esc(RATE_WORD(sc))}` : '–', esc(F.road ? F.road.text : 'No crew report'), sc ? SCORE_COL[sc.s] : '')}
+    ${t('road', 'Road', sc ? `${sc.s}<small>/10</small> ${esc(RATE_WORD(sc))}` : '–', esc(F.road ? F.road.text : F.oldRoad ? 'No current crew report' : 'No crew report'), sc ? SCORE_COL[sc.s] : '')}
     ${t('weather', 'Weather', tNow != null ? `${Math.round(tNow)}°F` : '–', esc(`${fl?.k && Math.abs(fl.v - tNow) >= 2 ? `Feels like ${Math.round(fl.v)}° · ` : ''}${sky ? `${sky[0].toUpperCase()}${sky.slice(1)} now, crews say · ` : ''}${wx} forecast, next 24 h${gust >= 25 ? `, gusts to ${Math.round(gust)} mph` : ''}`))}
     ${t('snow', 'Snow report', hrs.length ? `${inch(snow24)}″ <small>next 24 h</small>` : '–', esc(`${inch(snow48)}″ in 48 h${F.snotel?.depth != null ? ` · ${F.snotel.depth}″ on the ground${F.snotel.far ? ` at ${F.snotel.name.replace(/ \(daily report\)$/, '')} (${F.snotel.elev.toLocaleString()} ft)` : ''}` : ''}`))}
     ${t('avalanche', 'Avalanche', a ? esc(a.level ? `${a.level} ${DANGER[a.level]}` : 'No rating') : '–', esc(a ? a.name : 'No forecast here'), a?.level ? DCOL[a.level] : '')}
@@ -3553,7 +3556,8 @@ function summarize(p) {
     const stale = age > 6 * 3600e3;
     const sensed = [F.obsTemp && !F.obsTemp.model ? `air ${Math.round(F.obsTemp.v)}°F` : '', F.surface != null ? `road surface ${Math.round(F.surface)}°F` : ''].filter(Boolean).join(', ');
     pts.push([stale ? 'Road (old report)' : 'Road', `${stale ? `Out of date: the crews last reported ${ago(road.at)}. ` : ''}${clean(road.text)}${paveToo(road) ? `; ${clean(paveSays(road))}` : ''}. ${road.src}${road.at && !stale ? `, ${ago(road.at)}` : ''}.${stale ? ` Go by what is measured now${sensed ? ` (${sensed})` : ''}, the forecast and the road cameras, not this report.` : ''}`]);
-  } else if (F.roadSite) pts.push(['Road', `No pass report wired up here. Check ${F.roadSite[0]}.`]);
+  } else if (F.oldRoad) pts.push(['Road', `No current crew report: the last one is from ${ago(F.oldRoad)}, too old to go by. Check the cameras${F.roadSite ? ` and ${F.roadSite[0]}` : ''} before you go.`]);
+  else if (F.roadSite) pts.push(['Road', `No pass report wired up here. Check ${F.roadSite[0]}.`]);
   if (F.closureNearby) pts.push(['Closure', F.closureNearby]);
   if (F.obsTemp || nowH) {
     const typ = nowH ? { snow: 'snow', rain: 'rain', mix: 'rain and snow', dry: 'no rain or snow' }[nowH.type] : '', sky = crewSky();
