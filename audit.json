@@ -1,28 +1,40 @@
 {
- "at": 1798744423768,
- "checks": 1670,
- "problems": [],
- "notes": [],
+ "at": 1798815846767,
+ "checks": 1632,
+ "problems": [
+  {
+   "place": "willamette",
+   "where": "snow · Snow on the ground",
+   "what": "app says 30\" at Cascade Summit, SNOTEL's latest reading is 27\""
+  },
+  {
+   "place": "m-sunshine-village",
+   "where": "cards disagree",
+   "what": "best days says little or no snow, a day tile has more"
+  }
+ ],
+ "notes": [
+  "DriveBC check skipped (HTTP 429 https://api.open511.gov.bc.ca/events?format=json&status=ACTIVE&limit=500)"
+ ],
  "compared": [
-  "willamette 2026-12-31: tile 0.3\", NWS 0.3\"",
   "willamette 2027-01-01: tile 0\", NWS 0.0\"",
-  "willamette 2027-01-02: tile 2\", NWS 2.0\"",
-  "willamette snow depth: app 31\", SNOTEL 100\" (the app says the sensor is misreading)",
-  "hoodoo 2026-12-31: tile 0.2\", NWS 0.2\"",
+  "willamette 2027-01-02: tile 1.7\", NWS 1.7\"",
+  "willamette 2027-01-03: tile 8\", NWS 7.9\"",
+  "willamette snow depth: app 30\", SNOTEL 27\"",
   "hoodoo 2027-01-01: tile 0\", NWS 0.0\"",
-  "hoodoo 2027-01-02: tile 1.6\", NWS 1.6\"",
-  "hoodoo snow depth: app 42\", SNOTEL 42\"",
-  "mthood 2026-12-31: tile 0\", NWS 0.0\"",
+  "hoodoo 2027-01-02: tile 1.7\", NWS 1.7\"",
+  "hoodoo 2027-01-03: tile 7.8\", NWS 7.8\"",
+  "hoodoo snow depth: app 40\", SNOTEL 40\"",
   "mthood 2027-01-01: tile 0\", NWS 0.0\"",
-  "mthood 2027-01-02: tile 1.1\", NWS 1.1\"",
-  "mthood snow depth: app 69\", SNOTEL 69\"",
-  "snoqualmie 2026-12-31: tile 0\", NWS 0.0\"",
+  "mthood 2027-01-02: tile 0.9\", NWS 0.9\"",
+  "mthood 2027-01-03: tile 5.6\", NWS 5.6\"",
+  "mthood snow depth: app 67\", SNOTEL 67\"",
   "snoqualmie 2027-01-01: tile 0\", NWS 0.0\"",
-  "snoqualmie 2027-01-02: tile 0.7\", NWS 0.7\"",
-  "snoqualmie snow depth: app 51\", SNOTEL 51\"",
+  "snoqualmie 2027-01-02: tile 0.4\", NWS 0.4\"",
+  "snoqualmie 2027-01-03: tile 4.1\", NWS 4.1\"",
+  "snoqualmie snow depth: app 50\", SNOTEL 50\"",
   "willamette rating: page 7, shared 7",
-  "cards compared with each other at 63 places, 0 with a contradiction",
-  "12 British Columbia places checked against DriveBC's own road reports and closures",
+  "cards compared with each other at 63 places, 1 with a contradiction",
   "103 links checked, 0 dead"
  ]
 }
