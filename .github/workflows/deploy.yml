@@ -52,6 +52,11 @@ jobs:
       - name: Copy ODOT statewide road reports, sensors and closures
         run: node scripts/fetch-oregon-roads.mjs
         continue-on-error: true
+      - name: Remember each road's last report of snow or ice
+        run: node scripts/road-memory.mjs
+        env:
+          HISTORY_DIR: history
+        continue-on-error: true
       - name: Copy British Columbia's road reports and closures (DriveBC)
         run: node scripts/fetch-drivebc.mjs
         timeout-minutes: 3

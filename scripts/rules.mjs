@@ -18,6 +18,9 @@ each(app, (l, say) => {
 const r = appRules(), is = (what, got, want) => { if (got !== want) bad.push(`${what}: ${got}, should be ${want}`); };
 for (const [pave, rule, want] of [['Bare and dry', 'No restrictions', 0], ['Bare and wet', 'No restrictions', 1], ['Bare Pavement', 'Carry Chains or Traction Tires', 1], ['Bare and wet with slush in places', '', 3], ['Slush', '', 5], ['Packed snow', '', 6], ['Spots of ice', '', 6], ['Compact snow and ice', '', 8], ['Packed snow', 'Chains required', 7], ['Packed snow', 'Chains required on all vehicles', 8], ['Bare', 'Chains required on vehicles towing or over 10,000 GVW', 3], ['No Report', 'No restrictions', 0], ['Closed', '', 10]])
   is(`"${pave}" with "${rule}"`, r.segScore({ pavement: pave, chains: rule }, null).s, want);
+const hoursAgo = (h) => Date.now() - h * 36e5, after = (ice, pave, temp, rule = '') => r.segScore({ pavement: pave, chains: rule, updated: hoursAgo(1), ice: { at: hoursAgo(ice), p: 'Spots of Ice' } }, temp).s;
+is('bare, ice 5 hours ago, 27°F', after(5, 'Bare Pavement', 27, 'Carry Chains or Traction Tires'), 3); is('the same with no temperature', after(5, 'Bare Pavement', null), 3); is('the same at 45°F', after(5, 'Bare Pavement', 45), 0);
+is('bare, ice 25 hours ago', after(25, 'Bare Pavement', 27), 0); is('slush, ice 5 hours ago', after(5, 'Slush', 27), 5); is('icy again', after(0.5, 'Bare Pavement', 27), 0);
 // 5. a day's number and its sentence agree, over every mix of weather a day can have
 r.F = {};
 let n = 0;

@@ -2,7 +2,7 @@
 // second copy to keep in step (until Jan 2 2027 the scorecard had its own, and it had drifted).
 //   const app = appRules(); app.F.score = ...; app.dayScore(day)
 import { readFileSync } from 'node:fs';
-const NEED = ['chainFloor', 'noRep', 'PATCHY', 'SLUSH_SPOTS', 'SNOWY_SLUSH', 'PATCHY_ICE', 'wetRoad', 'inch', 'snowIn', 'snowShown', 'surface', 'segScore', 'snowAdd', 'carryRate', 'fcRate', 'etaScore', 'left', 'nearSnow', 'roadBase', 'dayStats', 'theDays', 'dayScore', 'localHour', 'fmtIn', 'tzFmt'];
+const NEED = ['chainFloor', 'noRep', 'PATCHY', 'SLUSH_SPOTS', 'SNOWY_SLUSH', 'PATCHY_ICE', 'wetRoad', 'inch', 'snowIn', 'snowShown', 'surface', 'icyRoad', 'iceLately', 'segScore', 'snowAdd', 'carryRate', 'fcRate', 'etaScore', 'left', 'nearSnow', 'roadBase', 'dayStats', 'theDays', 'tempNow', 'bareIce', 'ago', 'iceWas', 'dayScore', 'localHour', 'fmtIn', 'tzFmt'];
 export function appRules() {
   const lines = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8').split('\n');
   const take = (name) => {

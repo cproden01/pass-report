@@ -31,14 +31,15 @@ const MOODS = { // °C, mm an hour
   thaw: { temperature: two(-5, 7), snowfallAmount: two(12.7, 0, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: two(300, 3600), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
   freeze: { temperature: flat(-5), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } }, // after five days at 45°F
 };
-async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut, late } = {}) {
+const WA = ['Snoqualmie Pass I-90', 'Stevens Pass US 2', 'White Pass US 12'];
+async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut, late, ice, warm, noSensors } = {}) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: phone ? { width: 375, height: 740 } : { width: 1300, height: 1000 }, isMobile: !!phone, hasTouch: !!phone });
   await c.addInitScript(() => localStorage.setItem('rw.safety', '1'));
   const p = await c.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message)); p.on('console', (m) => { if (/^code error/.test(m.text())) err.push(m.text()); });
   await p.clock.setFixedTime(NOW);
   await p.route(/.*/, async (r) => {
     const u = r.request().url(), own = u.startsWith(home), type = r.request().resourceType();
-    const data = own && /\/data\/(ratings|bc-roads|mtcams|oregon-roads|oregon-passes|ski|health|road-verify|verify|om\/)/.test(u);
+    const data = own && /\/data\/(ratings|bc-roads|mtcams|oregon-roads|oregon-passes|ski|health|road-verify|road-ice|verify|om\/)/.test(u);
     if (own && !data) return r.continue();
     if (type === 'image' || type === 'font') return r.abort();
     if (down?.test(u)) return r.abort();
@@ -47,6 +48,7 @@ async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut
       return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { at: NOW - 20 * 6e4, events: [ev('ROAD_CONDITION', bc[0], 'ALL_LANES_OPEN'), ...(bc[1] ? [ev('INCIDENT', 'Vehicle incident. Road closure', bc[1])] : [])] } });
     }
     if (slow?.test(u)) return; // never answers
+    if (/data\/road-ice/.test(u) && ice) return r.fulfill({ json: { at: NOW, wa: Object.fromEntries(WA.map((n) => [n, { at: NOW - ice * 36e5, p: 'Packed snow' }])) } });
     if (late) { let h = late * 7919; for (const c of u.includes('/data/') ? u.split('/data/')[1].split(/[/?.]/)[0] : new URL(u).hostname + new URL(u).pathname.split('/')[1]) h = (h * 31 + c.charCodeAt(0)) >>> 0; await new Promise((ok) => setTimeout(ok, ((h >>> 7) % 4) * 400)); } // the sources answer in another order
     if (/data\/mtcams/.test(u)) return r.fulfill({ json: { at: NOW, errors: [], pics: {}, resorts: [{ id: 'willamette', name: 'Willamette Pass Resort', lat: 43.5966, lon: -122.0336, page: 'https://example.com/', cams: [
       { n: 'Base Area', src: 'live video', play: 'https://www.youtube.com/embed/aaaaaaaaaaa?autoplay=1' }, { n: 'Old photo', src: 'photo', img: 'https://example.com/a.jpg', photoAt: NOW - 5 * 36e5 }] }] } });
@@ -65,7 +67,7 @@ async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut
     if (shut && /RoadAlerts\/FeatureServer\/2/.test(u)) { const [route, lat, lon] = shut; b = JSON.stringify({ features: [{ attributes: { HeadlineMessage: `${route} is closed by a slide (test).`, RoadClosedFlag: 1, Road: route, EventCategoryDescription: 'Closure', EventPriorityID: 1 }, geometry: { paths: [[[lon, lat], [lon + 0.01, lat]]] } }] }); }
     if (crew) {
       const [w, road, rule] = crew;
-      if (/oregon-roads/.test(u)) { const j = JSON.parse(b); for (const x of j.reports) Object.assign(x, { weather: w, pavement: road, chains: rule, updated: new Date(NOW - (crewAge || 2 / 3) * 36e5).toISOString() }); b = JSON.stringify(j); }
+      if (/oregon-roads/.test(u)) { const j = JSON.parse(b); for (const x of j.reports) Object.assign(x, { weather: w, pavement: road, chains: rule, updated: new Date(NOW - (crewAge || 2 / 3) * 36e5).toISOString(), ice: ice ? { at: NOW - ice * 36e5, p: 'Spots of Ice' } : undefined }); if (noSensors) j.stations = []; if (warm) for (const x of j.stations) { x.temp = warm; x.road = warm; x.updated = new Date(NOW - 6e5).toISOString(); } b = JSON.stringify(j); }
       if (/oregon-passes/.test(u)) { const j = JSON.parse(b); j.passes = []; b = JSON.stringify(j); }
       if (/TravelInfoMtPassReports/.test(u)) { const j = JSON.parse(b); for (const f of j.features) Object.assign(f.attributes, { Weather: w, RoadCondition: road, PublicMessage1: rule, PublicMessage2: rule }); b = JSON.stringify(j); }
     }
@@ -140,6 +142,11 @@ if (!REC && !ALL) {
       const f = await score(8, 9)(p, say); f.days.slice(1, 4).forEach((d) => { const n = num(/([\d.]+)″ snow/, d); if (n !== 12) say(`a day with 12 in of snow shows ${n}: ${d}`); });
       if (!/chains/i.test(f.sum)) say('the bottom line does not mention chains');
     });
+    // bare at midday, icy again by evening (24 of 27 times in Dec 2026): at least 3 within a day of ice while it is cold
+    for (const ice of [5, 30]) job(`bare road, ice ${ice} hours ago`, id, { mood: 'freeze', crew: ['Clear', 'Bare Pavement', 'No restrictions'], ice }, async (p, say) => {
+      const f = await score(ice === 5 ? 3 : 0, ice === 5 ? 4 : 2)(p, say), t = await p.evaluate(() => Object.fromEntries(['s-rate', 's-ice', 's-road'].map((k) => [k, document.getElementById(k)?.textContent || ''])));
+      for (const k of Object.keys(t)) if (/crews reported (spots of ice|packed snow) 5 h/i.test(t[k]) !== (ice === 5)) say(`${k} ${ice === 5 ? 'does not mention' : 'still mentions'} the ice: ${t[k].replace(/\s+/g, ' ').slice(0, 200)}`);
+    });
     job('calm, slush in places', id, { mood: 'calm', crew: ['Cloudy', 'Bare and wet with slush in places', 'No restrictions'] }, async (p, say) => { await score(3, 4)(p, say); });
     job('calm, compact snow', id, { mood: 'calm', crew: ['Cloudy', 'Compact snow and ice', 'Traction tires advised'] }, async (p, say) => { await score(6, 8)(p, say); });
     job('road closed', id, { mood: 'storm', crew: ['Snowing', 'Closed', 'Pass closed'] }, async (p, say) => { const f = await face(p); if (!/closed/i.test(f.sign + f.sum)) say('a closed pass is not shown as closed'); });
@@ -194,6 +201,9 @@ if (!REC && !ALL) {
   });
   job('mountain cameras: none at the beach', 'bellsbeach', { mood: 'calm' }, async (p, say) => { if (await p.evaluate(() => !document.getElementById('s-mtcams').hidden)) say('shows ski area cameras'); });
   // Jan 1 2027: "gained 2 in" from a sensor that had read 6 to 120 in all day, with no new water weighed
+  job('bare road, ice 5 hours ago, now 45°F', 'willamette', { mood: 'calm', crew: ['Clear', 'Bare Pavement', 'No restrictions'], ice: 5, warm: 45 }, async (p, say) => { const s = num(/^(\d+) ?\/10/, (await face(p)).sign); if (s == null || s > 2) say(`road rating is ${s}, should be 0 to 2`); });
+  // crews report rain with the air at freezing and no road sensor near: this crashed the rating until Jan 2 2027
+  job('rain at freezing, no road sensor', 'willamette', { mood: 'freeze', crew: ['Rain', 'Bare Pavement', 'No restrictions'], down: /observations/, noSensors: true }, async (p, say) => { const s = num(/^(\d+) ?\/10/, (await face(p)).sign); if (!(s >= 4)) say(`road rating is ${s}, should be at least 4`); });
   for (const jump of [true, 'earlier']) job(`snow sensor misreading${jump === true ? '' : ' earlier today'}`, 'willamette', { jump }, async (p, say) => {
     const t = await p.evaluate(() => ({ obs: document.querySelector('#s-obs')?.textContent || '', tile: document.querySelector('#s-tiles')?.textContent || '' })), d = num(/On the ground\s*([\d.]+) in/, t.obs), q = num(/· ([\d.]+)″ on the ground/, t.tile);
     if (!/depth sensor is misreading/.test(t.obs)) say('does not say the depth sensor is misreading'); if (d == null || d > 45 || q !== d) say(`shows ${d} in (tile ${q}) from a sensor that is misreading`); if (/gained [\d.]+ in of snow/.test(await p.evaluate(() => document.body.textContent))) say('quotes a gain from a sensor that is misreading');

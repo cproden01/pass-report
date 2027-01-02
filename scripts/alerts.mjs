@@ -23,7 +23,7 @@ const WATCH = [
 
 const noRep = (x) => (!x || /^\s*(no report|n\/a|none|unknown)\s*$/i.test(x) ? '' : x);
 // the site's own 0-10 scale (crew report part)
-const app = appRules(), score = (pave, rule) => app.segScore({ pavement: pave, chains: rule }, null).s;
+const app = appRules(), score = (x) => app.segScore({ pavement: x.pave, chains: x.rule, updated: x.at, ice: x.temp >= 38 ? null : x.lastIce }, null).s;
 const band = (s) => (s >= 10 ? 'closed' : s >= 6 ? 'bad' : s >= 3 ? 'fair' : 'good');
 const chainStep = (rule) => {
   rule = String(rule || '').toLowerCase();
@@ -32,7 +32,8 @@ const chainStep = (rule) => {
 const km = (a, b, c, d) => Math.hypot((a - c) * 111.2, (b - d) * 111.2 * Math.cos(a * Math.PI / 180));
 
 const roads = JSON.parse(readFileSync('site/data/oregon-roads.json', 'utf8'));
-let wsdot = null;
+let wsdot = null, waIce = {};
+try { waIce = JSON.parse(readFileSync('site/data/road-ice.json', 'utf8')).wa; } catch {}
 try {
   const r = await fetch('https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoMtPassReports/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json');
   if (r.ok) wsdot = await r.json();
@@ -55,18 +56,18 @@ for (const [label, src, hwy, name, place] of WATCH) {
         .sort((a, b) => km(r.lat, r.lon, a.lat, a.lon) - km(r.lat, r.lon, b.lat, b.lon))[0];
       // liquid water only: snow on a cold road makes a snowy road, not black ice (freezing fog does glaze)
       const wet = /wet|slush|breaking up|rain|drizzle|sleet|freezing|fog/i.test(`${r.pavement} ${r.weather}`);
-      x = { pave: noRep(r.pavement), rule: r.chains || '', weather: r.weather || '', temp: r.temp, roadT: st?.road ?? null,
+      x = { pave: noRep(r.pavement), rule: r.chains || '', weather: r.weather || '', temp: r.temp, at: r.updated, lastIce: r.ice, roadT: st?.road ?? null,
         ice: !!(st && st.road <= 32 && wet && !/ice|icy/i.test(r.pavement || '')) };
     }
   } else {
     const f = wsdot?.features?.find((y) => y.attributes.PassName === name);
     if (f) {
       const a = f.attributes, msgs = [a.PublicMessage1, a.PublicMessage2].filter((m) => m && !/^no restrictions/i.test(m));
-      x = { pave: a.RoadCondition || '', rule: msgs.sort((p, q) => chainStep(q) - chainStep(p))[0] || 'No restrictions', weather: a.Weather || '', temp: null, roadT: null, ice: false };
+      x = { pave: a.RoadCondition || '', rule: msgs.sort((p, q) => chainStep(q) - chainStep(p))[0] || 'No restrictions', weather: a.Weather || '', temp: null, at: a.DisplayDate, lastIce: waIce[name], roadT: null, ice: false };
     }
   }
   if (!x) continue;
-  x.s = score(x.pave, x.rule); x.band = band(x.s); x.step = chainStep(x.rule);
+  x.s = score(x); x.band = band(x.s); x.step = chainStep(x.rule);
   x.show = x.s >= 10 ? 10 : shared[SAME[label]]?.s ?? x.s;
   now[label] = { ...x, place };
 }

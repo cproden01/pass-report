@@ -64,11 +64,13 @@ if (now - lastMade > 55 * 60e3 && reps.length) {
       // as in the app's omHours and omWet: amounts are stamped at the end of their hour, and snow depth depends on temperature
       const hrs = d.time.slice(0, -1).map((s, i) => { const water = d.snowfall_water_equivalent[i + 1] || 0, temp = d.temperature_2m[i], snow = water * snowRatio(temp ?? 32), rain = Math.max(0, (d.precipitation[i + 1] || 0) - water);
         return { t: s * 1000, day: dkey(s * 1000), snow, rain, qpf: rain + water, temp, gust: d.wind_gusts_10m[i + 1], type: snow >= 0.02 ? (rain >= 0.01 ? 'mix' : 'snow') : rain >= 0.01 ? (temp <= 34 ? 'mix' : 'rain') : 'dry' }; });
-      const s0 = crew(r.pavement, r.chains);
-      for (const L of LEADS) { const s = predict(s0, r.chains, hrs, now + L * H, r.pavement); if (s != null) preds.push({ k: `${r.hwy}|${r.name}`, m: now, L, s, s0 }); }
+      // the site starts from its own rating now (with the bare-after-ice rule); "no change" starts from the crew report alone
+      const s0 = crew(r.pavement, r.chains), tNow = hrs.find((h) => h.t <= now && now < h.t + H)?.temp ?? null;
+      const s1 = app.iceLately(r.pavement, r.ice, new Date(r.updated).getTime(), tNow) ? Math.max(3, s0) : s0;
+      for (const L of LEADS) { const s = predict(s1, r.chains, hrs, now + L * H, r.pavement); if (s != null) preds.push({ k: `${r.hwy}|${r.name}`, m: now, L, s, s0 }); }
       // the day-by-day ratings for the next 3 days, once a day (early morning), aimed at midday
       if (makeDays) for (const D of [1, 2, 3]) {
-        const dr = dayRate(s0, r.pavement, hrs.filter((h) => h.day >= dkey(now - 24 * H)), dkey(now + D * 24 * H));
+        const dr = dayRate(s1, r.pavement, hrs.filter((h) => h.day >= dkey(now - 24 * H)), dkey(now + D * 24 * H));
         if (dr?.noon) dpreds.push({ k: `${r.hwy}|${r.name}`, m: now, D, t: dr.noon, s: dr.s, s0 });
       }
     });
@@ -77,7 +79,7 @@ if (now - lastMade > 55 * 60e3 && reps.length) {
 
 // 3. score predictions whose target time now has a crew report within 90 minutes of it
 // only predictions made with the current rules count: when the rules change, move this date, or the page grades retired ones
-const RULES_SINCE = Date.UTC(2026, 11, 29, 20, 30), DAYS_SINCE = Date.UTC(2027, 0, 2, 6);
+const RULES_SINCE = Date.UTC(2027, 0, 2, 7, 45), DAYS_SINCE = Date.UTC(2027, 0, 2, 6);
 const scored = load('scored.json', []);
 preds = preds.filter((p) => {
   const target = p.m + p.L * H;
