@@ -31,8 +31,10 @@ const MOODS = { // °C, mm an hour
   thaw: { temperature: two(-5, 7), snowfallAmount: two(12.7, 0, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: two(300, 3600), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
   freeze: { temperature: flat(-5), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } }, // after five days at 45°F
 };
+// it snowed until this hour and is dry and cold from now on, with a forecast that starts now (NWS drops the hours that are over)
+MOODS.over = Object.fromEntries(Object.entries(MOODS.freeze).map(([k, v]) => [k, Array.isArray(v) ? v.map((x, i) => ({ ...x, validTime: `${new Date(Math.floor(NOW / 36e5) * 36e5 + i * 216e5).toISOString().slice(0, 19)}+00:00/PT6H` })) : v]));
 const WA = ['Snoqualmie Pass I-90', 'Stevens Pass US 2', 'White Pass US 12'];
-async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut, late, ice, warm, noSensors } = {}) {
+async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut, late, ice, warm, noSensors, shared } = {}) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: phone ? { width: 375, height: 740 } : { width: 1300, height: 1000 }, isMobile: !!phone, hasTouch: !!phone });
   await c.addInitScript(() => localStorage.setItem('rw.safety', '1'));
   const p = await c.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message)); p.on('console', (m) => { if (/^code error/.test(m.text())) err.push(m.text()); });
@@ -53,6 +55,7 @@ async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut
     if (/data\/mtcams/.test(u)) return r.fulfill({ json: { at: NOW, errors: [], pics: {}, resorts: [{ id: 'willamette', name: 'Willamette Pass Resort', lat: 43.5966, lon: -122.0336, page: 'https://example.com/', cams: [
       { n: 'Base Area', src: 'live video', play: 'https://www.youtube.com/embed/aaaaaaaaaaa?autoplay=1' }, { n: 'Old photo', src: 'photo', img: 'https://example.com/a.jpg', photoAt: NOW - 5 * 36e5 }] }] } });
     if (/open-meteo\.com/.test(u) && !/geocoding|elevation\?/.test(u)) return r.fulfill({ json: modelAnswer(u, NOW / 1000, mood === 'freeze' ? 'calm' : mood) });
+    if (shared && /data\/ratings/.test(u)) return r.fulfill({ json: { at: NOW - 9 * 6e4, places: { [id]: shared } } });
     if (/data\/(ratings|om\/)/.test(u)) return r.fulfill({ status: 404, body: '' }); // work everything out here
     const key = data ? LIVE + u.split('/data/')[1].split('?')[0] : u;
     if (REC && !day.a[key]) { try { const x = await fetch(key, { headers: { 'User-Agent': 'PassReport (github.com/cproden01/pass-report)', Accept: r.request().headers().accept || '*/*' }, signal: AbortSignal.timeout(20000) }); if (x.ok) day.a[key] = { t: x.headers.get('content-type') || 'application/json', b: await x.text() }; } catch {} }
@@ -204,6 +207,13 @@ if (!REC && !ALL) {
   job('bare road, ice 5 hours ago, now 45°F', 'willamette', { mood: 'calm', crew: ['Clear', 'Bare Pavement', 'No restrictions'], ice: 5, warm: 45 }, async (p, say) => { const s = num(/^(\d+) ?\/10/, (await face(p)).sign); if (s == null || s > 2) say(`road rating is ${s}, should be 0 to 2`); });
   // crews report rain with the air at freezing and no road sensor near: this crashed the rating until Jan 2 2027
   job('rain at freezing, no road sensor', 'willamette', { mood: 'freeze', crew: ['Rain', 'Bare Pavement', 'No restrictions'], down: /observations/, noSensors: true }, async (p, say) => { const s = num(/^(\d+) ?\/10/, (await face(p)).sign); if (!(s >= 4)) say(`road rating is ${s}, should be at least 4`); });
+  // a road with no crew report: snow that just ended still counts, the sentence belongs to the shared number, and an estimate made
+  // before midnight is not used after it (Jan 2 2027: "4/10, mostly dry", and 2/10 on a day with 15 in of snow coming)
+  const noCrew = /oregon-(roads|passes)|usda\.gov/, est = { s: 5, est: true, base: 5, why: ['No crew report here (shared).'], text: 'Shared sentence about snow.', w: '', add: 0 };
+  const day1 = async (p) => { const f = await face(p); return { s: num(/^(\d+) ?\/10/, f.sign), rate: f.rate, drive: await p.evaluate(() => document.querySelector('#daydetail .drive')?.textContent || '') }; };
+  job('no crew report, snow just ended', 'willamette', { mood: 'over', down: noCrew }, async (p, say) => { const x = await day1(p); if (!(x.s >= 4) || !/in the last 6 hours/.test(x.rate)) say(`rated ${x.s}: ${x.rate.slice(0, 300)}`); });
+  job('no crew report, shared estimate', 'willamette', { mood: 'freeze', down: noCrew, shared: { ...est, until: NOW + 36e5 } }, async (p, say) => { const x = await day1(p); if (x.s !== 5 || !/Shared sentence/.test(x.drive)) say(`rated ${x.s} with "${x.drive.slice(0, 200)}"`); });
+  job('no crew report, estimate from before midnight', 'willamette', { mood: 'freeze', down: noCrew, shared: { ...est, until: NOW - 6e4 } }, async (p, say) => { const x = await day1(p); if (x.s === 5 || /Shared sentence/.test(x.drive)) say(`still uses it: ${x.s}, "${x.drive.slice(0, 200)}"`); });
   for (const jump of [true, 'earlier']) job(`snow sensor misreading${jump === true ? '' : ' earlier today'}`, 'willamette', { jump }, async (p, say) => {
     const t = await p.evaluate(() => ({ obs: document.querySelector('#s-obs')?.textContent || '', tile: document.querySelector('#s-tiles')?.textContent || '' })), d = num(/On the ground\s*([\d.]+) in/, t.obs), q = num(/· ([\d.]+)″ on the ground/, t.tile);
     if (!/depth sensor is misreading/.test(t.obs)) say('does not say the depth sensor is misreading'); if (d == null || d > 45 || q !== d) say(`shows ${d} in (tile ${q}) from a sensor that is misreading`); if (/gained [\d.]+ in of snow/.test(await p.evaluate(() => document.body.textContent))) say('quotes a gain from a sensor that is misreading');

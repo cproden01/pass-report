@@ -1234,8 +1234,8 @@ function theDays() {
 function dayRoad(d) {
   const today = d.i === 0, e = today && !F.road ? estToday() : dayScore(d), sc = today && F.score ? F.score : e;
   const shut = today && (F.road?.g === 4 || F.closureNearby || sc.s === 10);
-  const text = shut ? 'Closed until the crews say otherwise.' : today && F.road ? restToday(F.road, e) : e.text;
-  return { ...sc, text, g: shut ? 4 : e.s >= 6 ? 3 : e.s >= 2 ? 2 : 1 };
+  const text = shut ? 'Closed until the crews say otherwise.' : today && sc.est && sc.text ? sc.text : today && F.road ? restToday(F.road, e) : e.text;
+  return { ...sc, text, g: shut ? 4 : (sc.est ? sc.base ?? sc.s : e.s) >= 6 ? 3 : (sc.est ? sc.base ?? sc.s : e.s) >= 2 ? 2 : 1 };
 }
 // "mostly dry" can't follow a report of snow on the road: with little new snow, what is there now stays
 const restToday = (road, e) => (e.s >= 3 ? e.text
@@ -2201,7 +2201,7 @@ async function loadRates() {
   try { const d = await cached('rates', 60e3, () => getJSON(`data/ratings.json?t=${Math.floor(Date.now() / 60e3)}`)); if (d?.places) RATES = d; } catch {} // quiet: the rating is then worked out on this device
   return RATES;
 }
-const sharedRate = (id) => { const x = RATES && Date.now() - RATES.at < RATE_MAX ? RATES.places[id] : null; return x ? { ...x, at: RATES.at } : null; };
+const sharedRate = (id) => { const x = RATES && Date.now() - RATES.at < RATE_MAX ? RATES.places[id] : null; return x && !(x.until <= Date.now()) ? { ...x, at: RATES.at } : null; };
 function roadScore() {
   const sh = current && sharedRate(current.id), live = roadScore0();
   if (!sh) return live;
@@ -2209,14 +2209,21 @@ function roadScore() {
   if ((F.wsig != null && F.wsig !== sh.w) || (shut && sh.s < 10) || (sh.s === 10 && !shut && F.waOK) || (sh.why?.includes(SENSOR_LOST) && !missed('sensor'))) return live;
   // the shared number can be half an hour old: high black ice risk right now still counts
   if (sh.s < 3 && live && blackIce()?.lvl === 'High') return { s: 3, est: sh.est, base: live.base ?? sh.base, why: live.s === 3 ? live.why : [...(sh.why || []), 'Black ice risk is high (see the Black ice card): at least 3.'], at: sh.at };
-  return { s: sh.s, est: sh.est, base: live?.base ?? sh.base, why: live?.s === sh.s ? live.why : sh.why, at: sh.at };
+  const same = live?.s === sh.s;
+  return { s: sh.s, est: sh.est, base: live && (same || !sh.est) ? live.base : sh.base, why: same ? live.why : sh.why, text: same ? live.text : sh.text, at: sh.at };
 }
 // Today's rating with no crew report: the forecast, but never forgetting the snow that already fell. Fresh snow in the last
 // three days with the air still near freezing, or a snowpack with freezing nights, means the road may not be clear.
 function estToday() {
-  const d = F.hours?.length ? theDays()[0] : null; if (!d) return null;
+  const d0 = F.hours?.length ? theDays()[0] : null; if (!d0) return null;
   const sn = nearSnow();
-  const e = dayScore(d), T = tempNow(), cold = d.hi <= 36 || (T != null && T <= 34);
+  // hours that are over drop out of the forecast, but what fell in them is still on the road (until Jan 2 2027 a road went from
+  // "a little snow: 4" to "dry: 0" as the hour passed). Not if the sensor here measured nothing.
+  const none = F.obsNow && F.obsNow.wat < 0.05 && !(F.obsNow.dep >= 1), past = none ? [] : (F.past || []).filter((h) => h.t < d0.hs[0].t);
+  const s6 = snowIn(past.filter((h) => h.t >= Date.now() - 7 * 3600e3)), s24 = snowIn(past);
+  const d = { ...d0, snow: d0.snow + s6, prevSnow: d0.prevSnow + s24, prevWet: d0.prevWet || s24 >= 0.3 || past.reduce((a, h) => a + (h.rain || 0), 0) >= 0.1 };
+  const e = dayScore(d); if (s6 >= 0.1) e.why = [`${inch(s6)} in of snow fell here in the last 6 hours (model estimate), and it still counts.`, ...e.why];
+  const T = tempNow(), cold = d.hi <= 36 || (T != null && T <= 34);
   if (sn && cold && e.s < 4 && (sn.d72 >= 3 || sn.w72 >= 0.4)) return { s: 4, text: 'Snow from the last few days may still be on the road. Carry chains.', why: [`It snowed at the ${sn.name} sensor in the last 3 days${sn.d72 >= 3 ? ` (+${sn.d72} in)` : ''} and it is still near freezing, so snow or ice may still be on the road: at least 4.`] };
   if (sn && e.s < 2 && sn.depth >= 6 && d.lo <= 31) return { s: 2, text: 'Mostly dry, but melt from the snow on the ground can refreeze. Watch for black ice early and late.', why: [`${sn.depth} in of snow on the ground and below freezing at the coldest: melt can refreeze on the road: at least 2.`] };
   return e;
@@ -2245,7 +2252,7 @@ const SENSOR_LOST = 'The snow sensor couldn\'t be read, so new snow it may have 
 function roadScore0() {
   const r = F.road, why = [];
   const hrs = (F.hours || []).slice(0, 3);
-  let s = null, est = false; const tNow = tempNow();
+  let s = null, est = false, text; const tNow = tempNow();
   if (F.closureNearby) return { s: 10, why: [`Closure reported nearby: ${F.closureNearby.slice(0, 140)}`], est: false };
   // no DriveBC road report on this stretch says nothing about snow or ice (they only write one up when there is something), so use the forecast
   if (r && (r.pave || r.text) && !(r.src === 'DriveBC' && r.g !== 4)) {
@@ -2269,11 +2276,11 @@ function roadScore0() {
       if (!e) return null;
       est = true; why.length = 0;
       if (age < 72 * 3600e3 && old > e.s) why.push(`The last crew report is ${ago(r.at)}, so this is uncertain. It was ${old}, and the forecast alone gives ${e.s}: keeping the higher.`);
-      else { s = e.s; why.push(`The last crew report is ${ago(r.at)}, too old to use, so this is estimated from today's forecast.`, ...e.why); }
+      else { s = e.s; text = e.text; why.push(`The last crew report is ${ago(r.at)}, too old to use, so this is estimated from today's forecast.`, ...e.why); }
     }
   } else if (F.allHours?.length) {
     const e = estToday();
-    if (e) { s = e.s; est = true; why.push(F.oldRoad ? `The last crew report is from ${ago(F.oldRoad)}, too old to use, so this is estimated from today's forecast.` : roadLost() ? `Couldn't reach ${roadLost()} for the crew report, so this is estimated from today's forecast.` : 'No crew report here, so this is estimated from today\'s forecast.', ...e.why); }
+    if (e) { s = e.s; text = e.text; est = true; why.push(F.oldRoad ? `The last crew report is from ${ago(F.oldRoad)}, too old to use, so this is estimated from today's forecast.` : roadLost() ? `Couldn't reach ${roadLost()} for the crew report, so this is estimated from today's forecast.` : 'No crew report here, so this is estimated from today\'s forecast.', ...e.why); }
   }
   if (s == null) return null;
   const iced = r && !est ? bareIce() : null;
@@ -2299,7 +2306,7 @@ function roadScore0() {
   if (gust >= 45 && !why.some((w) => /^Gusts/.test(w))) { s += 1; why.push(`Gusts to ${Math.round(gust)} mph (blowing snow, poor visibility): +1.`); }
   if (s < 3 && iced) { s = 3; why.push(`${/bare/i.test(r.pave || '') ? 'Bare now' : r.pave ? `"${paveTxt(r.pave)}" now` : 'The latest report gives no road surface'}, but crews reported ${iceWas(iced)}${tNow != null ? ` and it is still ${Math.round(tNow)}°F` : ''}. Ice often comes back: at least 3.`); }
   if (s < 3 && blackIce()?.lvl === 'High') { s = 3; why.push('Black ice risk is high (see the Black ice card): at least 3.'); }
-  return { s: Math.max(0, Math.min(9, Math.round(s))), why, est, base };
+  return { s: Math.max(0, Math.min(9, Math.round(s))), why, est, base, text };
 }
 // Forecast-only estimate for a day (no DOT predicts road conditions ahead of time)
 function dayScore(d) {
@@ -3909,6 +3916,8 @@ function startSources(p) {
   P.meteo = omGet(p, 'meteo');
   P.meteo.then((d) => { roundSun(d); F.om = d; }).catch(() => {}); // quiet: miss('models') says so once everything has answered
 }
+// an estimate is for today's forecast, so the shared one ends at the place's midnight
+const dayEnds = () => { const d = theDays()[0]; return d ? d.hs.at(-1).t + 3600e3 : undefined; };
 // one place's rating worked out for everyone (only in the GitHub job)
 async function ratePlace(id) {
   const p = PRESETS.find((x) => x.id === id) || MTNS.find((x) => x.id === id);
@@ -3922,7 +3931,7 @@ async function ratePlace(id) {
   const need = [F.hours?.length, F.hoursSrc?.startsWith('NWS') || !(await P.point), !(p.tc || p.wsdot) || F.road, !inWA(p) || F.waOK, !inBC(p) || F.bcOK];
   if (!sc || need.some((x) => !x)) return { id, miss: need.map((x) => !!x) };
   const list = await crewReports(true), x = nearCrew(p, list);
-  return { id, s: sc.s, est: !!sc.est, base: sc.base, why: sc.why, w: F.wsig || '', t: tempNow(), add: x ? sc.s - segScore(x, tempNow()).s : 0 };
+  return { id, s: sc.s, est: !!sc.est, base: sc.base, why: sc.why, text: sc.text, until: sc.est ? dayEnds() : undefined, w: F.wsig || '', t: tempNow(), add: x ? sc.s - segScore(x, tempNow()).s : 0 };
 }
 if (RATE) { window.rateIds = [...PRESETS, ...MTNS].map((p) => p.id); window.omUrlsOf = () => Object.fromEntries([...PRESETS, ...MTNS].map((p) => [p.id, omUrls(p)])); window.ratePlace = ratePlace; }
 let shownAt = 0;

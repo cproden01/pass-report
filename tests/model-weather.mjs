@@ -6,7 +6,10 @@ export function modelAnswer(u, nowS, mood = 'mixed') {
   const T = Array.from({ length: (days + past) * 24 }, (_, i) => d0 + i * H), D = Array.from({ length: days + past }, (_, i) => d0 + i * 86400);
   const iso = (t, day) => (unix ? t : new Date((t + off) * 1000).toISOString().slice(0, day ? 10 : 16));
   const w = (k, t) => {
-    const thaw = mood === 'thaw', warm = thaw && t > nowS + 36 * H, s = Math.sin(t / H / 9), c = Math.sin(t / H / 3.8), wet = mood === 'calm' ? 0 : mood === 'storm' || thaw ? 0.03 : c > 0.3 ? +(c * 0.04).toFixed(3) : 0, temp = mood === 'calm' || warm ? 45 : mood === 'storm' || thaw ? 24 : +(30 + 6 * s).toFixed(1);
+    if (mood === 'over') return w0(k, t, t <= nowS ? 'storm' : 'dry24'); return w0(k, t, mood);
+  };
+  const w0 = (k, t, mood) => {
+    const thaw = mood === 'thaw', warm = thaw && t > nowS + 36 * H, s = Math.sin(t / H / 9), c = Math.sin(t / H / 3.8), wet = mood === 'calm' || mood === 'dry24' ? 0 : mood === 'storm' || thaw ? 0.03 : c > 0.3 ? +(c * 0.04).toFixed(3) : 0, temp = mood === 'dry24' ? 24 : mood === 'calm' || warm ? 45 : mood === 'storm' || thaw ? 24 : +(30 + 6 * s).toFixed(1);
     const hPa = +(/(\d+)hPa/.exec(k) || [])[1];
     if (hPa) return /^temp/.test(k) ? temp + (hPa - 850) / 12 : /^geo/.test(k) ? (1000 - hPa) * 33 : 20 + 5 * c;
     if (/^precipitation_prob/.test(k)) return wet ? 90 : 5;
