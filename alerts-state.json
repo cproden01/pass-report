@@ -1,5 +1,5 @@
 {
- "at": 1798877958261,
+ "at": 1798878025318,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -77,7 +77,7 @@
     "at": 1798864308780,
     "p": "Spots of Ice"
    },
-   "roadT": 26.6,
+   "roadT": 26.8,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -153,10 +153,10 @@
   "Government Camp (Mt Hood)": 1798680605407
  },
  "snow": {
-  "checked": 1798866683941,
+  "checked": 1798878025167,
   "Mt Bachelor (mid-mountain)": {
-   "at": 1798827892979,
-   "inches": 7
+   "at": 1798878025178,
+   "inches": 11
   },
   "Hoodoo / Santiam Pass": {
    "at": 1798838922429,
