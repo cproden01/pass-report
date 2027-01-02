@@ -1,27 +1,68 @@
 {
- "at": 1798871265702,
- "checks": 2403,
- "problems": [],
+ "at": 1798873502695,
+ "checks": 2388,
+ "problems": [
+  {
+   "place": "m-crystal-mountain",
+   "where": "cards disagree",
+   "what": "a day rated 4/10 says \"Mostly dry\""
+  },
+  {
+   "place": "m-palisades-tahoe",
+   "where": "cards disagree",
+   "what": "a day rated 4/10 says \"Mostly dry\""
+  },
+  {
+   "place": "m-heavenly",
+   "where": "cards disagree",
+   "what": "a day rated 4/10 says \"Mostly dry\""
+  },
+  {
+   "place": "m-snowbird",
+   "where": "cards disagree",
+   "what": "a day rated 2/10 says snow-covered road"
+  },
+  {
+   "place": "m-cypress-mountain",
+   "where": "cards disagree",
+   "what": "a day rated 4/10 says \"Mostly dry\""
+  },
+  {
+   "place": "m-grouse-mountain",
+   "where": "cards disagree",
+   "what": "a day rated 4/10 says \"Mostly dry\""
+  },
+  {
+   "place": "m-mt-seymour",
+   "where": "cards disagree",
+   "what": "a day rated 4/10 says \"Mostly dry\""
+  },
+  {
+   "place": "m-wolf-creek",
+   "where": "cards disagree",
+   "what": "a day rated 2/10 says snow-covered road"
+  }
+ ],
  "notes": [],
  "compared": [
   "willamette 2027-01-01: tile 0\", NWS 0.0\"",
-  "willamette 2027-01-02: tile 1.7\", NWS 1.7\"",
-  "willamette 2027-01-03: tile 6.4\", NWS 6.4\"",
+  "willamette 2027-01-02: tile 1.2\", NWS 1.2\"",
+  "willamette 2027-01-03: tile 6.9\", NWS 6.9\"",
   "willamette snow depth: app 33\", SNOTEL 109\" (the app says the sensor is misreading)",
   "hoodoo 2027-01-01: tile 0\", NWS 0.0\"",
-  "hoodoo 2027-01-02: tile 1.9\", NWS 1.9\"",
-  "hoodoo 2027-01-03: tile 6.9\", NWS 6.9\"",
+  "hoodoo 2027-01-02: tile 1.5\", NWS 1.5\"",
+  "hoodoo 2027-01-03: tile 9.4\", NWS 9.4\"",
   "hoodoo snow depth: app 40\", SNOTEL 40\"",
   "mthood 2027-01-01: tile 0\", NWS 0.0\"",
-  "mthood 2027-01-02: tile 1\", NWS 1.0\"",
-  "mthood 2027-01-03: tile 3.7\", NWS 3.7\"",
+  "mthood 2027-01-02: tile 0.9\", NWS 0.9\"",
+  "mthood 2027-01-03: tile 5\", NWS 5.0\"",
   "mthood snow depth: app 66\", SNOTEL 66\"",
   "snoqualmie 2027-01-01: tile 0\", NWS 0.0\"",
-  "snoqualmie 2027-01-02: tile 0.4\", NWS 0.4\"",
-  "snoqualmie 2027-01-03: tile 2.8\", NWS 2.8\"",
+  "snoqualmie 2027-01-02: tile 0.2\", NWS 0.2\"",
+  "snoqualmie 2027-01-03: tile 4.3\", NWS 4.3\"",
   "snoqualmie snow depth: app 49\", SNOTEL 49\"",
   "willamette rating: page 7, shared 7",
-  "cards compared with each other at 63 places, 0 with a contradiction",
+  "cards compared with each other at 63 places, 8 with a contradiction",
   "12 British Columbia places checked against DriveBC's own road reports and closures",
   "camera Central Base · The Summit at Snoqualmie (1 of 10): player open, no video seen yet",
   "camera Lodge · Mt Ashland (1 of 4): video plays",
