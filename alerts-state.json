@@ -1,5 +1,5 @@
 {
- "at": 1798873050386,
+ "at": 1798874312035,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
@@ -11,7 +11,7 @@
     "at": 1798863329370,
     "p": "Packed Snow"
    },
-   "roadT": 28,
+   "roadT": 27.9,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -77,7 +77,7 @@
     "at": 1798864308780,
     "p": "Spots of Ice"
    },
-   "roadT": 26.8,
+   "roadT": 26.6,
    "ice": false,
    "s": 6,
    "band": "bad",
