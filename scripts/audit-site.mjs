@@ -63,6 +63,7 @@ try {
   const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=44&longitude=-122&hourly=temperature_2m&forecast_days=1', { signal: AbortSignal.timeout(20000) });
   if (!r.ok) omLimited = `Open-Meteo answered ${r.status}${r.status === 429 ? ' (limit for this shared address)' : ''}: ${(await r.text()).slice(0, 90)}`;
 } catch (e) { omLimited = `Open-Meteo didn't answer: ${e.message}`; }
+const refused = new Map();
 if (omLimited) notes.push(`${omLimited}. Cards built on Open-Meteo weren't counted.`);
 const OM_TEXT = /Open-Meteo|model comparison|powder board|forecast by elevation|forecast models|backpacking forecast/;
 const b = await chromium.launch();
@@ -71,7 +72,8 @@ for (const pl of PLACES) {
   const p = await c.newPage(), errs = [];
   grids.set(p, []); p.on('response', (r) => { if (r.ok() && /\/gridpoints\/[A-Z]+\/\d+,\d+(\?|$)/.test(r.url())) grids.get(p).push({ u: r.url(), j: r.json().then((x) => x.properties).catch(() => null) }); });
   p.on('pageerror', (e) => errs.push(e.message));
-  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|favicon|images\.wsdot|radar\.weather\.gov/.test(m.text())) errs.push(m.text()); });
+  // a source that fails for a moment leaves out the header browsers want, which Chrome words as a CORS error: not a script error
+  p.on('console', (m) => { const x = /^Access to fetch at '(https:\/\/[^/']+)/.exec(m.text()); if (x) { if (!refused.has(x[1])) refused.set(x[1], new Set()); refused.get(x[1]).add(pl); return; } if (m.type() === 'error' && !/Failed to load resource|net::ERR|favicon|images\.wsdot|radar\.weather\.gov/.test(m.text())) errs.push(m.text()); });
   try {
     await p.goto(`${SITE}?audit=${Date.now()}#${pl}`, { waitUntil: 'load', timeout: 60000 });
     await p.waitForTimeout(15000);
@@ -233,6 +235,7 @@ await b.close();
 if (!compared.length) bad('all', 'audit', 'none of the accuracy comparisons ran: the audit needs fixing');
 const out = { at: Date.now(), checks, problems, notes, compared };
 writeFileSync(OUT, JSON.stringify(out, null, 1));
+for (const [host, at] of refused) if (at.size >= 3) bad('sources', 'refused', `${host} did not answer the page at ${[...at].join(', ')}`); else notes.push(`${host} did not answer for a moment at ${[...at].join(', ')}`);
 console.log(`audit: ${checks} checks, ${problems.length} problems`); problems.forEach((x) => console.log(' ✗', x.place, '|', x.where, '|', x.what)); notes.forEach((n) => console.log(' ·', n)); compared.forEach((n) => console.log(' =', n));
 if (problems.length && TOPIC) {
   const lines = problems.slice(0, 8).map((x) => `✗ ${x.place}, ${x.where}: ${x.what}`);
