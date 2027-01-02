@@ -1,13 +1,19 @@
 {
- "at": 1798839073440,
- "checks": 2181,
- "problems": [],
+ "at": 1798869620341,
+ "checks": 2404,
+ "problems": [
+  {
+   "place": "willamette",
+   "where": "snow · Snow on the ground",
+   "what": "app says 33\" at Cascade Summit, SNOTEL's latest reading is 109\""
+  }
+ ],
  "notes": [],
  "compared": [
   "willamette 2027-01-01: tile 0\", NWS 0.0\"",
   "willamette 2027-01-02: tile 1.7\", NWS 1.7\"",
   "willamette 2027-01-03: tile 6.4\", NWS 6.4\"",
-  "willamette snow depth: app 30\", SNOTEL 120\" (the app says the sensor is misreading)",
+  "willamette snow depth: app 33\", SNOTEL 109\"",
   "hoodoo 2027-01-01: tile 0\", NWS 0.0\"",
   "hoodoo 2027-01-02: tile 1.9\", NWS 1.9\"",
   "hoodoo 2027-01-03: tile 6.9\", NWS 6.9\"",
@@ -15,20 +21,20 @@
   "mthood 2027-01-01: tile 0\", NWS 0.0\"",
   "mthood 2027-01-02: tile 1\", NWS 1.0\"",
   "mthood 2027-01-03: tile 3.7\", NWS 3.7\"",
-  "mthood snow depth: app 67\", SNOTEL 66\"",
+  "mthood snow depth: app 67\", SNOTEL 67\"",
   "snoqualmie 2027-01-01: tile 0\", NWS 0.0\"",
   "snoqualmie 2027-01-02: tile 0.4\", NWS 0.4\"",
   "snoqualmie 2027-01-03: tile 2.8\", NWS 2.8\"",
-  "snoqualmie snow depth: app 50\", SNOTEL 50\"",
-  "willamette rating: page 7, shared 7",
+  "snoqualmie snow depth: app 49\", SNOTEL 49\"",
+  "willamette rating: page 8, shared 8",
   "cards compared with each other at 63 places, 0 with a contradiction",
   "12 British Columbia places checked against DriveBC's own road reports and closures",
-  "camera Central Base · The Summit at Snoqualmie (1 of 10): player open, no video seen yet",
   "camera Lodge · Mt Ashland (1 of 4): video plays",
+  "camera Central Base · The Summit at Snoqualmie (1 of 10): player open, no video seen yet",
   "camera Base Area · Willamette Pass Resort (1 of 2): player open, no video seen yet",
   "camera Central Top · The Summit at Snoqualmie (2 of 10): player open, no video seen yet",
   "camera Eagle Peak · Willamette Pass Resort (2 of 2): player open, no video seen yet",
   "camera West Base · The Summit at Snoqualmie (3 of 10): player open, no video seen yet",
-  "103 links checked, 0 dead"
+  "106 links checked, 0 dead"
  ]
 }
