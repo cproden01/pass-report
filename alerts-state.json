@@ -1,12 +1,12 @@
 {
- "at": 1798853372768,
+ "at": 1798856040918,
  "passes": {
   "Willamette Pass": {
    "pave": "Bare Pavement",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 40,
-   "roadT": 30.5,
+   "roadT": 30.7,
    "ice": false,
    "s": 1,
    "band": "good",
@@ -57,12 +57,12 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Clear, no precipitation",
    "temp": 30,
-   "roadT": 29.7,
+   "roadT": 30,
    "ice": false,
    "s": 6,
    "band": "bad",
    "step": 0,
-   "show": 10,
+   "show": 6,
    "place": "mthood"
   },
   "US 97 south of Bend": {
