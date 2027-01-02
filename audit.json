@@ -1,8 +1,10 @@
 {
- "at": 1798877255749,
- "checks": 2401,
+ "at": 1798878442502,
+ "checks": 2420,
  "problems": [],
- "notes": [],
+ "notes": [
+  "https://mapservices.weather.noaa.gov did not answer for a moment at hoodoo"
+ ],
  "compared": [
   "willamette 2027-01-02: tile 1.2\", NWS 1.2\"",
   "willamette 2027-01-03: tile 6.9\", NWS 6.9\"",
@@ -15,7 +17,7 @@
   "mthood 2027-01-02: tile 0.9\", NWS 0.9\"",
   "mthood 2027-01-03: tile 5\", NWS 5.0\"",
   "mthood 2027-01-04: tile 4.3\", NWS 4.3\"",
-  "mthood snow depth: app 66\", SNOTEL 66\"",
+  "mthood snow depth: app 66\", SNOTEL 67\"",
   "snoqualmie 2027-01-02: tile 0.2\", NWS 0.2\"",
   "snoqualmie 2027-01-03: tile 4.2\", NWS 4.2\"",
   "snoqualmie 2027-01-04: tile 7.9\", NWS 7.9\"",
@@ -23,8 +25,8 @@
   "willamette rating: page 7, shared 7",
   "cards compared with each other at 63 places, 0 with a contradiction",
   "12 British Columbia places checked against DriveBC's own road reports and closures",
-  "camera Lodge · Mt Ashland (1 of 4): video plays",
   "camera Central Base · The Summit at Snoqualmie (1 of 10): player open, no video seen yet",
+  "camera Lodge · Mt Ashland (1 of 4): video plays",
   "camera Base Area · Willamette Pass Resort (1 of 2): player open, no video seen yet",
   "camera Central Top · The Summit at Snoqualmie (2 of 10): player open, no video seen yet",
   "camera Eagle Peak · Willamette Pass Resort (2 of 2): player open, no video seen yet",
