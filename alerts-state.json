@@ -1,12 +1,17 @@
 {
- "at": 1798871159347,
+ "at": 1798873050386,
  "passes": {
   "Willamette Pass": {
    "pave": "Packed Snow",
    "rule": "Chains Required. Traction tires allowed in place of chains on vehicles under 10,000 GVW and not towing. Vehicles towing must use chains.",
    "weather": "Clear, no precipitation",
    "temp": 25,
-   "roadT": 28.4,
+   "at": "2027-01-01T20:15:29.37-08:00",
+   "lastIce": {
+    "at": 1798863329370,
+    "p": "Packed Snow"
+   },
+   "roadT": 28,
    "ice": false,
    "s": 7,
    "band": "bad",
@@ -19,6 +24,11 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Clear, no precipitation",
    "temp": 26,
+   "at": "2027-01-01T20:08:30.333-08:00",
+   "lastIce": {
+    "at": 1798862910333,
+    "p": "Packed Snow"
+   },
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -32,6 +42,11 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 23,
+   "at": "2027-01-01T20:24:25.847-08:00",
+   "lastIce": {
+    "at": 1798863865847,
+    "p": "Slush, Snow Pack Breaking Up"
+   },
    "roadT": null,
    "ice": false,
    "s": 5,
@@ -57,7 +72,12 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Clear, no precipitation",
    "temp": 26,
-   "roadT": 27.5,
+   "at": "2027-01-01T20:31:48.78-08:00",
+   "lastIce": {
+    "at": 1798864308780,
+    "p": "Spots of Ice"
+   },
+   "roadT": 26.8,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -82,6 +102,7 @@
    "rule": "No restrictions",
    "weather": "Partly cloudy",
    "temp": null,
+   "at": null,
    "roadT": null,
    "ice": false,
    "s": 1,
@@ -95,6 +116,11 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 26,
+   "at": "2027-01-01T20:24:14.36-08:00",
+   "lastIce": {
+    "at": 1798863854360,
+    "p": "Spots of Ice"
+   },
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -108,6 +134,11 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Clear, no precipitation",
    "temp": 28,
+   "at": "2027-01-01T20:37:54.02-08:00",
+   "lastIce": {
+    "at": 1798864674020,
+    "p": "Spots of Ice"
+   },
    "roadT": null,
    "ice": false,
    "s": 6,
