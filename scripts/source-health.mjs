@@ -82,10 +82,11 @@ for (const r of results) {
   if (s.fails >= 2 && !s.sent) { pushes.push(`✗ ${r.name} isn't working (${r.why}). Affects: ${r.feeds}.`); downNow.push(s); }
   st[r.name] = s; r.since = s.since; r.fails = s.fails;
 }
+const hour = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' }).format(Date.now()), night = hour >= 21 || hour < 7; // at night, without a sound
 if (pushes.length && TOPIC) {
   try {
     const res = await fetch(`https://ntfy.sh/${encodeURIComponent(TOPIC)}`, { method: 'POST', body: pushes.join('\n'),
-      headers: { Title: 'Pass Report: data source', Tags: pushes.some((p) => p.startsWith('✗')) ? 'warning' : 'white_check_mark', Click: APP } });
+      headers: { Title: 'Pass Report: data source', Priority: night ? '2' : '3', Tags: pushes.some((p) => p.startsWith('✗')) ? 'warning' : 'white_check_mark', Click: APP } });
     if (res.ok) downNow.forEach((s) => { s.sent = now; }); // otherwise it tries again next run
   } catch (e) { console.log('ntfy failed', e.message); }
 }

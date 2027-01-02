@@ -1,7 +1,7 @@
 // the site served from this folder, and a browser to open it in (used by the jobs that run the app itself)
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 
 const TYPES = { js: 'text/javascript', css: 'text/css', html: 'text/html', json: 'application/json', svg: 'image/svg+xml', png: 'image/png' };
 export async function serve(SITE = new URL('../site/', import.meta.url)) {
@@ -12,4 +12,5 @@ export async function serve(SITE = new URL('../site/', import.meta.url)) {
   await new Promise((ok) => srv.once('listening', ok));
   return { home: `http://127.0.0.1:${srv.address().port}/`, close: () => srv.close() };
 }
-export const chrome = () => chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });
+// BROWSER=webkit: the engine Safari is built on (iPhone, iPad and Mac)
+export const chrome = () => process.env.BROWSER === 'webkit' ? webkit.launch() : chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });

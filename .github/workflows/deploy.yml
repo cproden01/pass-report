@@ -38,10 +38,18 @@ jobs:
         run: |
           good=$(cat history/gate.txt 2>/dev/null || true)
           if [ "$good" = "$GITHUB_SHA" ]; then echo "this version passed before"; exit 0; fi
-          full() { node scripts/rules.mjs && node scripts/gate.mjs && node scripts/gate.mjs --places; }
+          # two at a time: the known answers in Chrome and in Safari's engine, then every place on bad days, then the clock changing
+          npx playwright-core install --with-deps webkit >/dev/null 2>&1 || echo "::warning::Safari's engine could not be installed, so it was not tested"
+          safari() { ls ~/.cache/ms-playwright 2>/dev/null | grep -q webkit || return 0; BROWSER=webkit node scripts/gate.mjs "$@"; }
+          both() { local a b; eval "$1" & a=$!; eval "$2" & b=$!; wait $a; a=$?; wait $b; b=$?; [ $a = 0 ] && [ $b = 0 ]; }
+          full() {
+            node scripts/rules.mjs && both "node scripts/gate.mjs" "safari" \
+              && both "node scripts/gate.mjs --places 1/2" "node scripts/gate.mjs --places 2/2" \
+              && both "node scripts/gate.mjs --clock 1/2" "node scripts/gate.mjs --clock 2/2"
+          }
           if full || full; then echo "$GITHUB_SHA" > history/gate.txt; exit 0; fi
           echo "::error::The new version failed the gate, so it is not going live"
-          if [ -n "$NTFY_TOPIC" ]; then curl -s -m 10 -H "Title: Pass Report: new version held back" -d "It failed its tests. The last good version stays up with fresh data." "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || true; fi
+          if [ -n "$NTFY_TOPIC" ]; then h=$(TZ=America/Los_Angeles date +%-H); p=3; if [ "$h" -ge 21 ] || [ "$h" -lt 7 ]; then p=2; fi; curl -s -m 10 -H "Priority: $p" -H "Title: Pass Report: new version held back" -d "It failed its tests. The last good version stays up with fresh data." "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || true; fi
           [ -n "$good" ] || exit 1
           git fetch -q --depth=1 origin "$good" && git checkout -q "$good" -- site scripts
         env:

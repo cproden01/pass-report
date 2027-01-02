@@ -333,7 +333,7 @@ window.Pass3D = function Pass3D(A) {
       m.on('moveend', () => { if (S.ready) { away(); drawLifts(); if (S.mode === 'total' && !S.days) deepMap(); } }); m.on('rotate', () => { $('m3needle').style.transform = `rotate(${-m.getBearing()}deg)`; });
       for (const e of ['mousedown', 'touchstart', 'wheel']) m.on(e, () => orbit(false));
       m.on('mousemove', (e) => { S.probe = e.point; }); m.on('click', (e) => { if (S.pin) { S.pin = false; m.getCanvas().style.cursor = ''; const { lat, lng } = e.lngLat; A.go({ id: `@${lat.toFixed(4)},${lng.toFixed(4)}`, name: 'Dropped pin', sub: `${lat.toFixed(3)}, ${lng.toFixed(3)}`, lat: +lat.toFixed(4), lon: +lng.toFixed(4) }); return; } S.probe = e.point; });
-      new ResizeObserver(() => { if (A.on()) { m.resize(); chart(); } }).observe($('m3stage'));
+      new ResizeObserver(() => requestAnimationFrame(() => { if (A.on()) { m.resize(); chart(); } })).observe($('m3stage'));
     } catch (e) { S.map = null; msg("This device or browser can't draw 3D maps (WebGL is off)."); console.warn(e); }
     starting = false; if (A.place() !== p) open();
   }

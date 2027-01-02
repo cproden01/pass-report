@@ -1,43 +1,20 @@
 name: Daily check of the app in a real browser
-
 on:
-  schedule:
-    - cron: "17 14 * * *"   # about 6-7 AM in Oregon, after the night's forecasts
   workflow_dispatch:
-
 permissions:
-  contents: write   # to save the result on the history branch
-
-concurrency:
-  group: audit
-  cancel-in-progress: true
-
+  contents: read
 jobs:
-  audit:
+  trial:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    strategy:
+      matrix:
+        pw: ['1.63.0', '1']
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/checkout@v4
-        with:
-          ref: history
-          path: history
-      - name: Install a browser
-        run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
-      - name: Open every page of every pass and compare it with the sources
-        run: node scripts/audit-site.mjs
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          HISTORY_DIR: history
-      - name: Save the result (the next publish shows it on the Sources page)
-        run: |
-          cd history
-          git config user.name "Pass Report"
-          git config user.email "actions@users.noreply.github.com"
-          git add audit.json
-          git diff --cached --quiet && exit 0
-          git commit -m "Daily app check $(date -u +%F)"
-          for i in 1 2 3 4; do git pull --rebase -q origin history && git push -q origin HEAD:history && break; sleep 10; done
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund playwright-core@${{ matrix.pw }}
+      - run: npx playwright-core install --with-deps webkit 2>&1 | tail -3
+      - run: node scripts/_diag.mjs

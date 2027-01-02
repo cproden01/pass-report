@@ -1012,3 +1012,5 @@ body[data-view=map3d].m3full .side{display:none}body[data-view=map3d].m3full .ap
 .shr .ht{font-weight:700;font-size:13px;white-space:nowrap}.shr .sbit{font-size:12px;font-weight:700;color:light-dark(#2f6fdf,#7fb0ff)}.shr .cchip{padding:1px 6px;font-size:11px}
 .shr[aria-pressed=true]{border-color:light-dark(#2e8b57,#58c28b)}
 .cdet p{margin:0 0 8px}
+/* a long choice stays inside its box (in Safari it stuck out and let the whole page slide sideways) */
+select { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

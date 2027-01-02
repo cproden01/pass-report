@@ -1,10 +1,14 @@
 // Made-up Open-Meteo answers for any request the app sends. mood: 'mixed' (waves of snow), 'calm' (45°F, dry) or 'storm' (24°F, 0.03 in of water an hour, all snow)
 const H = 3600;
+// the time zone of a spot in the site's list, and its offset at a moment (both daylight saving changes included)
+const zone = (la, lo) => (la > 49 && lo < -116 ? 'America/Vancouver' : lo > -115 || (la > 42 && la < 45.5 && lo > -117) ? 'America/Denver' : 'America/Los_Angeles');
+const offset = (tz, s) => { const d = new Date(Math.floor(s / 60) * 60e3), p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(d).map((x) => [x.type, +x.value])); return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - d) / 1000; };
 export function modelAnswer(u, nowS, mood = 'mixed') {
-  const x = new URL(u), q = x.searchParams, g = (k) => (q.get(k) || '').split(',').filter(Boolean), off = -8 * H, unix = q.get('timeformat') === 'unixtime';
-  const past = +(q.get('past_days') || 0), days = +(q.get('forecast_days') || 7), d0 = Math.floor((nowS + off) / 86400) * 86400 - off - past * 86400;
-  const T = Array.from({ length: (days + past) * 24 }, (_, i) => d0 + i * H), D = Array.from({ length: days + past }, (_, i) => d0 + i * 86400);
-  const iso = (t, day) => (unix ? t : new Date((t + off) * 1000).toISOString().slice(0, day ? 10 : 16));
+  const x = new URL(u), q = x.searchParams, g = (k) => (q.get(k) || '').split(',').filter(Boolean), tz = zone(parseFloat(q.get('latitude')), parseFloat(q.get('longitude'))), off = offset(tz, nowS), unix = q.get('timeformat') === 'unixtime';
+  const past = +(q.get('past_days') || 0), days = +(q.get('forecast_days') || 7), dayN = Math.floor((nowS + off) / 86400) - past;
+  const midnight = (i) => { const x = (dayN + i) * 86400; let t = x - off; t = x - offset(tz, t); return t; }, d0 = midnight(0), d1 = midnight(days + past); // local midnights: a day can have 23 or 25 hours
+  const T = Array.from({ length: (d1 - d0) / H }, (_, i) => d0 + i * H), D = Array.from({ length: days + past }, (_, i) => midnight(i));
+  const iso = (t, day) => (unix ? t : new Date((t + offset(tz, t)) * 1000).toISOString().slice(0, day ? 10 : 16));
   const w = (k, t) => {
     if (mood === 'over') return w0(k, t, t <= nowS ? 'storm' : 'dry24'); return w0(k, t, mood);
   };
@@ -24,7 +28,7 @@ export function modelAnswer(u, nowS, mood = 'mixed') {
   };
   const one = () => {
     const ms = g('models'), names = /ensemble/.test(x.host) ? ['ncep_gefs_seamless', 'ecmwf_ifs025_ensemble'].flatMap((m) => ['', '_member01', '_member02', '_member03'].map((z) => `${z}_${m}`)) : ms.length > 1 ? ms.map((m) => `_${m}`) : [''];
-    const o = { latitude: 44, longitude: -122, elevation: 1500, utc_offset_seconds: off, timezone: 'America/Los_Angeles', hourly_units: { freezing_level_height: 'ft' }, hourly: { time: T.map((t) => iso(t)) } };
+    const o = { latitude: 44, longitude: -122, elevation: 1500, utc_offset_seconds: off, timezone: tz, hourly_units: { freezing_level_height: 'ft' }, hourly: { time: T.map((t) => iso(t)) } };
     for (const k of g('hourly')) for (const n of names) o.hourly[k + n] = T.map((t) => w(k, t));
     if (g('daily').length) { o.daily = { time: D.map((t) => iso(t, 1)) }; for (const k of g('daily')) for (const n of names) o.daily[k + n] = D.map((t) => (/sunrise/.test(k) ? t + 7.8 * H : /sunset/.test(k) ? t + 16.5 * H : /daylight/.test(k) ? 31000 : w(k, t + 12 * H))); }
     if (g('current').length) { o.current = { time: nowS }; for (const k of g('current')) o.current[k] = w(k, nowS); }
