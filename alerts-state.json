@@ -1,5 +1,5 @@
 {
- "at": 1798847702074,
+ "at": 1798849433091,
  "passes": {
   "Willamette Pass": {
    "pave": "Bare Pavement",
@@ -28,14 +28,14 @@
    "place": "willamette"
   },
   "Santiam Pass (Hoodoo)": {
-   "pave": "Slush, Snow Pack Breaking Up",
+   "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Clear, no precipitation",
-   "temp": 28,
+   "weather": "Overcast",
+   "temp": 26,
    "roadT": null,
    "ice": false,
-   "s": 5,
-   "band": "fair",
+   "s": 6,
+   "band": "bad",
    "step": 0,
    "show": 6,
    "place": "hoodoo"
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Clear, no precipitation",
    "temp": 30,
-   "roadT": 32.4,
+   "roadT": 31.1,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -87,20 +87,20 @@
    "s": 1,
    "band": "good",
    "step": 0,
-   "show": 2,
+   "show": 3,
    "place": "snoqualmie"
   },
   "Santiam Junction (OR 22 / OR 126, toward Hoodoo)": {
-   "pave": "Slush, Snow Pack Breaking Up",
+   "pave": "Spots of Ice",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Clear, no precipitation",
-   "temp": 32,
+   "weather": "Overcast",
+   "temp": 31,
    "roadT": null,
    "ice": false,
-   "s": 5,
-   "band": "fair",
+   "s": 6,
+   "band": "bad",
    "step": 0,
-   "show": 5,
+   "show": 6,
    "place": "hoodoo"
   },
   "Tombstone Pass (US 20)": {
