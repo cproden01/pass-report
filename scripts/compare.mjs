@@ -14,7 +14,7 @@ import { modelAnswer } from '../tests/model-weather.mjs';
 
 const [cmd, A, B, SITE, PART = '1/1', DOWN = ''] = process.argv.slice(2), t0 = Date.now();
 const BROKEN = /\bNaN\b|\bundefined\b|\[object |\bInfinity\b|null ?°|\bnull in\b|Invalid Date/;
-const DOWNS = { nws: /api\.weather\.gov\/(points|gridpoints)/, alerts: /weather\.gov\/alerts/, odot: /oregon-(roads|passes)/, wsdot: /data\.wsdot/, bc: /open511|bc-roads/, om: /open-meteo|data\/om/, snotel: /usda\.gov/, avy: /avalanche/, tides: /tidesandcurrents/ };
+const DOWNS = { nws: /api\.weather\.gov\/(points|gridpoints)/, alerts: /weather\.gov\/alerts|weather-alerts\/items/, odot: /oregon-(roads|passes)/, wsdot: /data\.wsdot/, bc: /open511|bc-roads/, om: /open-meteo|data\/om/, snotel: /usda\.gov/, avy: /avalanche/, tides: /tidesandcurrents/ };
 
 if (cmd === 'diff') {
   const a = JSON.parse(readFileSync(A)), b = JSON.parse(readFileSync(B)), by = new Map(); let n = 0, same = 0;
@@ -36,7 +36,7 @@ const slowBy = (id, u) => { let h = +process.env.SHUFFLE * 7919; for (const c of
 const VIEWS = ['road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'sources', 'today'], cards = {}, bad = {};
 async function one(id) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: { width: 1300, height: 1000 } }); await c.addInitScript(() => localStorage.setItem('rw.safety', '1'));
-  const p = await c.newPage(), er = []; p.on('pageerror', (e) => er.push(`script error: ${e.message}`)); await p.clock.setFixedTime(day.now);
+  const p = await c.newPage(), er = []; p.on('pageerror', (e) => er.push(`script error: ${e.message}`)); p.on('console', (m) => { if (/^code error/.test(m.text())) er.push(m.text()); }); await p.clock.setFixedTime(day.now);
   await p.route(/.*/, async (r) => {
     const u = r.request().url(), own = u.startsWith(home), type = r.request().resourceType(), data = own && /\/data\/(ratings|bc-roads|mtcams|oregon-roads|oregon-passes|ski|health|road-verify|verify|om\/|snow-depth)/.test(u);
     if (own && !data) return r.continue(); if (['image', 'font', 'media'].includes(type) || r.request().method() !== 'GET') return r.abort(); if (down?.test(u)) return r.abort();

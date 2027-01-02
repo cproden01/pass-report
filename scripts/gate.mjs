@@ -5,13 +5,16 @@
 // card stuck on "Loading".
 //   node scripts/gate.mjs            check
 //   node scripts/gate.mjs --record   record a new day (needs internet)
+//   node scripts/gate.mjs --places [1/3]   every place in a dry spell, a storm, a thaw and with old crew reports, then with each
+//                                          source down (tests/places.json.gz, from compare.mjs record). 1/3: the first third of it
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { serve, chrome } from './local-site.mjs';
 import { cardsAgree } from './consistency.mjs';
 import { modelAnswer } from '../tests/model-weather.mjs';
 
-const DAY = new URL('../tests/day.json.gz', import.meta.url), REC = process.argv.includes('--record');
+const ALL = process.argv.includes('--places'), PART = (/^\d+\/\d+$/.exec(process.argv.at(-1)) || ['1/1'])[0].split('/').map(Number);
+const DAY = new URL(ALL ? '../tests/places.json.gz' : '../tests/day.json.gz', import.meta.url), REC = process.argv.includes('--record');
 const PLACES = ['willamette', 'snoqualmie', 'bellsbeach', 'm-whistler-blackcomb'], VIEWS = ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'sources'];
 const BROKEN = /\bNaN\b|\bundefined\b|\[object |\bInfinity\b|null ?°|\bnull in\b|Invalid Date/;
 const day = REC ? { now: Date.now(), a: {} } : JSON.parse(gunzipSync(readFileSync(DAY))), NOW = day.now;
@@ -21,15 +24,17 @@ const LIVE = 'https://cproden01.github.io/pass-report/data/';
 
 // one NWS value for every hour of the forecast, in the units NWS uses
 const flat = (v, sum) => Array.from({ length: 32 }, (_, i) => ({ validTime: `${new Date(Math.floor(NOW / 216e5) * 216e5 + (i - 1) * 216e5).toISOString().slice(0, 19)}+00:00/PT6H`, value: sum ? v * 6 : v }));
+const two = (a, b, sum) => flat(0).map((x, i) => ({ ...x, value: (i < 7 ? a : b) * (sum ? 6 : 1) })); // a for the first day and a half, then b
 const MOODS = { // °C, mm an hour
   calm: { temperature: flat(7.2), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(2750), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } },
   storm: { temperature: flat(-5), snowfallAmount: flat(12.7, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
+  thaw: { temperature: two(-5, 7), snowfallAmount: two(12.7, 0, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: two(300, 3600), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
   freeze: { temperature: flat(-5), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } }, // after five days at 45°F
 };
-async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut } = {}) {
+async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut, late } = {}) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: phone ? { width: 375, height: 740 } : { width: 1300, height: 1000 }, isMobile: !!phone, hasTouch: !!phone });
   await c.addInitScript(() => localStorage.setItem('rw.safety', '1'));
-  const p = await c.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message));
+  const p = await c.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message)); p.on('console', (m) => { if (/^code error/.test(m.text())) err.push(m.text()); });
   await p.clock.setFixedTime(NOW);
   await p.route(/.*/, async (r) => {
     const u = r.request().url(), own = u.startsWith(home), type = r.request().resourceType();
@@ -42,6 +47,7 @@ async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut
       return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { at: NOW - 20 * 6e4, events: [ev('ROAD_CONDITION', bc[0], 'ALL_LANES_OPEN'), ...(bc[1] ? [ev('INCIDENT', 'Vehicle incident. Road closure', bc[1])] : [])] } });
     }
     if (slow?.test(u)) return; // never answers
+    if (late) { let h = late * 7919; for (const c of u.includes('/data/') ? u.split('/data/')[1].split(/[/?.]/)[0] : new URL(u).hostname + new URL(u).pathname.split('/')[1]) h = (h * 31 + c.charCodeAt(0)) >>> 0; await new Promise((ok) => setTimeout(ok, ((h >>> 7) % 4) * 400)); } // the sources answer in another order
     if (/data\/mtcams/.test(u)) return r.fulfill({ json: { at: NOW, errors: [], pics: {}, resorts: [{ id: 'willamette', name: 'Willamette Pass Resort', lat: 43.5966, lon: -122.0336, page: 'https://example.com/', cams: [
       { n: 'Base Area', src: 'live video', play: 'https://www.youtube.com/embed/aaaaaaaaaaa?autoplay=1' }, { n: 'Old photo', src: 'photo', img: 'https://example.com/a.jpg', photoAt: NOW - 5 * 36e5 }] }] } });
     if (/open-meteo\.com/.test(u) && !/geocoding|elevation\?/.test(u)) return r.fulfill({ json: modelAnswer(u, NOW / 1000, mood === 'freeze' ? 'calm' : mood) });
@@ -81,8 +87,43 @@ const jobs = [], job = (name, id, o, check) => jobs.push(async () => {
     x.err.forEach((e) => say(`script error: ${e}`));
   } catch (e) { say(e.message.slice(0, 160)); } finally { await x?.done(); }
 });
+// 0. every place, on bad days and with each source down
+if (ALL) {
+  const q = await (await browser.newContext({ serviceWorkers: 'block' })).newPage(); await q.goto(`${home}?rate=1`); await q.waitForFunction(() => window.rateIds, null, { timeout: 20000 });
+  const ids = await q.evaluate(() => window.rateIds); await q.close();
+  const DAYS = {
+    'dry spell': [{ mood: 'calm', crew: ['Clear', 'Bare and dry', 'No restrictions'] }, (f, say, s) => { f.days.forEach((d) => { if (/″ snow/.test(d)) say(`a dry day shows snow: ${d}`); }); if (s > 4 && !/DriveBC crews/.test(f.sign)) say(`road rating is ${s} on a dry spell`); }],
+    storm: [{ mood: 'storm', crew: ['Snowing', 'Packed snow', 'Chains required'] }, (f, say, s) => { if (s == null || s < 5) say(`road rating is ${s} in a storm`); if (/^Bottom line (Good|Nothing bad)/i.test(f.sum)) say(`the headline sounds good in a storm: ${f.sum.slice(0, 90)}`); f.days.slice(1, 4).forEach((d) => { if (!/″ snow/.test(d)) say(`a storm day shows no snow: ${d}`); }); }],
+    thaw: [{ mood: 'thaw', crew: ['Snowing', 'Packed snow', 'Chains required'] }, (f, say, s) => { if (s == null || s < 5) say(`road rating is ${s} before a thaw`); f.days.slice(3, 6).forEach((d) => { if (/″ snow/.test(d)) say(`a 45°F day shows snow: ${d}`); }); }],
+    'old crew report': [{ mood: 'calm', crew: ['Cloudy', 'Packed snow', 'Chains required'], crewAge: 120 }, (f, say) => { if (/TripCheck|ODOT crews/.test(f.sign) && /chains required/i.test(f.sign)) say(`a five-day-old chain rule leads the page: ${f.sign.slice(0, 120)}`); }],
+  };
+  for (const [name, [o, test]] of Object.entries(DAYS)) for (const id of ids) job(name, id, o, async (p, say) => { const f = await face(p); test(f, say, num(/^(\d+) ?\/10/, f.sign)); });
+  // the order the sources answer in may not change a word (Jan 2 2027: the temperature by elevation and the snow conditions did)
+  const words = (p) => p.evaluate(() => Object.fromEntries([document.querySelector('#sign'), ...document.querySelectorAll('main section.card')].filter((x) => x && !/^s-(map|fresh|radar)$/.test(x.id) && !x.closest('[data-v="coast"]')).map((x) => [x.id, x.hidden ? '' : x.textContent.replace(/\s+/g, ' ')])));
+  for (const id of ['willamette', 'snoqualmie', 'm-donner-pass', 'm-whistler-blackcomb', 'hoodoo', 'm-mt-baker-ski-area']) for (const late of [1, 4]) job('sources answer in another order', id, {}, async (p, say) => {
+    await p.waitForTimeout(1500); const a = await words(p), y = await open(id, { late }); try { await y.p.waitForTimeout(3000); const b = await words(y.p);
+      for (const k of Object.keys(a)) if (a[k] !== b[k]) { let i = 0; while (a[k][i] === b[k][i]) i++; say(`${k} changes: "${a[k].slice(Math.max(0, i - 30), i + 50)}" or "${b[k].slice(Math.max(0, i - 30), i + 50)}"`); } } finally { await y.done(); }
+  });
+  // a source that is down has to be named, and nothing may read as good news about it
+  const LOST = [
+    ['weather alerts', /weather\.gov\/alerts|weather-alerts\/items/, ['willamette', 'snoqualmie', 'm-mammoth-mountain', 'm-whistler-blackcomb'], /Couldn't check.*?weather alerts/i, /None right now for this spot|No Environment Canada alerts/],
+    ['the Weather Service', /api\.weather\.gov/, ['willamette', 'hoodoo', 'm-mammoth-mountain'], /Couldn't check.*?(National Weather Service|weather alerts)/i, /only covers the United States|No Environment Canada alerts|None right now for this spot/],
+    ['ODOT', /oregon-(roads|passes)/, ['willamette', 'mthood', 'm-mt-bachelor'], /Couldn't check.*?ODOT/i, /No crew report here|No pass report wired|No DOT cameras? (found )?near/],
+    ['WSDOT', /data\.wsdot/, ['snoqualmie', 'm-stevens-pass', 'm-white-pass'], /Couldn't check.*?WSDOT/i, /No crew report here|No pass report wired|No DOT cameras? (found )?near/],
+    ['DriveBC', /open511|bc-roads/, ['m-whistler-blackcomb'], /Couldn't check.*?DriveBC/i, /No crew report here|No pass report wired|No closures reported/],
+    ['the forecast', /open-meteo|data\/om|weather\.gov/, ['willamette', 'm-whistler-blackcomb'], /Couldn't check.*?hourly forecast/i, /No rain or snow forecast, next|0″ in 48 h|No big change/],
+    ['the avalanche centers', /avalanche/, ['snoqualmie', 'm-whistler-blackcomb'], /Also not read.*?avalanche forecast/i, /No forecast here|No avalanche center forecasts this spot/],
+    ['the snow sensor', /usda\.gov/, ['willamette', 'hoodoo'], /Also not read.*?snow sensor/i, /No measured snow/],
+  ];
+  for (const [name, down, at, named, good] of LOST) for (const id of at.filter((x) => ids.includes(x) || fails.push(`${name}: there is no place "${x}"`) < 0)) job(`${name} down`, id, { down }, async (p, say) => {
+    const t = await p.evaluate(() => Object.fromEntries(['sign', 's-sum', 's-tiles', 's-alerts', 's-road', 's-cams', 's-cam1', 's-avy', 's-fcst', 's-obs'].map((k) => [k, (document.getElementById(k)?.textContent || '').replace(/\s+/g, ' ')])));
+    if (!named.test(t['s-sum'])) say(`the bottom line doesn't say it couldn't be checked: ${t['s-sum'].slice(0, 160)}`);
+    if (/^Bottom line ?Good\. Normal/.test(t['s-sum']) && !/avalanche|snow sensor/.test(name)) say('the headline says "Good"');
+    for (const [k, x] of Object.entries(t)) { const m = x.match(good); if (m) say(`${k} still reads as good news: "${m[0]}"`); }
+  });
+}
 // 1. every page on the recorded day, computer and phone
-for (const id of PLACES) for (const phone of [false, true]) job(phone ? 'phone' : 'computer', id, { phone }, async (p, say) => {
+if (!ALL) for (const id of PLACES) for (const phone of [false, true]) job(phone ? 'phone' : 'computer', id, { phone }, async (p, say) => {
   for (const v of VIEWS) {
     await p.evaluate((n) => document.querySelector(`[data-goto-nav="${n}"]`)?.click(), v); await p.waitForTimeout(REC ? 6000 : 900);
     const s = await p.evaluate(() => ({ w: document.documentElement.scrollWidth - innerWidth, c: [...document.querySelectorAll('main section.card')].filter((x) => x.offsetParent).map((x) => [x.id, x.innerText]) }));
@@ -90,7 +131,7 @@ for (const id of PLACES) for (const phone of [false, true]) job(phone ? 'phone' 
     for (const [k, t] of s.c) { const m = t.match(BROKEN); if (m) say(`${v}/${k}: broken text "${t.slice(Math.max(0, m.index - 30), m.index + 30).replace(/\s+/g, ' ')}"`); }
   }
 });
-if (!REC) {
+if (!REC && !ALL) {
   // 2. days with known answers. Storm: 12.7 mm (half an inch) of snow every hour is 12 in on a full day
   for (const id of ['willamette', 'snoqualmie']) {
     const score = (lo, hi) => async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < lo || s > hi) say(`road rating is ${s}, should be ${lo === hi ? lo : `${lo} to ${hi}`}`); return f; };
@@ -131,7 +172,7 @@ if (!REC) {
     if (stuck.length) say(`stuck on Loading: ${stuck.join(', ')}`);
   });
 }
-if (!REC) {
+if (!REC && !ALL) {
   for (const [bc, lo, hi] of [[['Slippery sections and Compact snow'], 6, 8], [['Black ice, Slippery sections, Compact snow and Compact ice'], 8, 9], [['Slushy sections'], 3, 5], [['Limited visibility with fog'], 0, 4], [['Slippery sections', 'SOME_LANES_CLOSED'], 4, 6], [['Compact snow', 'CLOSED'], 10, 10]])
     job(`DriveBC: ${bc.join(', ')}`, 'm-whistler-blackcomb', { mood: 'calm', bc }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < lo || s > hi) say(`road rating is ${s}, should be ${lo} to ${hi}`); if (hi === 10 && !/No opening time/.test(f.sum)) say('a closed road is given a time to open'); });
   job('DriveBC refuses: the copy is used', 'm-whistler-blackcomb', { mood: 'calm', bc: ['Compact snow'], down: /open511/ }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if (s == null || s < 6) say(`road rating is ${s} with compact snow in the site's own copy`); });
@@ -161,6 +202,7 @@ if (!REC) {
     const stuck = await p.evaluate(() => ['s-cwind', 's-baro', 's-humid', 's-sun', 's-crain', 's-cpast'].filter((x) => /(Loading|Reading [\w ]+)$/.test(document.getElementById(x)?.textContent.trim() || 'Loading'))); if (stuck.length) say(`waiting on the tides: ${stuck.join(', ')}`);
   });
 }
+if (PART[1] > 1) jobs.splice(0, jobs.length, ...jobs.filter((_, i) => i % PART[1] === PART[0] - 1));
 const total = jobs.length;
 await Promise.all(Array.from({ length: REC ? 2 : 5 }, async () => { for (let j; (j = jobs.shift());) await j(); }));
 await browser.close(); close();

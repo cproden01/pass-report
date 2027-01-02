@@ -38,7 +38,8 @@ jobs:
         run: |
           good=$(cat history/gate.txt 2>/dev/null || true)
           if [ "$good" = "$GITHUB_SHA" ]; then echo "this version passed before"; exit 0; fi
-          if node scripts/gate.mjs || node scripts/gate.mjs; then echo "$GITHUB_SHA" > history/gate.txt; exit 0; fi
+          full() { node scripts/rules.mjs && node scripts/gate.mjs && node scripts/gate.mjs --places; }
+          if full || full; then echo "$GITHUB_SHA" > history/gate.txt; exit 0; fi
           echo "::error::The new version failed the gate, so it is not going live"
           if [ -n "$NTFY_TOPIC" ]; then curl -s -m 10 -H "Title: Pass Report: new version held back" -d "It failed its tests. The last good version stays up with fresh data." "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || true; fi
           [ -n "$good" ] || exit 1

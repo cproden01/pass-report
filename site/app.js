@@ -10,7 +10,7 @@ const WARM = new URLSearchParams(location.search).has('warm');
 const RATE = new URLSearchParams(location.search).has('rate');
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { if (WARM || RATE) return; try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set(k, v) { if (WARM || RATE) return; try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, // quiet: storage full or blocked: nothing to tell
 };
 
 // ---------- settings (kept on this device) ----------
@@ -29,7 +29,7 @@ function applySettings() {
   let hs = document.getElementById('hidecss');
   if (!hs) { hs = document.createElement('style'); hs.id = 'hidecss'; document.head.append(hs); }
   hs.textContent = (SET.hide || []).length ? `${SET.hide.map((id) => `#${CSS.escape(id)}`).join(',')}{display:none!important}` : '';
-  if (typeof rainFit === 'function') try { rainFit(); } catch {}
+  if (typeof rainFit === 'function') try { rainFit(); } catch {} // quiet: only the picture's size
 }
 // 24-hour clock: every display time asks for an hour, so add the cycle there (never to parsing, which sets its own)
 const H24 = (o) => (SET.clock === '24' && o && o.hour && !('hourCycle' in o) && !('hour12' in o) ? { minute: '2-digit', ...o, hourCycle: 'h23' } : o);
@@ -122,7 +122,7 @@ async function newestGrid(url) {
   const a = await again(() => getJSON(url, { timeout: 20000, cache: 'no-cache' }));
   if (Date.now() - at(a) < 3600e3 || !navigator.onLine) return a;
   const more = await Promise.all([{ cache: 'no-store', headers: { Accept: 'application/geo+json' } }, { cache: 'reload' }].map((o) =>
-    fetch(url, { ...o, signal: AbortSignal.timeout(7000) }).then((r) => (r.ok && !r.headers.get('x-saved-at') ? r.json() : null)).catch(() => null)));
+    fetch(url, { ...o, signal: AbortSignal.timeout(7000) }).then((r) => (r.ok && !r.headers.get('x-saved-at') ? r.json() : null)).catch(() => null))); // quiet: only warms the saved copy
   return more.reduce((x, y) => (at(y) > at(x) ? y : x), a);
 }
 // Open-Meteo stamps rain, snow, gusts and rain chances with the END of the hour they cover (its docs: "preceding hour").
@@ -262,6 +262,29 @@ function foldNotes(body) {
   notes.forEach((n) => d.appendChild(n));
   body.appendChild(d);
 }
+// What couldn't be checked for this place. Every card asks here, so a source that is down never reads as good news: the bottom
+// line names it, and no card may say "none", "nothing" or "no report" about it. side: worth a line in More detail only.
+function miss(key, what, link, side) {
+  (F.miss ||= new Map()).set(key, { what, link, side });
+  if (F.loaded && !F.missSoon) { const t = token; F.missSoon = setTimeout(() => { if (t === token) { F.missSoon = 0; summarize(current); } }, 300); }
+}
+const missed = (key) => !!F.miss?.has(key);
+// "ODOT road reports" and "ODOT closures" read as one line
+function missList(side) {
+  const out = [];
+  for (const [k, m] of F.miss || []) {
+    if (!!m.side !== !!side) continue;
+    const [kind, who] = k.split(':');
+    if (kind === 'inc' && missed(`road:${who}`)) continue;
+    out.push({ ...m, what: kind === 'road' && missed(`inc:${who}`) ? `${m.what} and closures` : m.what });
+  }
+  return out;
+}
+const roadLost = () => [...(F.miss || [])].filter(([k]) => k.startsWith('road:')).map(([k]) => k.slice(5)).join(' or ');
+const ROAD_SITE = { ODOT: 'https://tripcheck.com/', WSDOT: 'https://wsdot.com/travel/real-time/mountainpasses', DriveBC: 'https://www.drivebc.ca/' };
+// For work that only draws: a source being down is handled where it is read, so anything else caught here is a mistake in the
+// code. It goes to the console, and the gate fails on it.
+const oops = (e) => { if (/^(TypeError|ReferenceError|RangeError|SyntaxError)$/.test(e?.name) && !/fetch|network|load failed/i.test(e.message)) console.error(`code error: ${e.message}`); };
 const fail = (what, link) => { (F.fails ||= []).includes(what) || F.fails.push(what); return failHtml(what, link); };
 const failHtml = (what, link) => `<p class="err">Couldn't reach ${esc(what)} right now.${link ? ` <a href="${esc(link)}" target="_blank" rel="noopener">Open it directly</a>.` : ''}</p>`;
 
@@ -327,7 +350,7 @@ const allPlaces = () => saved.map((id) => PRESETS.find((p) => p.id === id) || ex
 const CHIPSC = store.get('rw.chipsc', {});
 function chipScore(id, s, full) { CHIPSC[id] = { s, t: Date.now(), full }; store.set('rw.chipsc', CHIPSC); }
 async function crewReports(needWA) {
-  const [d, wd] = await Promise.all([oregonRoads().catch(() => null), needWA ? wsdotPasses().catch(() => null) : null]);
+  const [d, wd] = await Promise.all([oregonRoads().catch(() => null), needWA ? wsdotPasses().catch(() => null) : null]); // quiet: only for the numbers on the place buttons, which then keep the last one
   return [...(d?.reports || []), ...((wd?.features || []).map(wsdotReport))].filter((x) => x.lat != null);
 }
 const nearCrew = (p, reps) => reps.map((r) => [r, km(p.lat, p.lon, r.lat, r.lon)]).filter(([, k]) => k < 12).sort((a, b) => a[1] - b[1])[0]?.[0];
@@ -391,13 +414,14 @@ const oregonData = () => cached('or', 5 * 60e3, () => getJSON(`data/oregon-passe
 // Live Oregon data from the Cloudflare Worker when it is set up; the GitHub copy otherwise.
 const LIVE_OR = ''; // e.g. 'https://pass-report-live.<account>.workers.dev'
 const oregonRoads = () => cached('orr', 3 * 60e3, async () => {
-  if (LIVE_OR) { try { const d = await getJSON(`${LIVE_OR}/oregon-roads.json`, { timeout: 8000 }); if (d.reports?.length) return d; } catch {} }
+  if (LIVE_OR) { try { const d = await getJSON(`${LIVE_OR}/oregon-roads.json`, { timeout: 8000 }); if (d.reports?.length) return d; } catch {} } // quiet: falls back to the site's own copy
   return getJSON(`data/oregon-roads.json?t=${Math.floor(Date.now() / 60e3)}`);
 });
 const wsdotPasses = () => cached('wa', 5 * 60e3, () => getJSON('https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoMtPassReports/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json'));
 const avyLayer = () => cached('avy', 30 * 60e3, () => getJSON('https://api.avalanche.org/v2/public/products/map-layer'));
-const nwsPoint = (p) => cached(`pt${p.lat.toFixed(4)},${p.lon.toFixed(4)}`, 60 * 60e3, () =>
-  again(() => getJSON(`https://api.weather.gov/points/${p.lat.toFixed(4)},${p.lon.toFixed(4)}`))).catch(() => null);
+// null outside the US (the Weather Service says 404 there). Any other failure means it is down, which P.pointDown remembers.
+const nwsPoint = (p, own = P) => cached(`pt${p.lat.toFixed(4)},${p.lon.toFixed(4)}`, 60 * 60e3, () =>
+  again(() => getJSON(`https://api.weather.gov/points/${p.lat.toFixed(4)},${p.lon.toFixed(4)}`))).catch((e) => { own.pointDown = !/HTTP 4(?!29|08)/.test(e.message) && inUS(p); return null; });
 // NWS often fails for a moment: two more tries before the app settles for another forecast (outside the US it says 404: no retry)
 async function again(fn, n = 2) {
   for (let i = 0; ; i++) try { return await fn(); } catch (e) { if (i >= n || /HTTP 4(?!29)/.test(e.message) || !navigator.onLine) throw e; await new Promise((ok) => setTimeout(ok, 1200 * (i + 1))); }
@@ -407,6 +431,7 @@ const inOR = (p) => p.lat > 41.9 && p.lat < 46.4 && p.lon > -124.8 && p.lon < -1
 const inWA = (p) => p.lat > 45.5 && p.lat < 49.1 && p.lon > -124.9 && p.lon < -116.8;
 // British Columbia: north of the 49th parallel, plus southern Vancouver Island (not Washington, Idaho, Montana or Alberta)
 const inBC = (p) => !(p.state && p.state !== 'BC') && p.lat < 60.1 && p.lon > -139.1 && p.lon < -114 && (p.lat > 49 || (p.lat > 48.3 && p.lon < -123.2 && !(p.lat < 48.45 && p.lon < -124.4)));
+const inUS = (p) => !inBC(p) && p.lat < 49.05 && !PROVINCES[p.admin1];
 const envelope = (p, d) => `geometry=${p.lon - d},${p.lat - d},${p.lon + d},${p.lat + d}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects`;
 
 // ---------- facts gathered for the summary ----------
@@ -464,10 +489,10 @@ function drawHero() {
   $('#sign').style.setProperty('--sc', sc ? SCORE_COL[sc.s] : '#9aa3a0');
   $('#signscore').innerHTML = sc ? `<b>${sc.s}</b><i>/10</i>` : '';
   $('#signk').textContent = sc ? `Road · ${RATE_WORD(sc)}` : 'Road';
-  $('#signtext').textContent = v ? v.text : (hero.roadDone ? (hero.oldRoad ? 'No current crew report' : 'No crew report here') : 'Checking…');
+  $('#signtext').textContent = v ? v.text : (hero.roadDone ? (hero.oldRoad ? 'No current crew report' : roadLost() ? `Couldn't reach ${roadLost()}` : 'No crew report here') : 'Checking…');
   const old = v?.at && Date.now() - v.at > 6 * 3600e3;
   $('#sign').classList.toggle('stale', !!old);
-  $('#signsub').innerHTML = v ? `${esc(`${old ? `Old report (${ago(v.at)}): check the cameras. ` : ''}${v.sub}`)}${v.rule ? `<details class="rulefull"><summary>Full chain rule</summary>${esc(v.rule)}</details>` : ''}` : esc(hero.roadDone ? (sc ? `${hero.oldRoad ? `The last one is from ${ago(hero.oldRoad)}, too old to use. ` : ''}Rating estimated from the forecast` : 'See the official road links') : '');
+  $('#signsub').innerHTML = v ? `${esc(`${old ? `Old report (${ago(v.at)}): check the cameras. ` : ''}${v.sub}`)}${v.rule ? `<details class="rulefull"><summary>Full chain rule</summary>${esc(v.rule)}</details>` : ''}` : esc(hero.roadDone ? (sc ? `${hero.oldRoad ? `The last one is from ${ago(hero.oldRoad)}, too old to use. ` : ''}${roadLost() ? 'There may be a crew report. Until it can be read, the rating is' : 'Rating'} estimated from the forecast` : 'See the official road links') : '');
 }
 // A sensor only speaks for this spot if it sits at about the same elevation (Government Camp is 2,000 ft below Timberline).
 async function pickSensor(list, p, maxKm) {
@@ -477,7 +502,7 @@ async function pickSensor(list, p, maxKm) {
   const pe = p.elevFt || hero.elevFt;
   if (!pe) return c[0];
   // land heights of the ODOT and WSDOT sensors, kept with the site; only a sensor newer than that list needs a lookup
-  const z = (await cached('stelev', 864e5, () => getJSON('data/station-elev.json')).catch(() => null))?.ft || {};
+  const z = (await cached('stelev', 864e5, () => getJSON('data/station-elev.json')).catch(() => null))?.ft || {}; // quiet: only leaves out a sensor's elevation
   for (const x of c) x.elevFt ??= z[`${(+x.lat).toFixed(4)},${(+x.lon).toFixed(4)}`];
   const fit = c.find((x) => x.elevFt != null && Math.abs(x.elevFt - pe) <= 800);
   if (fit || c.every((x) => x.elevFt != null)) return fit || null;
@@ -564,7 +589,7 @@ function bcRoad(e) {
 const noRep = (x) => (!x || /^\s*(no report|n\/a|none|unknown)\s*$/i.test(x) ? '' : x);
 // ---------- crashes, closures, hazards and road work from ODOT, WSDOT and DriveBC, in one list ----------
 const incRoad = (x) => (x.route || String(x.where || '').split(',')[0]).replace(/^HWY372$/, 'Century Dr').replace(/^ORE(\d)/, 'OR $1').replace(/^US(\d)/, 'US $1').replace(/^(OR|US|I)-(\d)/, '$1 $2');
-function incMiss(who, at) { (F.incGap ||= {})[who] = at || 0; } // an agency whose closures couldn't be read: 0, or the time of the old copy
+function incMiss(who, at, drive) { (F.incGap ||= {})[who] = at || 0; if (!at && !drive) miss(`inc:${who}`, `${who} closures`, ROAD_SITE[who]); } // an agency whose closures couldn't be read: 0, or the time of the old copy
 function addInc(x) { (F.inc ||= []).push({ ...x, route: incRoad(x) }); }
 // ODOT's types: chain notices are covered by the pass report; agency assists and long-term notes are background, not hazards
 const odotKind = (x) => (x.seasonal ? 'season' : x.closed ? 'closed' : /crash/i.test(x.sub) ? 'crash' : /Weather Event/.test(x.type) ? null
@@ -605,7 +630,7 @@ async function drawIncidents() {
   if (!F.odotIncDone && current.lat > 41.5 && current.lat < 46.6 && current.lon > -125 && current.lon < -116.2) {
     F.odotIncDone = true;
     const at = current;
-    const d = await oregonRoads().catch(() => null);
+    const d = await oregonRoads().catch(() => null); // quiet: incMiss just below says ODOT couldn't be read
     if (at !== current) return;
     // the last copy stands in when ODOT can't be read; with none, or an old one, the card has to say so
     const got = d && (d.at ? Date.parse(d.at.incidents) : d.errors?.length && !d.incidents?.length ? NaN : Date.parse(d.fetched));
@@ -655,7 +680,7 @@ function ownRoad(p, dist) {
 async function loadRoads(p, t) {
   const out = [];
   let verdict = null, passRoad = '';
-  const cams = [];
+  const cams = [], lost = []; let camLost = ''; // lost: an agency that should cover this spot and couldn't be read
   const links = [];
 
   // Oregon (TripCheck pass pages via the scheduled copy)
@@ -671,7 +696,7 @@ async function loadRoads(p, t) {
       srcNote('ODOT TripCheck copy (GitHub, about every 40 min)', new Date(d.fetched).getTime(), age > 75 * 60e3 ? 'Older than usual: GitHub may be running the update late.' : '');
       // TripCheck lists a pass page's crew segments in its own order (Mt Hood's page starts with Ochoco Summit),
       // so sort them by distance from this spot, using the statewide copy's locations for each segment
-      const sw = inOR(p) ? await oregonRoads().catch(() => null) : null;
+      const sw = inOR(p) ? await oregonRoads().catch(() => null) : null; // quiet: only the order of the segments
       const segKm = (r) => { const m = sw?.reports?.find((x) => x.name === r.name && x.lat != null); return m ? km(p.lat, p.lon, m.lat, m.lon) : 999; };
       const reps = best.reports.map((r) => ({ ...r, g: Math.max(grade(r.chains), grade(r.pavement) === 4 ? 4 : 0) || (r.chains ? 1 : 0), km: segKm(r) }))
         .sort((a, b) => a.km - b.km);
@@ -705,7 +730,7 @@ async function loadRoads(p, t) {
       links.push([`TripCheck: ${best.name}`, best.url]);
     }
   } catch (e) {
-    if (p.tc) out.push(fail('the Oregon TripCheck copy', `https://tripcheck.com/Pages/Mountain-Passes/${p.tc}`));
+    lost.push('ODOT'); if (p.tc) out.push(fail('the Oregon TripCheck copy', `https://tripcheck.com/Pages/Mountain-Passes/${p.tc}`));
   }
 
   // Oregon statewide: every ODOT crew report, road weather station and closure (TripCheck map data)
@@ -751,7 +776,7 @@ async function loadRoads(p, t) {
       const own = ownNo(p) || roadNo(near[0]?.hwy), closure = d.incidents.filter((x) => x.closed && !x.seasonal && x.lat != null && closesHere(dist(x), x.route, own)).sort((x, y) => dist(x) - dist(y))[0];
       if (closure) F.closureNearby = `${closure.route} ${closure.where}: ${closure.sub}. ${closure.text}`.trim();
       if (!links.some(([, u]) => /tripcheck/.test(u))) links.push(['TripCheck map', `https://tripcheck.com/?lat=${p.lat}&lon=${p.lon}`]);
-    } catch {}
+    } catch { lost.push('ODOT'); }
   }
 
   // Washington (WSDOT)
@@ -787,16 +812,16 @@ async function loadRoads(p, t) {
             ${best.DisplayDate ? `<p class="small muted">Updated ${esc(fmtTime(best.DisplayDate))}</p>` : ''}</div></div>`);
         links.push([`WSDOT: ${best.PassName}`, p.wsdotUrl || 'https://wsdot.com/travel/real-time/mountainpasses']);
       }
-    } catch { out.push(fail('WSDOT pass reports', 'https://wsdot.com/travel/real-time/mountainpasses')); }
+    } catch { lost.push('WSDOT'); out.push(fail('WSDOT pass reports', 'https://wsdot.com/travel/real-time/mountainpasses')); }
 
     try {
       const base = 'https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation';
       const q = `query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.3)}`;
       const [pt, cl, cm, ws] = await Promise.all([
         getJSON(`${base}/TravelInfoRoadAlerts/FeatureServer/0/${q}`),
-        getJSON(`${base}/TravelInfoRoadAlerts/FeatureServer/2/${q}`).catch(() => ({ features: [], miss: true })),
-        getJSON(`${base}/TravelInfoCamerasWeather/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.12)}`).catch(() => ({ features: [] })),
-        getJSON(`${base}/TravelInfoCamerasWeather/FeatureServer/1/query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.12)}`).catch(() => ({ features: [] })),
+        getJSON(`${base}/TravelInfoRoadAlerts/FeatureServer/2/${q}`).catch(() => ({ features: [], miss: true })), // quiet: miss makes incMiss say so below
+        getJSON(`${base}/TravelInfoCamerasWeather/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.12)}`).catch(() => { camLost = 'WSDOT'; return { features: [] }; }),
+        getJSON(`${base}/TravelInfoCamerasWeather/FeatureServer/1/query?where=1%3D1&outFields=*&outSR=4326&f=json&${envelope(p, 0.12)}`).catch(() => ({ features: [] })), // quiet: the temperature then comes from another source, which it names
       ]);
       const seen = new Set();
       const untag = (x) => String(x || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
@@ -849,7 +874,7 @@ async function loadRoads(p, t) {
         const kind = closed ? 'closed' : /CONSTRUCTION/.test(e.event_type) ? 'work' : /INCIDENT/.test(e.event_type) && /collision|crash|vehicle incident|accident/i.test(e.description || '') ? 'crash' : /WEATHER|ROAD_CONDITION/.test(e.event_type) ? null : 'hazard';
         if (kind) addInc({ kind, route: (e.roads || []).map((x) => x.name).join(', '), title: String(e.event_type || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (x) => x.toUpperCase()), where: '', text: e.description, delay: e.severity, at: e.updated ? new Date(e.updated).getTime() : null, lat: c?.[1], lon: c?.[0], src: 'DriveBC' });
       }
-    } catch { out.push(fail('DriveBC', 'https://www.drivebc.ca/')); if (t === token && !F.bcOK) incMiss('DriveBC'); }
+    } catch { lost.push('DriveBC'); out.push(fail('DriveBC', 'https://www.drivebc.ca/')); if (t === token && !F.bcOK) incMiss('DriveBC'); }
   }
 
   // Official road links for wherever this is
@@ -875,28 +900,31 @@ async function loadRoads(p, t) {
         verdict.pave = noRep(nb.pavement); verdict.paveFrom = { name: nm0, mi: Math.round(dist(nb) * 0.621), at: new Date(nb.updated).getTime() };
         verdict.sub = `${verdict.pave} at ${nm0}, ${verdict.paveFrom.mi} mi away (no pavement report here) · ${verdict.sub}`;
       }
-    } catch {}
+    } catch {} // quiet: the same ODOT copy as above, already counted as lost
   }
   if (t !== token) return;
   // after three days a report says nothing about today: its chain rule must not lead the page either (a closed road stays closed)
   F.oldRoad = null;
   if (verdict?.at && Date.now() - verdict.at > 72 * 3600e3 && verdict.g !== 4 && !/\bclosed\b/i.test(verdict.pave || '')) { F.oldRoad = verdict.at; verdict = null; }
+  if (!verdict) for (const who of new Set(lost)) if (who !== 'ODOT' || inOR(p)) miss(`road:${who}`, `${who} road reports`, ROAD_SITE[who]);
   hero.road = verdict; hero.roadDone = true; F.road = verdict; hero.oldRoad = F.oldRoad;
   // the one-line summary always matches the report the rating uses
   const far = verdict?.paveFrom, take = verdict ? `${verdict.text}${!far && paveToo(verdict) ? `, ${verdict.pave.toLowerCase()}` : ''}, per ${verdict.src}${verdict.at ? ` ${ago(verdict.at)}` : ''}.${far ? ` They gave no road surface here; ${far.mi} mi away it is ${verdict.pave.toLowerCase()}.` : ''}` : '';
   for (let i = 0; i < out.length; i++) out[i] = out[i].replace('<p class="take">__TAKE__</p>', take ? `<p class="take">${esc(take)}</p>` : '')
     .replace('__PASSOPEN__', F.nearShown ? '<details class="more"><summary>All crew reports on the TripCheck pass page</summary>' : '').replace('__PASSCLOSE__', F.nearShown ? '</details>' : '');
+  if (!out.length && roadLost()) out.push(fail(`${roadLost()} road reports`, ROAD_SITE[lost[0]]));
   if (!out.length) out.push(`<p>No state DOT pass report is wired up for this spot. ${st && ROADS_511[st] ? `Check <a href="${esc(ROADS_511[st][1])}" target="_blank" rel="noopener">${esc(ROADS_511[st][0])}</a>.` : 'Use the official road links below.'}</p>`);
   set('s-road', out.join(''));
-  drawIncidents().catch(() => {});
+  drawIncidents().catch(oops);
+  const camWho = camLost || (!cams.length && lost.find((w) => w !== 'DriveBC')) || '', noCam = camWho ? failHtml(`the ${camWho} cameras`, ROAD_SITE[camWho]) : '<p class="muted">No DOT cameras found near this spot.</p>';
   placeCams = cams.slice(0, 9); // the open viewer keeps its own list (camList), so a refresh doesn't swap cameras under it
   set('s-cams', (cams.length ? `<div class="cams">${placeCams.map((c, i) => `<figure><button type="button" class="camopen" data-cam="${i}" aria-label="Open the live camera: ${esc(c.title)}"><img loading="lazy" src="${esc(camSrc(c))}" alt="${esc(c.title)}" onerror="this.closest('figure').classList.add('camoff')" onload="this.closest('figure').classList.remove('camoff')"></button><figcaption>${esc(c.title)} <span class="muted">· ${esc(c.src)}</span></figcaption></figure>`).join('')}</div>
-    <p class="small muted">Tap a camera to watch it: the newest photo loads every 30 seconds. These are still cameras that the DOT updates about once a minute, not video.</p>` : '<p class="muted">No DOT cameras found near this spot.</p>') + '<p><button type="button" class="mtjump" data-jump="s-mtcams" hidden></button></p>');
+    <p class="small muted">Tap a camera to watch it: the newest photo loads every 30 seconds. These are still cameras that the DOT updates about once a minute, not video.</p>` : noCam) + '<p><button type="button" class="mtjump" data-jump="s-mtcams" hidden></button></p>');
   const c1 = cams[0];
   set('s-cam1', c1 ? (() => { const u = `${c1.url}${c1.url.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / 120e3)}`;
     return `<figure class="cam1"><button type="button" class="camopen" data-cam="0" aria-label="Open the live camera: ${esc(c1.title)}"><img src="${esc(u)}" alt="${esc(c1.title)}" onerror="this.closest('figure').classList.add('noimg')"></button>
       <figcaption>${esc(c1.title)} <span class="muted">· ${esc(c1.src)}</span> <button type="button" data-jump="s-cams">${cams.length > 1 ? `All ${Math.min(cams.length, 9)} cameras` : 'Cameras'}</button><button type="button" class="mtjump" data-jump="s-mtcams" hidden></button></figcaption>
-      <p class="small muted nocam">The camera image didn't load (no connection or the camera is offline).</p></figure>`; })() : '<p class="muted">No DOT camera near this spot.</p><p><button type="button" class="mtjump" data-jump="s-mtcams" hidden></button></p>');
+      <p class="small muted nocam">The camera image didn't load (no connection or the camera is offline).</p></figure>`; })() : `${noCam}<p><button type="button" class="mtjump" data-jump="s-mtcams" hidden></button></p>`);
   mtJump();
   roadLinks = links;
   drawLinks();
@@ -926,7 +954,7 @@ async function loadECCC(p, t, usMsg) {
       <h3>${esc(name(x))}</h3><p class="small muted">${x.event_end_datetime ? `Until about ${esc(fmtTime(x.event_end_datetime))}` : `Issued ${esc(fmtTime(x.publication_datetime))}`} · Environment Canada${x.feature_name_en ? ` · ${esc(x.feature_name_en)}` : ''}</p>
       <p class="awhat">${esc((x.alert_text_en || '').split('\n')[0].slice(0, 200))}</p><details><summary>Full alert text</summary><pre>${esc(x.alert_text_en || '')}</pre></details></div>`).join('')
       : '<p class="muted">No Environment Canada alerts for this spot right now.</p>');
-  }).catch(() => { F.alerts = null; set('s-alerts', fail('Environment Canada alerts', 'https://weather.gc.ca/?layers=alert')); });
+  }).catch(() => { if (t !== token) return; F.alerts = null; miss('alerts', 'weather alerts', 'https://weather.gc.ca/?layers=alert'); set('s-alerts', fail('Environment Canada alerts', 'https://weather.gc.ca/?layers=alert')); });
   // forecast: the nearest Environment Canada forecast town within about 60 miles
   const fP = (async () => {
     let feats = [];
@@ -947,9 +975,28 @@ async function loadECCC(p, t, usMsg) {
 }
 
 // ---------- NWS: alerts, forecast, discussion ----------
+function nwsAlerts(p, t) {
+  return twice(() => getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`)).then((d) => {
+    if (t !== token) return;
+    const a = d.features.map((f) => f.properties);
+    hero.alerts = a.map((x) => x.event); drawHero();
+    F.alerts = a.map((x) => ({ event: x.event, ends: x.ends || x.expires, severity: x.severity }));
+    srcNote('NWS alerts', Date.now());
+    set('s-alerts', a.length ? a.map((x) => `<div class="alert ${/Severe|Extreme/.test(x.severity) ? 'sev' : ''}">
+      <h3>${esc(x.event)}</h3><p class="small muted">Until ${esc(x.ends || x.expires ? fmtTime(x.ends || x.expires) : 'further notice')}${x.sent ? ` · issued ${esc(fmtTime(x.sent))}` : ''} · ${esc(x.senderName)}</p>
+      ${alertWhat(x.description, x.event) ? `<p class="awhat">${esc(alertWhat(x.description, x.event))}</p>` : ''}
+      <details><summary>Full alert text</summary><pre>${esc(x.description)}${x.instruction ? `\n\n${esc(x.instruction)}` : ''}</pre></details></div>`).join('')
+      : '<p class="muted">None right now for this spot.</p>');
+  }).catch(() => { if (t !== token) return; F.alerts = null; miss('alerts', 'weather alerts', 'https://www.weather.gov/alerts'); set('s-alerts', fail('NWS alerts', 'https://www.weather.gov/alerts')); });
+}
 async function loadNWS(p, t) {
   const pt = await P.point;
   if (t !== token) return;
+  if (!pt && P.pointDown) {
+    for (const [id, what] of [['s-fcst', 'the NWS forecast'], ['s-afd', 'the NWS forecaster discussion'], ['s-radar', 'the NWS radar']]) set(id, fail(what, 'https://www.weather.gov/'));
+    await nwsAlerts(p, t); // these can still answer when the forecast side is down
+    return;
+  }
   if (!pt) {
     const msg = '<p class="muted">The US National Weather Service only covers the United States. The model forecasts still work here.</p>';
     set('s-alerts', inBC(p) || p.lat > 41.6 ? `${msg}<p><a href="https://weather.gc.ca/" target="_blank" rel="noopener">Environment Canada alerts</a></p>` : msg);
@@ -968,18 +1015,7 @@ async function loadNWS(p, t) {
   nwsLink = `https://forecast.weather.gov/MapClick.php?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}`;
   drawLinks();
 
-  const a1 = twice(() => getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`)).then((d) => {
-    if (t !== token) return;
-    const a = d.features.map((f) => f.properties);
-    hero.alerts = a.map((x) => x.event); drawHero();
-    F.alerts = a.map((x) => ({ event: x.event, ends: x.ends || x.expires, severity: x.severity }));
-    srcNote('NWS alerts', Date.now());
-    set('s-alerts', a.length ? a.map((x) => `<div class="alert ${/Severe|Extreme/.test(x.severity) ? 'sev' : ''}">
-      <h3>${esc(x.event)}</h3><p class="small muted">Until ${esc(x.ends || x.expires ? fmtTime(x.ends || x.expires) : 'further notice')}${x.sent ? ` · issued ${esc(fmtTime(x.sent))}` : ''} · ${esc(x.senderName)}</p>
-      ${alertWhat(x.description, x.event) ? `<p class="awhat">${esc(alertWhat(x.description, x.event))}</p>` : ''}
-      <details><summary>Full alert text</summary><pre>${esc(x.description)}${x.instruction ? `\n\n${esc(x.instruction)}` : ''}</pre></details></div>`).join('')
-      : '<p class="muted">None right now for this spot.</p>');
-  }).catch(() => { F.alerts = null; set('s-alerts', fail('NWS alerts', 'https://www.weather.gov/alerts')); });
+  const a1 = nwsAlerts(p, t);
 
   const a2 = getJSON(pr.forecast).then((d) => {
     if (t !== token) return;
@@ -1040,7 +1076,7 @@ const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', '
 const compass = (d) => (d == null ? '' : COMPASS[Math.round(((d % 360) + 360) % 360 / 22.5) % 16]);
 // Hours from local midnight today through 7 days out. NWS gridded forecast in the US, Open-Meteo elsewhere.
 async function buildHours(p) {
-  const [grid, om] = await Promise.all([P.grid, P.meteo.catch(() => null)]);
+  const [grid, om] = await Promise.all([P.grid, P.meteo.catch(() => null)]); // quiet: no hours at all is caught as miss('hours') once everything has answered
   const tz = (await P.point)?.properties?.timeZone || om?.timezone;
   const elev = p.elevFt || (om?.elevation != null ? ft(om.elevation) : null);
   const now = Math.floor(Date.now() / 3600e3) * 3600e3;
@@ -1206,7 +1242,7 @@ function snowBlock(h, hs, i) {
   if (!h.bSnow) return { v: h.snow || 0, a: (h.snow || 0) < 0.05 ? 0 : (0.3 + 0.7 * Math.min(1, h.snow / 0.3)).toFixed(2), first: true };
   // only the block's hours that are in this row, so the numbers under the row add up to the day's total
   const [t0, n] = h.bSnow;
-  const v = hs.filter((x) => x.t >= t0 && x.t < t0 + n * 3600e3).reduce((a, x) => a + (x.snow || 0), 0); // snow-sum
+  const v = snowIn(hs.filter((x) => x.t >= t0 && x.t < t0 + n * 3600e3)); // snow-sum
   const prev = hs[i - 1];
   return { v, a: v < 0.05 ? 0 : (0.3 + 0.7 * Math.min(1, v / n / 0.3)).toFixed(2), first: !prev || !prev.bSnow || prev.bSnow[0] !== t0 };
 }
@@ -1226,7 +1262,7 @@ async function loadAir(p, t) {
     if (t !== token) return;
     F.aq = a;
     if (Object.values(a.hourly?.us_aqi || {}).some((v) => v > 100)) { srcNote('Open-Meteo air quality (CAMS)', a.madeAt || Date.now()); if (F.allHours && typeof drawDay === 'function' && document.getElementById('s-days')) drawDay(selDay); }
-  } catch {}
+  } catch { if (t === token) miss('air', 'the air quality forecast', 'https://www.airnow.gov/', true); }
 }
 // a day's snow as the hourly row shows it (each block's part, rounded the same way), so tile, total and row agree
 const snowShown = (hs) => (!hs.some((h) => h.bSnow) ? snowIn(hs) : hs.reduce((a, h, i) => { const b = snowBlock(h, hs, i); return a + (b.first && b.v >= 0.05 ? inch(b.v) : 0); }, 0));
@@ -1318,7 +1354,7 @@ function dayCond(k, map) {
   const most = (a) => { const n = {}; a.forEach((x) => { n[x.k] = (n[x.k] || 0) + 1; }); return Object.keys(n).sort((p, q) => n[q] - n[p])[0] || null; };
   return c.length ? { k: most(c), am: most(c.filter((x) => x.lh < 12)), pm: most(c.filter((x) => x.lh >= 12)), hs: c } : null;
 }
-let condSel = null, condFor = null, condHr = null;
+let condSel = null, condFor = null, condHr = null, condPick = 0; // condPick: 0 the card picks, 1 you picked the day, 2 you picked the hour
 function condWhy(x) {
   const at = (t) => `${esc(fmtIn(t, F.tz, { weekday: 'short', hour: 'numeric' }))}`, fell = x.d1 >= 0.1 ? `${inch(x.d1)} in of new snow in 24 hours` : 'no new snow in 24 hours', dry = x.ratio == null ? '' : x.ratio >= 13 ? 'light and dry' : x.ratio >= 11 ? 'fairly dry' : x.ratio >= 9 ? 'a little dense' : x.ratio >= 7.5 ? 'dense' : 'heavy and wet', T = `${Math.round(x.T)}°F`;
   const thaw = x.thawBy === 'rain' ? 'rain soaked it' : 'it thawed';
@@ -1331,9 +1367,10 @@ function drawCond() {
   const box = document.getElementById('s-cond'), week = theDays(), map = F.cond; if (!box) return;
   const days = (week || []).map((d, i) => ({ d, i, c: dayCond(d.k, map), hs: [...(map || new Map()).values()].filter((x) => (i === 0 ? x.t < hourNow() + 24 * 3600e3 : x.day === d.k)) }));
   const any = days.some((x) => x.hs.some((h) => h.k)); box.hidden = !any; if (!any) return; // no snow on the ground here
-  if (condFor !== current.id || !days.some((x) => x.d.k === condSel)) { condFor = current.id; condSel = (days.find((x) => x.c) || days[0]).d.k; condHr = null; }
+  if (condFor !== current.id || !days.some((x) => x.d.k === condSel)) { condFor = current.id; condPick = 0; }
+  if (!condPick) condSel = (days.find((x) => x.c) || days[0]).d.k; // picked anew each time, so a source that answers late still counts
   const X = days.find((x) => x.d.k === condSel), c = X.c, hs = X.hs, nm = X.i === 0 ? 'Today' : new Date(`${X.d.k}T12:00`).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
-  if (!hs.some((h) => h.t === condHr)) condHr = (c?.hs.find((h) => h.k === c.k) || hs.find((h) => h.k) || hs[0])?.t;
+  if (condPick < 2 || !hs.some((h) => h.t === condHr)) condHr = (c?.hs.find((h) => h.k === c.k) || hs.find((h) => h.k) || hs[0])?.t;
   const x = hs.find((h) => h.t === condHr), dir = (h) => (h.lh ?? localHour(h.t, F.tz));
   const split = c?.am && c?.pm && c.am !== c.pm, res = SUMMITS.find(([re]) => re.test(current.name || '')), up = res && F.elev && res[3] - F.elev >= 800 ? res[3] - F.elev : 0, top = up ? dayCond(X.d.k, F.condTop) : null;
   const ratio = (c?.hs.find((h) => h.k === c.k) || x)?.ratio, fresh = (c?.hs.find((h) => h.k === c.k) || x)?.d2, soaked = c && /rain|mixed|slush|damp|heavy/.test(c.k), pos = soaked ? Math.min(0.28, Math.max(0.04, ((ratio || 5) - 3) / 20)) : Math.max(0.05, Math.min(0.96, ((ratio || 8) - 4) / 12));
@@ -1352,7 +1389,7 @@ function drawCond() {
 document.addEventListener('click', (e) => {
   const d = e.target.closest('[data-cday]'), h = e.target.closest('[data-chour]'); if (!d && !h) return;
   const x = document.querySelector('#s-cond .shours')?.parentElement.scrollLeft || 0;
-  if (d) { condSel = d.dataset.cday; condHr = null; } else condHr = +h.dataset.chour;
+  if (d) { condSel = d.dataset.cday; condPick = 1; } else { condHr = +h.dataset.chour; condPick = 2; }
   drawCond(); const s = document.querySelector('#s-cond .shours')?.parentElement; if (h && s) s.scrollLeft = x;
   document.querySelector(d ? `#s-cond [data-cday="${condSel}"]` : `#s-cond [data-chour="${condHr}"]`)?.focus({ preventScroll: true });
 });
@@ -1436,7 +1473,7 @@ function drawBest() {
     ${pow.some((d) => d.total >= 8) ? '<p class="small"><b>Backcountry:</b> big snow days are also when avalanches are most likely. <button type="button" class="linkish" data-goto-nav="avalanche">Check the avalanche forecast</button></p>' : ''}
     <p class="small muted">From the ${F.hours?.[0]?.grid ? 'National Weather Service' : 'Open-Meteo'} forecast at ${F.elev ? `${Math.round(F.elev).toLocaleString()} ft` : 'this spot'}. The snow on each tile is what falls that day, midnight to midnight. Fresh by 9 AM counts from 4 PM the day before, when lifts close, so it can be more than the day's own number. Wind, rain, wet snow and a bad road move a day down. Days further out change the most. The model runs often come in low on mountain snow, so a low percent means the timing or amount is less certain, not that it won't snow.</p>`);
 }
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-bday]'); if (!b) return; bestSel = bestSel === b.dataset.bday ? null : b.dataset.bday; if (bestSel) { condSel = bestSel; condHr = null; } const x = b.parentElement.scrollLeft; drawBest(); const row = document.querySelector('#s-best .days'); if (row) row.scrollLeft = x; document.querySelector(`#s-best [data-bday="${b.dataset.bday}"]`)?.focus({ preventScroll: true }); });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-bday]'); if (!b) return; bestSel = bestSel === b.dataset.bday ? null : b.dataset.bday; if (bestSel) { condSel = bestSel; condPick = 1; } const x = b.parentElement.scrollLeft; drawBest(); const row = document.querySelector('#s-best .days'); if (row) row.scrollLeft = x; document.querySelector(`#s-best [data-bday="${b.dataset.bday}"]`)?.focus({ preventScroll: true }); });
 
 function drawDay(k) {
   const el = document.getElementById('daydetail');
@@ -1879,6 +1916,7 @@ async function loadSnotel(p, t) {
       ${far ? `<p class="small"><b>Note:</b> this sensor is ${esc(far)}.</p>` : ''}
       <p class="small muted">Hourly sensor data is provisional (not yet checked by NRCS), and gauges catch 20–50% less snow than falls in strong wind.</p>`);
   } catch {
+    if (t === token) miss('sensor', 'the snow sensor', 'https://www.nrcs.usda.gov/wps/portal/wcc/home/', true);
     if (t === token) set('s-obs', fail('the SNOTEL snow sensor', 'https://www.nrcs.usda.gov/programs-initiatives/sswsf-snow-survey-and-water-supply-forecasting-program'));
   }
 }
@@ -1921,6 +1959,7 @@ function rose(cells) {
 }
 
 async function avyForecast(p) {
+  let usDown = false;
   // US centers (avalanche.org): find the zone, then read its full forecast
   try {
     const d = await avyLayer();
@@ -1974,7 +2013,7 @@ async function avyForecast(p) {
         return { ...base, source: 'avalanche.org', days: [{ label: 'Today', upper: a.danger_level, middle: null, lower: null, only: true }], problems: [] };
       }
     }
-  } catch {}
+  } catch { usDown = true; }
   // Canada (Avalanche Canada)
   if (p.lat > 48.3) {
     const d = await getJSON(`https://api.avalanche.ca/forecasts/en/products/point?lat=${p.lat}&long=${p.lon}`);
@@ -1995,6 +2034,7 @@ async function avyForecast(p) {
       bottom: untag(r.highlights), discussion: untag((r.summaries || []).map((x) => `<p><b>${x.type?.display}</b></p>${x.content}`).join('')),
     };
   }
+  if (usDown) throw new Error('avalanche.org did not answer'); // not the same as "no center covers this spot"
   return null;
 }
 
@@ -2002,7 +2042,7 @@ async function loadAvy(p, t) {
   let a;
   try { a = await avyForecast(p); } catch { a = undefined; }
   if (t !== token) return;
-  if (a === undefined) { set('s-avy', fail('the avalanche forecast', 'https://avalanche.org/')); return; }
+  if (a === undefined) { miss('avy', 'the avalanche forecast', 'https://avalanche.org/', true); set('s-avy', fail('the avalanche forecast', 'https://avalanche.org/')); return; }
   if (!a) { set('s-avy', '<p class="muted">No avalanche center forecasts this spot.</p>'); return; }
   avyLink = [`${a.center}: ${a.zone}`, a.link]; drawLinks();
   const today = a.days[0] || {};
@@ -2149,7 +2189,7 @@ let RATES = null;
 const wsig = (a) => [a.RoadCondition, a.PublicMessage1, a.PublicMessage2].map((x) => String(x || '').trim()).join('|');
 async function loadRates() {
   if (RATE) return null;
-  try { const d = await cached('rates', 60e3, () => getJSON(`data/ratings.json?t=${Math.floor(Date.now() / 60e3)}`)); if (d?.places) RATES = d; } catch {}
+  try { const d = await cached('rates', 60e3, () => getJSON(`data/ratings.json?t=${Math.floor(Date.now() / 60e3)}`)); if (d?.places) RATES = d; } catch {} // quiet: the rating is then worked out on this device
   return RATES;
 }
 const sharedRate = (id) => { const x = RATES && Date.now() - RATES.at < RATE_MAX ? RATES.places[id] : null; return x ? { ...x, at: RATES.at } : null; };
@@ -2157,7 +2197,7 @@ function roadScore() {
   const sh = current && sharedRate(current.id), live = roadScore0();
   if (!sh) return live;
   const shut = !!F.closureNearby || F.road?.g === 4;
-  if ((F.wsig != null && F.wsig !== sh.w) || (shut && sh.s < 10) || (sh.s === 10 && !shut && F.waOK)) return live;
+  if ((F.wsig != null && F.wsig !== sh.w) || (shut && sh.s < 10) || (sh.s === 10 && !shut && F.waOK) || (sh.why?.includes(SENSOR_LOST) && !missed('sensor'))) return live;
   // the shared number can be half an hour old: high black ice risk right now still counts
   if (sh.s < 3 && live && blackIce()?.lvl === 'High') return { s: 3, est: sh.est, base: live.base ?? sh.base, why: live.s === 3 ? live.why : [...(sh.why || []), 'Black ice risk is high (see the Black ice card): at least 3.'], at: sh.at };
   return { s: sh.s, est: sh.est, base: live?.base ?? sh.base, why: live?.s === sh.s ? live.why : sh.why, at: sh.at };
@@ -2192,6 +2232,7 @@ function surface(pave, wetNow, raw = pave) {
 }
 // what is on the road for later hours and days: the rating without its short-lived add-ons or, while it is closed, what crews last said is on it
 const roadBase = () => (!F.score ? null : F.score.s < 10 ? F.score.base ?? F.score.s : F.road?.pave && !/closed/i.test(F.road.pave) ? surface(F.road.pave.toLowerCase(), false).s : null);
+const SENSOR_LOST = 'The snow sensor couldn\'t be read, so new snow it may have measured isn\'t counted.';
 function roadScore0() {
   const r = F.road, why = [];
   const hrs = (F.hours || []).slice(0, 3);
@@ -2224,10 +2265,11 @@ function roadScore0() {
     }
   } else if (F.allHours?.length) {
     const e = estToday();
-    if (e) { s = e.s; est = true; why.push(F.oldRoad ? `The last crew report is from ${ago(F.oldRoad)}, too old to use, so this is estimated from today's forecast.` : 'No crew report here, so this is estimated from today\'s forecast.', ...e.why); }
+    if (e) { s = e.s; est = true; why.push(F.oldRoad ? `The last crew report is from ${ago(F.oldRoad)}, too old to use, so this is estimated from today's forecast.` : roadLost() ? `Couldn't reach ${roadLost()} for the crew report, so this is estimated from today's forecast.` : 'No crew report here, so this is estimated from today\'s forecast.', ...e.why); }
   }
   if (s == null) return null;
   const base = Math.max(0, Math.min(10, s)); // the road itself, before what only counts for the next few hours
+  if (missed('sensor')) why.push(SENSOR_LOST);
   const snow3 = snowIn(hrs);
   if (snow3 >= 1) { s += 2; why.push(`Heavy snow in the next 3 hours (${inch(snow3)} in): +2.`); }
   else if (snow3 >= 0.3) { s += 1; why.push(`Snow falling in the next 3 hours (${inch(snow3)} in): +1.`); }
@@ -2289,7 +2331,7 @@ const left = (s, more) => (s >= 6 ? `The snow or ice on the road now will probab
 const scoreBadge = (sc, big) => sc ? `<span class="score${big ? ' big' : ''}" style="--sc:${SCORE_COL[sc.s]}"><b>${sc.s}</b><i>/10</i></span>` : '';
 
 // ---------- road page: the rating and why ----------
-function drawRate(sc) { drawRate0(sc); drawWssi(); if (sc && current) { chipScore(current.id, sc.s, true); drawChips(); } loadChipScores().catch(() => {}); }
+function drawRate(sc) { drawRate0(sc); drawWssi(); if (sc && current) { chipScore(current.id, sc.s, true); drawChips(); } loadChipScores().catch(oops); }
 function drawRate0(sc) {
   const days = theDays();
   set('s-rate', `${sc ? `<div class="ratehead">${scoreBadge(sc, true)}<div><p class="rw">${esc(RATE_WORD(sc))}${sc.est ? ' <span class="small muted">(from the forecast: no current crew report)</span>' : ''}</p>
@@ -2324,7 +2366,7 @@ async function drawRoadVerify() {
         return ds.length ? `<table class="rvt"><thead><tr><th>Day</th><th>Within 1 point</th><th>"No change" guess</th><th>Leans</th><th>Checks</th></tr></thead><tbody>${ds.map((l) => `<tr><td>${lab(l.D)}</td><td><b>${l.app.within1}%</b></td><td>${l.same.within1}%</td><td>${l.app.bias > 0.3 ? `high by ${l.app.bias}` : l.app.bias < -0.3 ? `low by ${-l.app.bias}` : 'even'}</td><td>${l.n}</td></tr>`).join('')}</tbody></table>
           <p class="small muted">Each morning the "Road" number in the day-by-day row for the next 3 days is saved for the same 7 stretches, then checked against the crew report closest to midday on that day.</p>`
           : `<p class="small muted">Still collecting: ${dn} check${dn === 1 ? '' : 's'} so far. Each morning the "Road" number in the day-by-day row for the next 3 days is saved for 7 Oregon pass stretches, then checked against the crew report closest to midday on that day. Results show here after 10 checks per day ahead, in about two weeks.</p>`; })()}`;
-  } catch {}
+  } catch {} // quiet: the scorecard only: it stays empty
 }
 // ---------- "was this right?": your own checks of the rating, kept on this device ----------
 const CHECKS = 'rw.checks';
@@ -2363,15 +2405,15 @@ function drawTiles(sc, snow24, snow48) {
   const gust = Math.max(0, ...hrs.slice(0, 24).map((h) => h.gust || 0));
   const kinds = new Set(hrs.slice(0, 24).map((h) => h.type));
   const wx = kinds.has('snow') && (kinds.has('rain') || kinds.has('mix')) ? 'Rain and snow' : kinds.has('snow') ? 'Snow' : kinds.has('rain') || kinds.has('mix') ? 'Rain' : inch(snow24) >= 0.1 ? 'A trace of snow' : 'No rain or snow';
-  const a = F.avy, sky = crewSky()?.w;
+  const a = F.avy, sky = crewSky()?.w, noFc = F.loaded || F.miss?.has('hours') ? 'The forecast couldn\'t be read' : 'Waiting for the forecast';
   // feels-like from the measured temperature when there is one, with the forecast wind for this hour
   const tNow = tempNow(), fl = now ? feelsLike(tNow, now.wind, now.rh) : null;
   const t = (view, k, big, sub, col) => `<button type="button" class="tile" data-goto="${view}"${col ? ` style="--sc:${col}"` : ''}><span class="k">${k}</span><b>${big}</b><span class="sub">${sub}</span></button>`;
   set('s-tiles', `<div class="tiles">
-    ${t('road', 'Road', sc ? `${sc.s}<small>/10</small> ${esc(RATE_WORD(sc))}` : '–', esc(F.road ? F.road.text : F.oldRoad ? 'No current crew report' : 'No crew report'), sc ? SCORE_COL[sc.s] : '')}
-    ${t('weather', 'Weather', tNow != null ? `${Math.round(tNow)}°F` : '–', esc(`${fl?.k && Math.abs(fl.v - tNow) >= 2 ? `Feels like ${Math.round(fl.v)}° · ` : ''}${sky ? `${sky[0].toUpperCase()}${sky.slice(1)} now, crews say · ` : ''}${wx} forecast, next 24 h${gust >= 25 ? `, gusts to ${Math.round(gust)} mph` : ''}`))}
-    ${t('snow', 'Snow report', hrs.length ? `${inch(snow24)}″ <small>next 24 h</small>` : '–', esc(`${inch(snow48)}″ in 48 h${F.snotel?.depth != null ? ` · ${F.snotel.depth}″ on the ground${F.snotel.far ? ` at ${F.snotel.name.replace(/ \(daily report\)$/, '')} (${F.snotel.elev.toLocaleString()} ft)` : ''}` : ''}`))}
-    ${t('avalanche', 'Avalanche', a ? esc(a.level ? `${a.level} ${DANGER[a.level]}` : 'No rating') : '–', esc(a ? a.name : 'No forecast here'), a?.level ? DCOL[a.level] : '')}
+    ${t('road', 'Road', sc ? `${sc.s}<small>/10</small> ${esc(RATE_WORD(sc))}` : '–', esc(F.road ? F.road.text : F.oldRoad ? 'No current crew report' : roadLost() ? `Couldn't reach ${roadLost()}` : 'No crew report'), sc ? SCORE_COL[sc.s] : '')}
+    ${t('weather', 'Weather', tNow != null ? `${Math.round(tNow)}°F` : '–', esc(`${fl?.k && Math.abs(fl.v - tNow) >= 2 ? `Feels like ${Math.round(fl.v)}° · ` : ''}${sky ? `${sky[0].toUpperCase()}${sky.slice(1)} now, crews say · ` : ''}${hrs.length ? `${wx} forecast, next 24 h` : noFc}${gust >= 25 ? `, gusts to ${Math.round(gust)} mph` : ''}`))}
+    ${t('snow', 'Snow report', hrs.length ? `${inch(snow24)}″ <small>next 24 h</small>` : '–', esc(`${hrs.length ? `${inch(snow48)}″ in 48 h` : noFc}${F.snotel?.depth != null ? ` · ${F.snotel.depth}″ on the ground${F.snotel.far ? ` at ${F.snotel.name.replace(/ \(daily report\)$/, '')} (${F.snotel.elev.toLocaleString()} ft)` : ''}` : ''}`))}
+    ${t('avalanche', 'Avalanche', a ? esc(a.level ? `${a.level} ${DANGER[a.level]}` : 'No rating') : '–', esc(a ? a.name : missed('avy') ? 'Couldn\'t be checked' : 'No forecast here'), a?.level ? DCOL[a.level] : '')}
   </div>`);
 }
 
@@ -2411,7 +2453,7 @@ const ROUTE_TOWNS = [['Bend', 44.0582, -121.3153], ['Sunriver', 43.884, -121.438
   ['Monroe', 47.8554, -121.9709], ['Skykomish', 47.7090, -121.3590], ['Stevens Pass', 47.7448, -121.0890], ['Leavenworth', 47.5962, -120.6615]];
 const routePick = () => store.get('rw.route', null);
 // Routes that pass within 10 km of the place: the drives that lead there (or through it). Others are for a different place
-const geoP = () => routeGeo ? Promise.resolve(routeGeo) : fetch('data/routes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((g) => (routeGeo = g));
+const geoP = () => routeGeo ? Promise.resolve(routeGeo) : fetch('data/routes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((g) => (routeGeo = g)); // quiet: the map then has no road line
 function routeKm(id, p) {
   const k = Math.cos(p.lat * Math.PI / 180); let best = Infinity;
   for (const run of routeGeo?.[id] || []) {
@@ -2429,17 +2471,7 @@ const nearRoutes = (p) => (p && routeGeo ? ROUTES.filter((r) => r.places.include
 function segScore(x, temp) {
   const pave = String(noRep(x.pavement) || '').toLowerCase(), rule = String(x.chains || '').toLowerCase(), why = [];
   if (/closed/.test(rule + pave)) return { s: 10, why: ['Closed.'] };
-  let s;
-  if (PATCHY_ICE(pave)) s = 6;
-  else if (/ice|icy/.test(pave)) s = 8;
-  else if (/packed|compact/.test(pave)) s = 6;
-  else if (SNOWY_SLUSH(pave)) s = 6;
-  else if (SLUSH_SPOTS(pave)) s = 3;
-  else if (/slush|breaking up/.test(pave)) s = 5;
-  else if (/snow/.test(pave)) s = 6;
-  else if (/wet/.test(pave)) s = 1;
-  else if (/dry|bare/.test(pave) || !pave) s = 0;
-  else s = 2;
+  let s = surface(pave, false).s;
   s = Math.max(s, chainFloor(rule).f);
   const age = x.updated ? Date.now() - new Date(x.updated).getTime() : null;
   let melt = false;
@@ -2518,14 +2550,14 @@ function etaScore(g, hrs, arrive) {
 // every report along a route, its rating now, and its rating when you get there (leaving at `leave`)
 async function computeRoute(R, rev, leave) {
   const wa = R.legs.some(([h]) => h === 'WSDOT');
-  const [d, pd, wd, geo] = await Promise.all([oregonRoads().catch(() => (wa ? { reports: [], stations: [], incidents: [] } : Promise.reject())), oregonData().catch(() => null),
-    wa ? wsdotPasses() : null, routeGeo || fetch('data/routes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
+  const [d, pd, wd, geo] = await Promise.all([oregonRoads().catch(() => (wa ? { reports: [], stations: [], incidents: [], lost: true } : Promise.reject())), oregonData().catch(() => null), // quiet: lost makes each stretch say ODOT couldn't be reached
+    wa ? wsdotPasses() : null, routeGeo || fetch('data/routes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)]); // quiet: the map then has no road line
   routeGeo = geo;
   const legs = rev ? R.legs.slice().reverse() : R.legs;
   const near = (list, x, k) => list.filter((y) => y.lat != null && km(x.lat, x.lon, y.lat, y.lon) < k).sort((a, b) => km(x.lat, x.lon, a.lat, a.lon) - km(x.lat, x.lon, b.lat, b.lon));
   const segs = legs.map(([h, n]) => {
     const x = h === 'WSDOT' ? (wd?.features || []).filter((f) => f.attributes.PassName === n).map(wsdotReport)[0] : d.reports.find((r) => r.hwy === h && r.name === n);
-    if (!x) return { h, n, missing: true };
+    if (!x) return { h, n, missing: true, lost: h !== 'WSDOT' && d.lost };
     const st = near(d.stations.filter((s) => s.temp != null), x, 10)[0];
     const temp = st ? st.temp : x.temp;
     const inc = near(d.incidents.filter((i) => !/Road Work/.test(i.type) || i.closed), x, 8).slice(0, 2);
@@ -2623,11 +2655,11 @@ async function drawRoute() {
       const all = runs.flatMap((x) => x.pts), la = all.map((q) => q[0]), lo = all.map((q) => q[1]);
       const box = `geometry=${Math.min(...lo) - 0.05},${Math.min(...la) - 0.05},${Math.max(...lo) + 0.05},${Math.max(...la) + 0.05}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects`;
       const base = 'https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer';
-      const got = await Promise.all([0, 2].map((n) => getJSON(`${base}/${n}/query?where=1%3D1&outFields=*&outSR=4326&f=json&${box}`).catch(() => { incMiss('WSDOT'); return { features: [] }; })));
+      const got = await Promise.all([0, 2].map((n) => getJSON(`${base}/${n}/query?where=1%3D1&outFields=*&outSR=4326&f=json&${box}`).catch(() => { incMiss('WSDOT', 0, true); return { features: [] }; })));
       const untag = (x) => String(x || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
       for (const f of got.flatMap((g) => g.features || [])) { const x = wsdotInc(f, untag); if (x && x.lat != null && offRoute(x, runs) < 1.5) F.routeInc.list.push(x); }
     }
-    drawIncidents().catch(() => {});
+    drawIncidents().catch(oops);
     const legs = pick.rev ? R.legs.slice().reverse() : R.legs;
     const nm = (s) => (/[a-z]/.test(s) ? s : s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bSmt\b/, 'Summit'));
     const hw = (h) => String(h).replace(/^ORE/, 'OR ').replace(/^US(\d)/, 'US $1').replace(/^HWY372$/, 'Century Dr');
@@ -2650,7 +2682,7 @@ async function drawRoute() {
         <button type="button" id="routerev" class="linkish">Reverse: ${esc(b)} → ${esc(a)}</button>
         <label class="rleave">Leave <select id="routeleave" aria-label="When you leave">${leaveOpts.map((t) => `<option value="${t}"${(t === 0 ? !routeLeave || routeLeave <= Date.now() : t === routeLeave) ? ' selected' : ''}>${t === 0 ? 'now' : esc(hourOpt(t))}</option>`).join('')}</select></label></div>
       <div class="rgrid"><div class="rlist"><p class="rhead"><b>${esc(a)} → ${esc(b)}</b>${lm ? ` <span class="muted small">· ${Math.round(lm.total)} mi, about ${fmtDur(lm.total / SET.mph)}, arrive ~${esc(clock(arrive))}</span>` : ''}${worst ? `<br>worst stretch when you get there: <b>${esc(nm(worst.n))}</b> ${scoreBadge({ s: rate(worst) })}` : ''}</p>
-      <ol class="route">${segs.map((s) => s.missing ? `<li class="rseg"><p class="muted small">${esc(hw(s.h))} ${esc(nm(s.n))}: no report ${s.h === 'WSDOT' ? 'from WSDOT' : 'from ODOT'} right now.</p></li>` : `<li class="rseg${s === worst && rate(worst) >= 3 ? ' worst' : ''}">
+      <ol class="route">${segs.map((s) => s.missing ? `<li class="rseg"><p class="muted small">${esc(hw(s.h))} ${esc(nm(s.n))}: ${s.lost ? 'couldn\'t reach ODOT for this stretch, so check TripCheck' : `no report ${s.h === 'WSDOT' ? 'from WSDOT' : 'from ODOT'} right now`}.</p></li>` : `<li class="rseg${s === worst && rate(worst) >= 3 ? ' worst' : ''}">
         <div class="rtop">${scoreBadge({ s: s.sc.s })}<div><b>${esc(nm(s.n))}</b> <span class="muted small">${s.x.wsdot ? `WSDOT pass report, ${esc(s.x.elevFt?.toLocaleString() || '')} ft` : `${esc(hw(s.h))}, mileposts ${esc(Math.min(...s.x.mp))}–${esc(Math.max(...s.x.mp))}`}</span>
           <p class="rrule">${esc(String(s.x.chains || 'No chain info').split(/\.\s+/)[0])}</p>${s.sc.add ? `<p class="small muted">Crew report ${s.sc.base}, plus ${esc(s.sc.add)}: ${s.sc.s}.</p>` : ''}</div></div>
         <p class="small">${esc(noRep(s.x.pavement) || 'Pavement not reported')} · ${esc(s.x.weather || '')}${s.x.temp != null ? ` · ${esc(s.x.temp)}°F` : ''} <span class="muted">· ${s.x.wsdot ? 'WSDOT' : 'crews'}${s.sc.age != null ? `, ${esc(ago(new Date(s.x.updated).getTime()))}${s.sc.age > 6 * 3600e3 ? ' (old)' : ''}` : ', time not published'}</span></p>
@@ -2706,7 +2738,7 @@ async function drawRouteMap(R, segs, d, rev, rate) {
     const s = g ? (g.eta ? g.eta.s : g.sc.s) : null;
     const col = g ? SCORE_COL[s] : NOREP_COL;
     const tip = g ? `<b>${esc(nm(g.n))}</b>: ${g.sc.s}/10 now${g.eta ? `, ${g.eta.s}/10 at ~${esc(clock(g.eta.at))}` : ''}<br>${esc(noRep(g.x.pavement) || 'Pavement not reported')}${g.x.chains ? `<br>${esc(String(g.x.chains).split(/\.\s+/)[0])}` : ''}`
-      : run.leg ? `<b>${esc(nm(run.leg.split('|')[1]))}</b>: no report right now` : 'No crew report for this stretch';
+      : run.leg ? `<b>${esc(nm(run.leg.split('|')[1]))}</b>: ${d.lost ? 'couldn\'t reach ODOT' : 'no report right now'}` : 'No crew report for this stretch';
     L.polyline(run.pts, { color: dark ? '#000' : '#fff', weight: g ? 9 : 7, opacity: 0.85, interactive: false }).addTo(rmap);
     L.polyline(run.pts, { color: col, weight: g ? 6 : 4, opacity: 1, lineCap: 'round' }).addTo(rmap).bindTooltip(tip, { sticky: true });
     all.push(...run.pts);
@@ -2975,7 +3007,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- offline: last good data, served by the service worker ----------
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); // quiet: no offline copy, everything else works
 
 // ---------- the ski areas' own cameras (scripts/fetch-mtcams.mjs) ----------
 let mtCams = [];
@@ -3155,7 +3187,7 @@ applyNavOrder();
     start = { x: e.clientX, y: e.clientY, id: e.pointerId };
     hold = setTimeout(() => { // held long enough: pick it up
       drag = b; b.classList.add('navdrag'); n.classList.add('navsorting'); last = null; edge = requestAnimationFrame(tick);
-      try { b.setPointerCapture(start.id); } catch {}
+      try { b.setPointerCapture(start.id); } catch {} // quiet: an old browser without it can still drag
       navigator.vibrate?.(15);
     }, e.pointerType === 'mouse' ? 300 : 420);
   });
@@ -3334,7 +3366,7 @@ document.addEventListener('click', (e) => { if (e.target.id !== 'foldreset') ret
     if (b.dataset.m === 'rename' && c.fold) { renameFold(c.fold, b); return; }
     if (b.dataset.m === 'unfold' && c.fold) unfold(c.fold);
     else if (b.dataset.m === 'fold' && c.blocks) { addFold(c.blocks); getSelection()?.removeAllRanges(); }
-    else if (b.dataset.m === 'copy') { try { await navigator.clipboard.writeText(c.txt); } catch {} }
+    else if (b.dataset.m === 'copy') { try { await navigator.clipboard.writeText(c.txt); } catch {} } // quiet: the text stays on screen to copy by hand
     else if (b.dataset.m === 'ask') askClaude(`About this part of the page: "${c.txt.slice(0, 600)}". What does it mean for me, and how sure is it?`, 'From a highlight');
   });
   document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target)) hide(); if (e.target !== pill) pill.hidden = true; }, true);
@@ -3387,7 +3419,7 @@ applyCardOrder();
     hold = setTimeout(() => {
       drag = u; moved = false; lastT = null; u.classList.add('carddrag'); document.body.classList.add('cardsorting'); last = { clientX: start.x, clientY: start.y };
       getSelection()?.removeAllRanges();
-      try { h.setPointerCapture(start.id); } catch {}
+      try { h.setPointerCapture(start.id); } catch {} // quiet: an old browser without it can still drag
       navigator.vibrate?.(15); raf = requestAnimationFrame(tick);
     }, e.pointerType === 'mouse' ? 300 : 420);
   });
@@ -3549,7 +3581,7 @@ function summarize(p) {
   else if ((road?.g === 3 && !carOk) || alerts.some((a) => /Blizzard|Ice Storm/i.test(a.event))) { lvl = 3; head = road?.g === 3 && /traction tires (are )?allowed/i.test(road.rule || '') ? 'Hard driving. Chains required; traction tires are enough on most cars.' : 'Hard driving. Expect to need chains.'; }
   else if (carOk === 5) { lvl = 2; head = 'Go prepared. Traction tires are required.'; }
   else if (road?.g === 2 || carOk || (crewSky() && crewSky().w !== 'raining') || snow24 >= 1 || wintry.length || nowH?.type === 'snow') { lvl = 2; head = 'Go prepared. Carry chains or have traction tires.'; }
-  else if (roadScore()?.est && snow48 < 6 && (F.snotel?.depth > 0 || Math.min(99, ...hrs.slice(0, 24).map((h) => h.temp ?? 99)) <= 34)) { lvl = 0; head = 'No current road report here. The forecast alone looks quiet, so check before you go.'; }
+  else if (roadScore()?.est && snow48 < 6 && (F.snotel?.depth > 0 || Math.min(99, ...hrs.slice(0, 24).map((h) => h.temp ?? 99)) <= 34)) { lvl = 0; head = roadLost() ? `Couldn't read the ${roadLost()} road report. The forecast alone looks quiet, so check before you go.` : 'No current road report here. The forecast alone looks quiet, so check before you go.'; }
   else if (hrs.length || (road && road.src !== 'DriveBC')) { lvl = 1; head = 'Good. Normal driving for now.'; }
   else { lvl = 0; head = 'Not enough data for a summary here.'; }
   // the headline never sounds better than the rating under it
@@ -3563,6 +3595,7 @@ function summarize(p) {
     const soon = /snow/.test(crewSky()?.w || '') || !firstSnow || firstSnow.t - Date.now() < 3 * 3600e3;
     head = `Getting worse: ${rtxt ? `${rtxt} of snow` : `about ${Math.round(snow48)} in of snow`} in the next 48 hours${soon ? '' : `, starting around ${when(firstSnow.t)}`}. Expect chains${soon ? '' : ' after that'}.`;
   }
+  if (lvl === 1 && missList().length) head = 'Nothing bad in what could be checked, but not everything could be.';
   const later = F.models ? Math.max(F.models.nws7 || 0, F.models.agree ? F.models.lo : 0) - snow48 : 0;
 
   // pts: the short Today summary. det: the full detail, shown on the Snow page.
@@ -3574,6 +3607,7 @@ function summarize(p) {
     const sensed = [F.obsTemp && !F.obsTemp.model ? `air ${Math.round(F.obsTemp.v)}°F` : '', F.surface != null ? `road surface ${Math.round(F.surface)}°F` : ''].filter(Boolean).join(', ');
     pts.push([stale ? 'Road (old report)' : 'Road', `${stale ? `Out of date: the crews last reported ${ago(road.at)}. ` : ''}${clean(road.text)}${paveToo(road) ? `; ${clean(paveSays(road))}` : ''}. ${road.src}${road.away ? ` ${road.away}` : ''}${road.at && !stale ? `, ${ago(road.at)}` : ''}.${stale ? ` Go by what is measured now${sensed ? ` (${sensed})` : ''}, the forecast and the road cameras, not this report.` : ''}`]);
   } else if (F.oldRoad) pts.push(['Road', `No current crew report: the last one is from ${ago(F.oldRoad)}, too old to go by. Check the cameras${F.roadSite ? ` and ${F.roadSite[0]}` : ''} before you go.`]);
+  else if (roadLost()) pts.push(['Road', `Couldn't reach ${roadLost()}, so there may be a crew report or a chain rule that isn't shown here.`]);
   else if (F.roadSite) pts.push(['Road', `No pass report wired up here. Check ${F.roadSite[0]}.`]);
   if (F.closureNearby) pts.push(['Closure', F.closureNearby]);
   if (F.obsTemp || nowH) {
@@ -3626,6 +3660,8 @@ function summarize(p) {
   if (F.snotel?.depth != null) det.push(['Snow on the ground', `${F.snotel.depth} in at ${F.snotel.name} (${F.snotel.elev.toLocaleString()} ft)${F.snotel.d24 != null ? `, ${F.snotel.d24 > 0 ? '+' : ''}${F.snotel.d24} in in 24 h` : ''}${F.snotel.depthAt ? ` (last believable reading, ${F.snotel.depthAt}; the sensor is misreading now)` : ''}.${F.snotel.far ? ` That sensor is ${F.snotel.far}.` : ''}`]);
   if (F.avy && F.avy.level >= 3) pts.push(['Backcountry', `${DANGER[F.avy.level]} avalanche danger. Matters only off the road.`]);
   set('s-snowsum', det.length ? `<dl class="pts">${det.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p class="muted">No snow detail for this spot.</p>');
+
+  if (missList(true).length) pts.push(['Also not read', `${missList(true).map((m) => m.what).join(', ').replace(/^./, (c) => c.toUpperCase())}.`]);
 
   // road rating
   const sc = roadScore();
@@ -3761,9 +3797,11 @@ function bottomThree(sc, road, nowH, bi, wintry, gust24) {
   const badge = (n) => `<span class="mini" style="--sc:${SCORE_COL[n]}">${n}/10</span>`;
   const rule = road ? String(road.text || '').split(/\.\s+/)[0].replace(/\.$/, '') : '';
   const wx = skyNow()?.w || '', t = tempNow() != null ? Math.round(tempNow()) : null;
+  const gone = missList();
+  if (gone.length) rows.push(["Couldn't check", `<span class="lost">${gone.map((m) => `<a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.what.replace(/^the /, ''))}</a>`).join(', ')}.</span> Bad news there wouldn't show on this page, so open ${gone.length > 1 ? 'them' : 'it'} yourself.`]);
   rows.push(['Now', `${sc ? `${badge(sc.s)} ` : ''}${esc([rule, [wx, t != null ? `${t}°F` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}`]);
   const hs = (F.allHours || []).filter((h) => h.t >= Date.now() - 3600e3 && h.t < Date.now() + 48 * 3600e3);
-  let next = sc && hs.length > 1 ? 'No big change in the next 24 hours.' : "The hourly forecast isn't here yet, so this can't be worked out.";
+  let next = sc && hs.length > 1 ? 'No big change in the next 24 hours.' : F.loaded ? "The hourly forecast couldn't be read, so this can't be worked out." : "The hourly forecast isn't here yet, so this can't be worked out.";
   if (sc && hs.length > 1) {
     const r = hs.map((h) => ({ h, s: crossScore(h).s })), s0 = r[0].s;
     const when = (o) => `around ${esc(hourOnly(o.h.t, tz))}${o.h.day !== r[0].h.day ? ` ${esc(fmtDay(o.h.day).split(',')[0])}` : ''}`;
@@ -3785,7 +3823,7 @@ function bottomThree(sc, road, nowH, bi, wintry, gust24) {
   if (bi && bi.lvl !== 'Low') watch.push(`${bi.lvl.toLowerCase()} black ice risk`);
   else if (bi?.later) watch.push('black ice after dark');
   if (gust24 >= 45) watch.push(`gusts to ${Math.round(gust24)} mph`);
-  rows.push(['Watch for', watch.length ? esc(watch.slice(0, 3).join(' · ').replace(/^./, (c) => c.toUpperCase())) : (hs.length > 1 ? 'Nothing unusual.' : 'Unknown without the hourly forecast.')]);
+  rows.push(['Watch for', watch.length ? esc(watch.slice(0, 3).join(' · ').replace(/^./, (c) => c.toUpperCase())) : (hs.length > 1 ? (gone.length ? 'Nothing unusual in what could be checked.' : 'Nothing unusual.') : 'Unknown without the hourly forecast.')]);
   return rows;
 }
 // ---------- links ----------
@@ -3845,18 +3883,18 @@ document.addEventListener('click', (e) => {
 // the sources the road rating needs
 function startSources(p) {
   P.point = nwsPoint(p);
-  P.grid = P.point.then((pt) => (pt?.properties?.forecastGridData ? newestGrid(pt.properties.forecastGridData) : null)).catch(() => null);
+  P.grid = P.point.then((pt) => (pt?.properties?.forecastGridData ? newestGrid(pt.properties.forecastGridData) : null)).catch(() => null); // quiet: the model's hours take over, and miss('nws') says so
   P.meteo = omGet(p, 'meteo');
-  P.meteo.then((d) => { roundSun(d); F.om = d; }).catch(() => {});
+  P.meteo.then((d) => { roundSun(d); F.om = d; }).catch(() => {}); // quiet: miss('models') says so once everything has answered
 }
 // one place's rating worked out for everyone (only in the GitHub job)
 async function ratePlace(id) {
   const p = PRESETS.find((x) => x.id === id) || MTNS.find((x) => x.id === id);
   current = p; const t = ++token; hero = {}; F = {}; P = {};
-  startSources(p); P.meteo.catch(() => {});
+  startSources(p); P.meteo.catch(() => {}); // quiet: the rating job: a place without hours is left out
   await Promise.allSettled([loadRoads(p, t), loadHours(p, t), loadSnotel(p, t)]);
   // no sensor and no Weather Service: the model's temperature for right now, the same one the page shows
-  if (!F.hours?.[0]?.grid && (hero.temp == null || hero.rank > 9)) { const m = await P.meteo.catch(() => null); if (m?.current?.temperature_2m != null) { hero.rank = null; setTemp(m.current.temperature_2m, 'model estimate', 9); } }
+  if (!F.hours?.[0]?.grid && (hero.temp == null || hero.rank > 9)) { const m = await P.meteo.catch(() => null); if (m?.current?.temperature_2m != null) { hero.rank = null; setTemp(m.current.temperature_2m, 'model estimate', 9); } } // quiet: the rating job: no temperature to add
   const sc = roadScore0();
   // no number at all beats one missing a source
   const need = [F.hours?.length, F.hoursSrc?.startsWith('NWS') || !(await P.point), !(p.tc || p.wsdot) || F.road, !inWA(p) || F.waOK, !inBC(p) || F.bcOK];
@@ -3872,12 +3910,12 @@ function show(p) {
   hero = {}; roadLinks = []; nwsLink = null; avyLink = null; F = {};
   P = {};
   startSources(p);
-  P.prof = omGet(p, 'prof'); P.prof.catch(() => {});
-  P.precip = omGet(p, 'precip'); P.precip.catch(() => {});
-  P.spread = omGet(p, 'spread'); P.spread.catch(() => {});
+  P.prof = omGet(p, 'prof'); P.prof.catch(() => {}); // quiet: its cards say so themselves
+  P.precip = omGet(p, 'precip'); P.precip.catch(() => {}); // quiet: its cards say so themselves
+  P.spread = omGet(p, 'spread'); P.spread.catch(() => {}); // quiet: its cards say so themselves
   spreadData = null; mapFor = null;
   if (!TRIP.moved || TRIP.lat == null) tripFromPlace(p);
-  P.meteo.catch(() => {});
+  P.meteo.catch(() => {}); // quiet: miss('models') says so once everything has answered
   document.title = `${p.name} · Pass Report`;
   drawChips(); drawHero(); drawLinks();
   document.getElementById('s-cond').hidden = true;
@@ -3902,9 +3940,12 @@ function show(p) {
   early(0);
   P.hours = loadHours(p, t);
   Promise.allSettled([loadRates(), loadRoads(p, t), loadNWS(p, t), loadModels(p, t), loadAvy(p, t), P.hours, loadSnotel(p, t), loadSki(p, t), loadAir(p, t), loadVerify(p, t), loadEnsemble(p, t)]).then(() => {
-    if (t === token) { F.loaded = true; drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(() => {}); }
+    if (t === token) { F.loaded = true; drawAvyWx(); drawAsk(); if (F.hours) drawNext(); if (view === 'coast') drawCoastWx().catch(oops); }
     whole = true;
     if (t !== token) return;
+    if (!F.hours?.length) miss('hours', 'the hourly forecast', 'https://www.weather.gov/');
+    else if (!F.hoursSrc?.startsWith('NWS') && inUS(p) && !missed('nws')) miss('nws', 'the National Weather Service forecast (a weather model fills in)', 'https://www.weather.gov/');
+    if (!F.om) miss('models', 'the weather models (Open-Meteo)', 'https://open-meteo.com/', true);
     drawDays();
     summarize(p);
     drawIce(); drawBands();
@@ -3942,13 +3983,13 @@ async function shareSummary(btn) {
   const alerts = [...document.querySelectorAll('#ppills .pill')].map((x) => x.textContent).join(', ');
   const text = [`${current?.name || 'Pass Report'}${sc ? `: road ${sc.s}/10 (${RATE_WORD(sc).toLowerCase()})` : ''}`,
     v ? `${v.text}${paveToo(v) ? `, ${paveSays(v)}` : ''} (${v.src || 'DOT'}${v.at ? `, ${ago(v.at)}` : ''})` : '',
-    head, alerts ? `Alerts: ${alerts}` : ''].filter(Boolean).join('\n');
+    head, alerts ? `Alerts: ${alerts}` : '', missList().length ? `Couldn't check: ${missList().map((m) => m.what).join(', ')}` : ''].filter(Boolean).join('\n');
   const url = `${location.origin}${location.pathname}#${current?.id || ''}`;
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: `${current?.name} · Pass Report`, text, url }); return; }
     await navigator.clipboard.writeText(`${text}\n${url}`);
     btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Share'; }, 2000);
-  } catch {}
+  } catch {} // quiet: the person closed the share sheet
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('#share'); if (b) shareSummary(b); });
 // share the app itself (top bar): the device's own share sheet where there is one (iPhone, Pixel, Mac Safari), else a small menu
@@ -3970,7 +4011,7 @@ document.addEventListener('click', async (e) => {
   m.style.top = `${r.bottom + 8}px`; m.style.left = `${Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
   m.addEventListener('click', async (ev) => {
     const c = ev.target.closest('[data-s="copy"]');
-    if (c) { try { await navigator.clipboard.writeText(APP_URL); c.innerHTML = '<b>Copied ✓</b>'; setTimeout(() => m.remove(), 900); } catch {} return; }
+    if (c) { try { await navigator.clipboard.writeText(APP_URL); c.innerHTML = '<b>Copied ✓</b>'; setTimeout(() => m.remove(), 900); } catch {} return; } // quiet: the address stays on screen to copy by hand
     if (ev.target.closest('a')) setTimeout(() => m.remove(), 300);
   });
 });
@@ -4010,6 +4051,7 @@ function contextText() {
   if (F.bands) L.push(`\nBY ELEVATION (model air temperature at each height; snow from precipitation and temperature)\n${F.bands.rows.map((r) => `${r.n} ${r.z} ft: now ${r.now ? Math.round(r.now.t) : '?'}F, next 24 h ${r.d1 ? `${Math.round(r.d1.lo)}-${Math.round(r.d1.hi)}F, snow ${inch(r.d1.snow)} in` : '?'}, 72 h snow ${r.d3 ? inch(r.d3.snow) : '?'} in, rain ${r.d3 ? Math.round(r.d3.rain * 100) / 100 : '?'} in, wind to ${r.d1 ? Math.round(r.d1.wind) : '?'} mph`).join('\n')}`);
   const avy = document.querySelector('#s-avy .body');
   if (avy) L.push(`\nAVALANCHE FORECAST\n${avy.innerText.replace(/\n{2,}/g, '\n').trim().slice(0, 1800)}`);
+  if (F.miss?.size) L.push(`\nCOULD NOT BE CHECKED (say so, and never treat it as good news): ${[...missList(), ...missList(true)].map((m) => m.what).join('; ')}`);
   if (F.alerts?.length) L.push(`\nNWS ALERTS: ${F.alerts.map((a) => `${a.event} until ${a.ends || '?'}`).join('; ')}`);
   return L.join('\n');
 }
@@ -4303,8 +4345,8 @@ document.addEventListener('click', async (e) => {
   const say = (t) => { $('#devmsg').textContent = t; }, box = $('#devtext');
   const byHand = () => { box.hidden = false; box.focus(); };
   if (a === 'copy') { const t = devPack(); try { await navigator.clipboard.writeText(t); say('Copied. Now open Settings, My devices on your other device and tap Paste onto this device.'); } catch { byHand(); box.value = t; box.select(); say('Copying is blocked here. Select all of the text in the box and copy it.'); } }
-  if (a === 'share') { try { await navigator.share({ text: devPack() }); } catch {} }
-  if (a === 'paste') { if (!box.hidden && box.value.trim()) { devApply(box.value); return; } let t = ''; try { t = await navigator.clipboard.readText(); } catch {}
+  if (a === 'share') { try { await navigator.share({ text: devPack() }); } catch {} } // quiet: the person closed the share sheet
+  if (a === 'paste') { if (!box.hidden && box.value.trim()) { devApply(box.value); return; } let t = ''; try { t = await navigator.clipboard.readText(); } catch {} // quiet: the paste box opens instead
     if (devClean(t)) devApply(t); else { byHand(); say('Paste the text into the box, then tap Paste onto this device again.'); } }
   if (a === 'undo' && confirm('Put back what this device had before the last paste?')) { const b = store.get('rw.before', null) || {}; for (const k of DEV_ALL) if (b[k] == null) localStorage.removeItem(k); else store.set(k, b[k]); localStorage.removeItem('rw.before'); location.reload(); }
 });
@@ -4321,8 +4363,8 @@ document.addEventListener('change', (e) => {
   if (t.dataset.card) { const h = new Set(SET.hide || []); if (t.checked) h.delete(t.dataset.card); else h.add(t.dataset.card); SET.hide = [...h]; saveSettings(); if (typeof fitWx === 'function') fitWx(); }
   if (t.name === 'clock' && current) show(current);
   if (t.name === 'units') { if (SET.units === 'us') location.reload(); else watchUnits(); }
-  if (t.name === 'skiH') { powderCache = null; if (current) loadPowder().catch(() => {}); }
-  if (t.name === 'map' && current) { if (AVY) drawAvyMap(current, AVY).catch(() => {}); drawRoute(); }
+  if (t.name === 'skiH') { powderCache = null; if (current) loadPowder().catch(oops); }
+  if (t.name === 'map' && current) { if (AVY) drawAvyMap(current, AVY).catch(oops); drawRoute(); }
   if (t.name === 'text' || t.name === 'density' || t.name === 'nav') setTimeout(() => { dispatchEvent(new Event('resize')); if (typeof fitWx === 'function') fitWx(); }, 50);
   if (t.id === 'setstart') { SET.start = t.value; saveSettings(); }
   if (t.id === 'setpage') { SET.page = t.value; saveSettings(); }
@@ -4450,7 +4492,7 @@ async function loadBands(p, t) {
   try {
     const d = await P.prof;
     if (t !== token || !d?.hourly) throw new Error('no data');
-    meanPrecip(d, await P.precip.catch(() => null));
+    meanPrecip(d, await P.precip.catch(() => null)); // quiet: keeps the single best model's rain
     const now = Date.now(), H = 3600e3;
     const { resort, bands } = bandsFor(p, F.elev || p.elevFt || ft(d.elevation || 0));
     const nowI = d.hourly.time.findIndex((s) => s * 1000 > now - H);
@@ -4493,7 +4535,7 @@ async function loadPowder() {
           if (!old.some(Boolean)) { if (!got.some(Boolean)) throw e; }
           return old;
         });
-        const m = await getJSON(`${where}&hourly=precipitation&models=${MEAN_MODELS}`).catch(() => null), rr = Array.isArray(r) ? r : [r], mm = Array.isArray(m) ? m : [m];
+        const m = await getJSON(`${where}&hourly=precipitation&models=${MEAN_MODELS}`).catch(() => null), rr = Array.isArray(r) ? r : [r], mm = Array.isArray(m) ? m : [m]; // quiet: keeps the single best model's rain
         need.forEach((x, k) => { if (rr[k]) meanPrecip(rr[k], mm[k]); got[at.indexOf(x)] = rr[k]; });
       }
       const dd = got;
@@ -4675,8 +4717,8 @@ function lazyViews() {
   if (view === 'weather' && mapFor !== token) { mapFor = token; drawWxMap(current, token); }
   if (view === 'snow') loadPowder();
   if (view === 'trip') showTrip();
-  if (view === 'map3d') draw3d().catch(() => {});
-  if (view === 'coast') loadCoast().catch(() => {});
+  if (view === 'map3d') draw3d().catch(oops);
+  if (view === 'coast') loadCoast().catch(oops);
 }
 // ---------- 3D map: real terrain with the snow level drawn on it, hour by hour ----------
 // Terrain: the open Terrain Tiles set (USGS 3DEP in the US). Peaks were checked against that same terrain: [name, lat, lon, feet]
@@ -4732,13 +4774,16 @@ async function drawWxMap(p, t) {
     // warnings: NWS alerts for this state and its neighbors; most winter alerts cover forecast zones, so fetch their outlines
     const pt = await P.point;
     const st = pt?.properties?.relativeLocation?.properties?.state;
-    if (!st) { $('#warncount').textContent = 'US only'; return; }
+    if (!st) { $('#warncount').textContent = P.pointDown ? 'Warnings could not load.' : 'US only'; return; }
     const area = NEAR_STATES[st] || st;
     const d = await getJSON(`https://api.weather.gov/alerts/active?area=${area}&status=actual`);
     if (t !== token) return;
     const feats = d.features.filter((f) => !/test/i.test(f.properties.event));
+    const cnt = (re) => feats.filter((f) => re.test(f.properties.event)).length;
+    $('#warncount').textContent = feats.length ? `${cnt(/warning/i)} warnings, ${cnt(/watch/i)} watches, ${cnt(/advisory/i)} advisories in ${area.replace(/,/g, ', ')}` : `None active in ${area.replace(/,/g, ', ')}`;
+    let lostZ = 0;
     const zones = [...new Set(feats.filter((f) => !f.geometry).flatMap((f) => f.properties.affectedZones || []))].filter((z) => !(z in zoneGeo)).slice(0, 150);
-    for (let i = 0; i < zones.length; i += 8) await Promise.all(zones.slice(i, i + 8).map((z) => getJSON(z).then((r) => { zoneGeo[z] = r.geometry; }).catch(() => { zoneGeo[z] = null; })));
+    for (let i = 0; i < zones.length; i += 8) await Promise.all(zones.slice(i, i + 8).map((z) => getJSON(z).then((r) => { zoneGeo[z] = r.geometry; }).catch(() => { lostZ++; })));
     if (t !== token) return;
     const rank = (ev) => (/warning/i.test(ev) ? 3 : /watch/i.test(ev) ? 2 : /advisory/i.test(ev) ? 1 : 0);
     feats.sort((a, b) => rank(a.properties.event) - rank(b.properties.event));
@@ -4751,8 +4796,7 @@ async function drawWxMap(p, t) {
       for (const geom of g) L.geoJSON(geom, { style: { color: c, weight: 1, fillColor: c, fillOpacity: 0.22 } })
         .bindTooltip(`<b>${esc(f.properties.event)}</b><br>${esc((f.properties.areaDesc || '').slice(0, 120))}${ends ? `<br>Until ${esc(fmtTime(ends))}` : ''}`, { sticky: true }).addTo(warn);
     }
-    const cnt = (re) => feats.filter((f) => re.test(f.properties.event)).length;
-    $('#warncount').textContent = feats.length ? `${cnt(/warning/i)} warnings, ${cnt(/watch/i)} watches, ${cnt(/advisory/i)} advisories in ${area.replace(/,/g, ', ')}` : `None active in ${area.replace(/,/g, ', ')}`;
+    if (!n && feats.length || lostZ) $('#warncount').textContent += ` (${lostZ || 'the'} outline${lostZ === 1 ? '' : 's'} could not load, so the map leaves some out)`;
   } catch { const b = document.getElementById('warncount'); if (b) b.textContent = 'Warnings could not load.'; }
 }
 
@@ -4838,10 +4882,10 @@ async function showTrip() {
     if (!tripData || tripData.key !== key || Date.now() - tripData.t > 30 * 60e3) {
       const home = !TRIP.moved && TRIP.lat === current.lat && TRIP.lon === current.lon, d = home ? await omGet(current, 'trip') : await getJSON(tripUrl(TRIP));
       const [aq, fire] = await Promise.all([
-        getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${TRIP.lat.toFixed(3)}&longitude=${TRIP.lon.toFixed(3)}&hourly=us_aqi,pm2_5&forecast_days=5&timeformat=unixtime&timezone=auto`).catch(() => null),
-        getJSON(`https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query?geometry=${(TRIP.lon - 0.6).toFixed(3)},${(TRIP.lat - 0.45).toFixed(3)},${(TRIP.lon + 0.6).toFixed(3)},${(TRIP.lat + 0.45).toFixed(3)}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=poly_IncidentName,poly_GISAcres,attr_PercentContained,poly_DateCurrent&returnGeometry=true&outSR=4326&geometryPrecision=4&f=json`).catch(() => null),
+        getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${TRIP.lat.toFixed(3)}&longitude=${TRIP.lon.toFixed(3)}&hourly=us_aqi,pm2_5&forecast_days=5&timeformat=unixtime&timezone=auto`).catch(() => null), // quiet: the trip says the smoke forecast couldn't be checked
+        getJSON(`https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query?geometry=${(TRIP.lon - 0.6).toFixed(3)},${(TRIP.lat - 0.45).toFixed(3)},${(TRIP.lon + 0.6).toFixed(3)},${(TRIP.lat + 0.45).toFixed(3)}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=poly_IncidentName,poly_GISAcres,attr_PercentContained,poly_DateCurrent&returnGeometry=true&outSR=4326&geometryPrecision=4&f=json`).catch(() => null), // quiet: the trip says wildfires couldn't be checked
       ]);
-      tripData = { key, t: Date.now(), d, aq, fire };
+      tripData = { key, t: Date.now() - (aq && fire ? 0 : 27 * 60e3), d, aq, fire }; // a part that failed is asked for again in 3 minutes
     }
     if (tfire) tfire.remove();
     tfire = L.layerGroup().addTo(tmap);
@@ -4911,6 +4955,8 @@ function renderTrip() {
       else if (v >= 51) flags.push(`Air: moderate at worst (AQI about ${v})${covers}. Usually fine; very sensitive people may notice haze.`);
     }
   }
+  if (!tripData.aq) flags.push('Couldn\'t check the smoke forecast just now.');
+  if (!tripData.fire) flags.push('Couldn\'t check for active wildfires just now: see <a href="https://inciweb.wildfire.gov/" target="_blank" rel="noopener">InciWeb</a> before you go.');
   // wildfires: current interagency perimeters within about 30 miles
   const fires = (tripData.fire?.features || []).map((f) => {
     let dmin = 1e9;
@@ -5004,11 +5050,11 @@ const tideData = (id) => cached(`tide${id}`, 60 * 60e3, async () => {
   const from = Date.now() - 30 * 3600e3;
   const [hl, dm] = await Promise.all([
     getJSON(tideUrl(`product=predictions&station=${id}&begin_date=${gmtStr(from).slice(0, 8)}&range=${24 * 9}&datum=MLLW&interval=hilo`)),
-    getJSON(`${NOAA}/mdapi/prod/webapi/stations/${id}/datums.json?units=english`).catch(() => null)]);
+    getJSON(`${NOAA}/mdapi/prod/webapi/stations/${id}/datums.json?units=english`).catch(() => null)]); // quiet: no king tide tags without an average high, and the card leaves that line out
   if (!hl?.predictions?.length) throw new Error('no tides');
   const dv = (n) => dm?.datums?.find((x) => x.name === n)?.value;
   // harmonic stations also give the whole curve every 6 minutes; the others only highs and lows
-  const cv = await getJSON(tideUrl(`product=predictions&station=${id}&begin_date=${gmtStr(from).slice(0, 8)}&range=96&datum=MLLW&interval=6`)).catch(() => null);
+  const cv = await getJSON(tideUrl(`product=predictions&station=${id}&begin_date=${gmtStr(from).slice(0, 8)}&range=96&datum=MLLW&interval=6`)).catch(() => null); // quiet: the curve is then drawn between the highs and lows
   return { curve: cv?.predictions?.length ? cv.predictions.map((x) => [gmtParse(x.t), +x.v]) : null, ex: hl.predictions.map((x) => ({ t: gmtParse(x.t), v: +x.v, hi: x.type === 'H' })),
     mhhw: dv('MHHW') != null && dv('MLLW') != null ? dv('MHHW') - dv('MLLW') : null, mllw0: 0 };
 });
@@ -5211,8 +5257,9 @@ async function loadCoast() {
   drawCoastWx(); loadCoastPast(p, t);
   const gauge = p.coast?.gauge ? GAUGES.find((g) => g[0] === p.coast.gauge) : GAUGES.slice().sort((a, b) => km(p.lat, p.lon, a[2], a[3]) - km(p.lat, p.lon, b[2], b[3]))[0];
   const gaugeNear = gauge && km(p.lat, p.lon, gauge[2], gauge[3]) < 120;
-  const [td, sg, gh, alerts, marine] = await Promise.all([tideData(st.id).catch(() => null), gaugeNear ? surgeAt(gauge[0]).catch(() => null) : null, gaugeNear ? gaugeHighs(gauge[0]).catch(() => null) : null,
-    twice(() => getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`)).catch(() => null), marineZone(p).catch(() => null)]);
+  let shoreLost = false; // coastal or marine alerts that couldn't be read
+  const [td, sg, gh, alerts, marine] = await Promise.all([tideData(st.id).catch(() => null), gaugeNear ? surgeAt(gauge[0]).catch(() => null) : null, gaugeNear ? gaugeHighs(gauge[0]).catch(() => null) : null, // quiet: each is named on the card when it is missing
+    twice(() => getJSON(`https://api.weather.gov/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`)).catch(() => null), marineZone(p).catch(() => 'down')]).then((r) => { shoreLost = r[3] == null || r[4] === 'down' || !!r[4]?.noAlerts; if (r[4] === 'down') r[4] = null; return r; }); // quiet: shoreLost says so at the top of the card
   if (t !== token) return;
   F.marine = marine;
   if (marine?.updated) { srcNote(`NWS marine forecast, ${marine.name}`, Date.parse(marine.updated)); drawSources(); }
@@ -5231,7 +5278,7 @@ async function loadCoast() {
   const days = [];
   for (const e of ex.filter((e) => e.t > now - 12 * 3600e3)) { const k = dayKey(e.t, tz); let d = days.find((x) => x.k === k); if (!d) days.push(d = { k, t: e.t, ex: [] }); d.ex.push(e); }
   const big = ex.filter((e) => e.t > now && e.t < now + 7 * 864e5 && e.hi && mh != null && e.v >= mh + 1);
-  set('s-tide', `${coastFrom && p.id === 'bellsbeach' ? `<p class="small muted coastfrom">Showing Bells Beach, since ${esc(coastFrom.name)} isn't on the water. The other pages go back to ${esc(coastFrom.name)}. To use another shoreline place here, search for it or pick it from your places.</p>` : ''}${shoreAlerts.length ? `<div class="shalerts">${shoreAlerts.map((a) => `<p><span class="tag ${/warning/i.test(a.event) ? 'closed' : ''}">${esc(a.event)}</span>${a.ends || a.expires ? ` until ${esc(fmtTime(a.ends || a.expires))}` : ''}${alertWhat(a.description, a.event) ? `<br><span class="small">${esc(alertWhat(a.description, a.event))}</span>` : ''}</p>`).join('')}</div>` : ''}
+  set('s-tide', `${shoreLost ? failHtml('NWS coastal and marine alerts', 'https://www.weather.gov/alerts') : ''}${coastFrom && p.id === 'bellsbeach' ? `<p class="small muted coastfrom">Showing Bells Beach, since ${esc(coastFrom.name)} isn't on the water. The other pages go back to ${esc(coastFrom.name)}. To use another shoreline place here, search for it or pick it from your places.</p>` : ''}${shoreAlerts.length ? `<div class="shalerts">${shoreAlerts.map((a) => `<p><span class="tag ${/warning/i.test(a.event) ? 'closed' : ''}">${esc(a.event)}</span>${a.ends || a.expires ? ` until ${esc(fmtTime(a.ends || a.expires))}` : ''}${alertWhat(a.description, a.event) ? `<br><span class="small">${esc(alertWhat(a.description, a.event))}</span>` : ''}</p>`).join('')}</div>` : ''}
     <div class="tnowrow">
       <div><span class="k">Now</span><b>${nv != null ? tideFt(nv) : '–'}</b><span class="small muted">${nx ? (nx.hi ? 'rising' : 'falling') : ''}</span></div>
       ${nextHi ? `<div><span class="k">Next high</span><b>${esc(fmtIn(nextHi.t, tz, { hour: 'numeric', minute: '2-digit' }))}</b><span class="small">${tideFt(nextHi.v)} · in ${esc(inH(nextHi.t))}</span>${king(nextHi.v)}</div>` : ''}
@@ -5252,7 +5299,9 @@ async function loadCoast() {
   initScrub('tidechart');
   drawCoastWx();
   { const el = document.getElementById('beachlows'); if (el) el.innerHTML = beachLows(); }
+  if (gaugeNear && !sg) $('#s-tide .body')?.insertAdjacentHTML('beforeend', `<p class="small muted">Couldn't read the live water gauge (${esc(gauge[1])}), so these are table heights only.</p>`);
   if (gaugeNear && sg) srcNote(`NOAA live water level, ${gauge[1]}`, sg.t);
+  drawSources();
   // how much the next-nearest station differs, so the heights are not taken as exact for this beach
   const other = near.find((s) => s.id === p.coast?.compare && s.id !== st.id) || near.find((s) => s.id !== st.id && s.d < 16);
   if (other) tideData(other.id).then((o) => {
@@ -5263,25 +5312,26 @@ async function loadCoast() {
     const d = diffs.reduce((a, v) => a + v, 0) / diffs.length, mt = Math.round(Math.max(...dt));
     const el = $('#tidecmp'); if (el) el.innerHTML = Math.abs(d) < 0.2 ? `NOAA's ${esc(other.name)} station (${esc(Math.round(other.d * 0.621))} mi) agrees within ${tideFt(0.2)}. ` :
       `NOAA's ${esc(other.name)} station (${esc(Math.round(other.d * 0.621))} mi) has the same times${mt > 5 ? ` within ${mt} min` : ''} but highs about ${tideFt(Math.abs(d))} ${d > 0 ? 'lower' : 'higher'}, so treat heights as good to about that much at the beach. `;
-  }).catch(() => {});
+  }).catch(oops);
 }
 const marineZone = (p) => cached(`mz${p.lat.toFixed(3)},${p.lon.toFixed(3)}`, 30 * 60e3, async () => {
   // marine zones cover water only, and a shoreline place sits on land: look a mile or so out, the way the beach faces first
   const dirs = [p.coast?.face, 0, 45, 90, 135, 180, 225, 270, 315].filter((d, i, a) => d != null && a.indexOf(d) === i);
-  let f = null;
+  let f = null, bad = 0;
   for (const km0 of [0, 1.6, 3.5]) {
     for (const d of km0 ? dirs : [0]) {
       const la = p.lat + km0 / 111.2 * Math.cos(d * Math.PI / 180), lo = p.lon + km0 / (111.2 * Math.cos(p.lat * Math.PI / 180)) * Math.sin(d * Math.PI / 180);
-      const z = await getJSON(`https://api.weather.gov/zones?type=marine&point=${la.toFixed(4)},${lo.toFixed(4)}`).catch(() => null);
+      const z = await getJSON(`https://api.weather.gov/zones?type=marine&point=${la.toFixed(4)},${lo.toFixed(4)}`).catch(() => { bad++; return null; });
       f = z?.features?.[0]; if (f) break;
     }
     if (f) break;
     if (!p.coast && km0 === 1.6) break;
   }
+  if (!f && bad) throw new Error('marine zones did not answer');
   if (!f) return null;
   const id = f.properties.id;
-  const [fc, al] = await Promise.all([getJSON(`https://api.weather.gov/zones/forecast/${id}/forecast`).catch(() => null), getJSON(`https://api.weather.gov/alerts/active?zone=${id}`).catch(() => null)]);
-  return { id, name: f.properties.name, periods: fc?.properties?.periods || [], updated: fc?.properties?.updated, alerts: al?.features || [] };
+  const [fc, al] = await Promise.all([getJSON(`https://api.weather.gov/zones/forecast/${id}/forecast`).catch(() => null), getJSON(`https://api.weather.gov/alerts/active?zone=${id}`).catch(() => null)]); // quiet: the forecast falls back to the hourly one; lost alerts are flagged by noAlerts
+  return { id, name: f.properties.name, periods: fc?.properties?.periods || [], updated: fc?.properties?.updated, alerts: al?.features || [], noAlerts: !al };
 });
 // the barometer: the nearest airport weather station (pressure changes slowly across miles, so it stands in well)
 const baroObs = (p) => cached(`baro${p.lat.toFixed(2)},${p.lon.toFixed(2)}`, 10 * 60e3, async () => {
@@ -5330,7 +5380,7 @@ async function drawCoastWx() {
   if (h0 && F.cwindSig !== `${token}:${hrs.length}:${!!F.marine}`) { F.cwindSig = `${token}:${hrs.length}:${!!F.marine}`; drawWindCard(p, hrs, face, tz); }
   else if (!h0) set('s-cwind', F.loaded ? fail('the wind forecast', 'https://www.weather.gov/') : '<p class="loading">Reading the wind forecast</p>');
   // ----- barometer and humidity (measured at the nearest airport) -----
-  const b = await baroObs(p).catch(() => null);
+  const b = await baroObs(p).catch(() => null); // quiet: the card says it couldn't be reached
   if (p !== current) return;
   const rows = b?.rows || [];
   const last = rows.at(-1);
@@ -5372,7 +5422,7 @@ async function drawCoastWx() {
 const coastUrl = (p) => `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}&timezone=auto&timeformat=unixtime&temperature_unit=fahrenheit&precipitation_unit=inch&wind_speed_unit=mph`
     + '&past_days=7&forecast_days=8&hourly=pressure_msl,precipitation,precipitation_probability,snowfall_water_equivalent,temperature_2m&daily=temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,daylight_duration,precipitation_probability_max';
 async function loadCoastPast(p, t) {
-  const om = await omGet(p, 'coast').catch(() => null);
+  const om = await omGet(p, 'coast').catch(() => null); // quiet: the cards say so themselves
   if (t !== token) return;
   F.coastOm = om;
   // rain and snow by day, added up from the hours (Open-Meteo's own daily rain leaves out showers)
@@ -5508,7 +5558,7 @@ function drawRain(p, om) {
     const far = Math.abs(n24 - o24) >= Math.max(0.15, 0.5 * Math.max(n24, o24));
     el.innerHTML = `<b>NWS forecast for comparison:</b> ${inch(n24)} in in the next 24 hours${n3 != null ? `, ${inch(n3)} in over 3 days` : ''}.${far ? ' <b>The two disagree by a fair amount</b>, so the real total is uncertain.' : ' Close to the numbers above.'}`;
     srcNote('NWS rain forecast (gridded)', Date.now()); drawSources();
-  }).catch(() => {});
+  }).catch(oops);
 }
 // low tides in daylight, for walking the beach
 function beachLows() {

@@ -6,15 +6,16 @@ export function modelAnswer(u, nowS, mood = 'mixed') {
   const T = Array.from({ length: (days + past) * 24 }, (_, i) => d0 + i * H), D = Array.from({ length: days + past }, (_, i) => d0 + i * 86400);
   const iso = (t, day) => (unix ? t : new Date((t + off) * 1000).toISOString().slice(0, day ? 10 : 16));
   const w = (k, t) => {
-    const s = Math.sin(t / H / 9), c = Math.sin(t / H / 3.8), wet = mood === 'calm' ? 0 : mood === 'storm' ? 0.03 : c > 0.3 ? +(c * 0.04).toFixed(3) : 0, temp = mood === 'calm' ? 45 : mood === 'storm' ? 24 : +(30 + 6 * s).toFixed(1);
+    const thaw = mood === 'thaw', warm = thaw && t > nowS + 36 * H, s = Math.sin(t / H / 9), c = Math.sin(t / H / 3.8), wet = mood === 'calm' ? 0 : mood === 'storm' || thaw ? 0.03 : c > 0.3 ? +(c * 0.04).toFixed(3) : 0, temp = mood === 'calm' || warm ? 45 : mood === 'storm' || thaw ? 24 : +(30 + 6 * s).toFixed(1);
     const hPa = +(/(\d+)hPa/.exec(k) || [])[1];
     if (hPa) return /^temp/.test(k) ? temp + (hPa - 850) / 12 : /^geo/.test(k) ? (1000 - hPa) * 33 : 20 + 5 * c;
     if (/^precipitation_prob/.test(k)) return wet ? 90 : 5;
+    if (warm && /^snowfall/.test(k)) return 0;
     if (/^(precipitation|snowfall_water)/.test(k)) return wet;
     if (/^snowfall/.test(k)) return wet * 7;
     if (/^temperature/.test(k)) return temp;
-    if (/weather_code/.test(k)) return wet ? 73 : 1;
-    if (/freezing/.test(k)) return mood === 'calm' ? 9000 : mood === 'storm' ? 1000 : 3000 + 2500 * s;
+    if (/weather_code/.test(k)) return warm ? 63 : wet ? 73 : 1;
+    if (/freezing/.test(k)) return mood === 'calm' || warm ? 9000 : mood === 'storm' || thaw ? 1000 : 3000 + 2500 * s;
     if (/pressure/.test(k)) return 1010 + 8 * s; if (/direction/.test(k)) return 180; if (/dew/.test(k)) return temp - 4; if (/aqi|pm2/.test(k)) return 30; if (/humid|cloud/.test(k)) return 70;
     return /cape/.test(k) ? 0 : 12 + 5 * s;
   };

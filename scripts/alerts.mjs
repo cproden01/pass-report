@@ -2,6 +2,7 @@
 // send a push through ntfy.sh to the topic in NTFY_TOPIC. Subscribe to that topic in the free ntfy app.
 // Runs in the GitHub Action every ~15 minutes, right after the ODOT data is copied.
 // It remembers the last state in the history branch (ALERT_STATE) so it only alerts on a change.
+import { appRules } from './app-rules.mjs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const TOPIC = process.env.NTFY_TOPIC;
@@ -21,28 +22,8 @@ const WATCH = [
 ];
 
 const noRep = (x) => (!x || /^\s*(no report|n\/a|none|unknown)\s*$/i.test(x) ? '' : x);
-// the same 0-10 scale as the app (crew report part)
-function score(pave, rule) {
-  pave = String(noRep(pave) || '').toLowerCase(); rule = String(rule || '').toLowerCase();
-  if (/closed/.test(rule + pave)) return 10;
-  let s;
-  if (/black ice|spots? of ice|patch(y|es)( of)? ice|icy spots|isolated ice|scattered ice/.test(pave)) s = 6;
-  else if (/ice|icy/.test(pave)) s = 8;
-  else if (/packed|compact/.test(pave)) s = 6;
-  else if (/snow(,| and| &| or) slush|slush(,| and| &| or) snow\b(?! pack)/.test(pave) && !/in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave)) s = 6;
-  else if (/slush/.test(pave) && /in places|areas of|in spots|spotty|isolated|scattered|occasional|patches/.test(pave)) s = 3;
-  else if (/slush|breaking up/.test(pave)) s = 5;
-  else if (/snow/.test(pave)) s = 6;
-  else if (/wet/.test(pave)) s = 1;
-  else if (/dry|bare/.test(pave) || !pave) s = 0;
-  else s = 2;
-  if (/chains? (are )?required/.test(rule) && /required on (vehicles )?(towing|over 10,?000)/.test(rule) && !/chains required\.|all vehicles/.test(rule)) s = Math.max(s, /traction tires (are )?required/.test(rule) ? 5 : 3); // trucks and towing only
-  else if (/chains? (are )?required/.test(rule)) s = Math.max(s, /all vehicles(?! except)/.test(rule) ? 8 : 7);
-  else if (/traction tires required/.test(rule)) s = Math.max(s, 5);
-  else if (/advised/.test(rule)) s = Math.max(s, 3);
-  else if (/carry chains/.test(rule)) s = Math.max(s, 1);
-  return s;
-}
+// the site's own 0-10 scale (crew report part)
+const app = appRules(), score = (pave, rule) => app.segScore({ pavement: pave, chains: rule }, null).s;
 const band = (s) => (s >= 10 ? 'closed' : s >= 6 ? 'bad' : s >= 3 ? 'fair' : 'good');
 const chainStep = (rule) => {
   rule = String(rule || '').toLowerCase();
