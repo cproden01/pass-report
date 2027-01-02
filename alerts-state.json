@@ -1,17 +1,17 @@
 {
- "at": 1798858476573,
+ "at": 1798860879483,
  "passes": {
   "Willamette Pass": {
    "pave": "Bare Pavement",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 40,
-   "roadT": 30.4,
+   "roadT": 29.9,
    "ice": false,
    "s": 1,
    "band": "good",
    "step": 0,
-   "show": 2,
+   "show": 1,
    "place": "willamette"
   },
   "Willamette Pass east side": {
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Clear, no precipitation",
    "temp": 30,
-   "roadT": 28.8,
+   "roadT": 29.3,
    "ice": false,
    "s": 6,
    "band": "bad",
