@@ -69,7 +69,7 @@ function dayRate(s0, hrs, k) {
   const prevWet = prev ? prev.snow >= 0.3 || prev.rain >= 0.1 : false, prevSnow = (prev?.snow || 0) + (prev2?.snow || 0);
   const cold = d.lo <= 31, wet = d.snow >= 0.1 || d.rain >= 0.03;
   let s;
-  if (d.snow >= 12) s = 8; else if (d.snow >= 6) s = 7; else if (d.snow >= 2) s = 5; else if (d.snow >= 0.3) s = 4;
+  if (d.snow >= 12) s = 8; else if (d.snow >= 6) s = 7; else if (d.snow >= 2) s = 5; else if (d.snow >= 0.3) s = d.lo >= 35 ? 2 : 4;
   else if (wet && cold) s = 3; else if (cold && prevWet) s = 2; else if (wet) s = 1; else s = 0;
   if (prevSnow >= 6 && d.hi <= 34 && s < 4) s = prevSnow >= 12 && d.hi <= 32 ? 5 : 4;
   if (d.gust >= 45) s += 1;

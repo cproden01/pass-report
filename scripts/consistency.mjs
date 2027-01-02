@@ -21,7 +21,7 @@ export function cardsAgree() {
   const fall = (t) => (!t ? null : /no rain or snow/i.test(t) ? 'nothing' : /snowing|raining|freezing rain|\bsnow\b|\brain\b/i.test(t) ? 'something' : null);
   same('falling now', { 'bottom line': fall((/(no rain or snow|snowing|raining|rain and snow|freezing rain)[^·]*$/i.exec(nowLine) || [])[0]), detail: fall(nowPt), planner: planNow ? fall((/°F, ([^·]*)/.exec(plan) || [])[1]?.split(';')[0].replace(/\([^)]*\)/g, '')) : null });
   const crew = (/^Snow|^Rain|now, crews say/.test(nowPt) && /crews|WSDOT/.test(nowPt)), rep = [...document.querySelectorAll('#s-road .rep')].map((x) => x.textContent)[0] || '';
-  never(`crews report "${(/Weather ([A-Z][\w ]*)/.exec(rep) || [])[1]}" but the bottom line says "${nowPt.slice(0, 60)}"`, /WSDOT/.test(sign) && /Weather ?(Snowing|Light snow|Heavy snow|Raining|Light rain|Freezing rain)/i.test(rep) && !/season/i.test(rep) && !crew && !/freezing|snow|rain/i.test(nowPt.replace(/no rain or snow/i, '')));
+  never(`crews report "${(/Weather ([A-Z][\w ]*)/.exec(rep) || [])[1]}" but the bottom line says "${nowPt.slice(0, 60)}"`, /WSDOT/.test(sign) && !/WSDOT at .* mi away/.test(sign) && /Weather ?(Snowing|Light snow|Heavy snow|Raining|Light rain|Freezing rain)/i.test(rep) && !/season/i.test(rep) && !crew && !/freezing|snow|rain/i.test(nowPt.replace(/no rain or snow/i, '')));
   // 4. words that fit the number
   const s = num(sign, /^(\d+) ?\/10/), est = /estimate only/i.test(sign), lvl = (/^(High|Moderate|Low)/.exec(ice) || [])[1];
   never('an estimate is called Excellent or Good', est && (/Excellent|Good/.test(rate) || (planNow && /Excellent|Good/.test(plan))));
@@ -67,6 +67,14 @@ export function cardsAgree() {
   // 7. today's range holds the temperature now
   const t = num(hero, /(-?\d+)°F/), hl = /High \/ low (-?\d+)° \/ (-?\d+)°F/.exec(days);
   never(`it is ${t}°F now, outside today's ${hl?.[1]}° / ${hl?.[2]}°`, /^.*Today,/.test(days) && hl && t != null && (t > +hl[1] + 1 || t < +hl[2] - 1));
+  // 7b. a day's sentence fits its number, and the measured temperature is the same wherever it is shown (Jan 2 2027: 4/10 next to
+  // "Mostly dry road expected", 27° next to 30° at the top, "Rest of evening 19°" with 27° measured)
+  const drv = txt('#daydetail .drive'), dn = num(drv, /^Driving.*?(\d+) ?\/10/);
+  never(`a day rated ${dn}/10 says "Mostly dry"`, dn >= 4 && /Mostly dry road expected/.test(drv));
+  never(`a day rated ${dn}/10 says snow-covered road`, dn != null && dn <= 3 && /Snow-covered road likely/.test(drv));
+  const bm = num(txt('#s-bands .body'), /(-?\d+)° measured/); same('measured temperature', { top: t, 'by elevation': bm });
+  const n1 = document.querySelector('#s-next .next4 > div')?.textContent.replace(/\s+/g, ' ') || '', nr = /(-?\d+)°(?: \/ (-?\d+)°)?/.exec(n1);
+  never(`it is ${t}°F now, the next hours start at ${nr?.[0]}`, /^Rest of/.test(n1) && nr && t != null && (t > +nr[1] + 1 || t < +(nr[2] ?? nr[1]) - 1));
   // 8. the pass in "Your drive" and in the rating come from one report
   const wx = /WSDOT pass report/.test(route) && /WSDOT/.test(sign) ? (/(Bare|Compact|Mostly|Snow|Slush|Wet|Roadway)[^·]*?(?= · WSDOT)/.exec(sign) || [])[0]?.trim() : '';
   if (wx && /snoqualmie/i.test(sign + hero) && /Snoqualmie/.test(route)) never(`the top says "${wx}", Your drive says something else`, !route.includes(wx));

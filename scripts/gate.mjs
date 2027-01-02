@@ -26,7 +26,7 @@ const MOODS = { // °C, mm an hour
   storm: { temperature: flat(-5), snowfallAmount: flat(12.7, 1), quantitativePrecipitation: flat(0.9, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(95), windGust: flat(30), iceAccumulation: flat(0, 1), weather: { values: [] } },
   freeze: { temperature: flat(-5), snowfallAmount: flat(0, 1), quantitativePrecipitation: flat(0, 1), snowLevel: flat(300), probabilityOfPrecipitation: flat(3), windGust: flat(15), iceAccumulation: flat(0, 1), weather: { values: [] } }, // after five days at 45°F
 };
-async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone } = {}) {
+async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut } = {}) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles', viewport: phone ? { width: 375, height: 740 } : { width: 1300, height: 1000 }, isMobile: !!phone, hasTouch: !!phone });
   await c.addInitScript(() => localStorage.setItem('rw.safety', '1'));
   const p = await c.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message));
@@ -55,6 +55,8 @@ async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone } = {
     if (jump && /usda\.gov/.test(u)) { // a depth sensor that fails for its last 9 hours
       const j = JSON.parse(b); for (const e of j[0]?.data || []) if (e.stationElement.elementCode === 'SNWD') { const v = e.values.filter((x) => x.value != null); v.slice(-9).forEach((x, i) => { x.value = [88, 31, 90, 64, 120, 84, 7, 95, 100][i]; }); } b = JSON.stringify(j);
     }
+    if (shut && /oregon-roads/.test(u)) { const j = JSON.parse(b), [route, lat, lon] = shut; j.incidents.push({ route, where: `${route}, test closure`, sub: 'Landslide', type: 'Hazard', text: 'The road is closed.', closed: true, seasonal: false, severity: '', updated: new Date(NOW - 36e5).toISOString(), lat, lon }); b = JSON.stringify(j); }
+    if (shut && /RoadAlerts\/FeatureServer\/2/.test(u)) { const [route, lat, lon] = shut; b = JSON.stringify({ features: [{ attributes: { HeadlineMessage: `${route} is closed by a slide (test).`, RoadClosedFlag: 1, Road: route, EventCategoryDescription: 'Closure', EventPriorityID: 1 }, geometry: { paths: [[[lon, lat], [lon + 0.01, lat]]] } }] }); }
     if (crew) {
       const [w, road, rule] = crew;
       if (/oregon-roads/.test(u)) { const j = JSON.parse(b); for (const x of j.reports) Object.assign(x, { weather: w, pavement: road, chains: rule, updated: new Date(NOW - (crewAge || 2 / 3) * 36e5).toISOString() }); b = JSON.stringify(j); }
@@ -101,6 +103,9 @@ if (!REC) {
     job('calm, compact snow', id, { mood: 'calm', crew: ['Cloudy', 'Compact snow and ice', 'Traction tires advised'] }, async (p, say) => { await score(6, 8)(p, say); });
     job('road closed', id, { mood: 'storm', crew: ['Snowing', 'Closed', 'Pass closed'] }, async (p, say) => { const f = await face(p); if (!/closed/i.test(f.sign + f.sum)) say('a closed pass is not shown as closed'); });
   }
+  // a closed road makes the pass closed only when it is the pass's own highway, or right there; a side road 7 miles off is only named
+  for (const [name, id, shut, want] of [['its own highway closed', 'willamette', ['OR-58', 43.66, -122.2], true], ['a side road closed 7 miles off', 'willamette', ['OR-429', 43.55, -121.91], false], ['its own highway closed', 'snoqualmie', ['I-90', 47.36, -121.3], true], ['a side road closed 6 miles off', 'snoqualmie', ['SR 903', 47.36, -121.33], false]])
+    job(name, id, { mood: 'calm', crew: ['Clear', 'Bare and dry', 'No restrictions'], shut }, async (p, say) => { const f = await face(p), s = num(/^(\d+) ?\/10/, f.sign); if ((s === 10) !== want) say(`road rating is ${s}`); if (!want && !/Closure on/i.test(f.sum)) say('the closure is not named under Watch for'); });
   // "no closures" may only be said when the closures were read (Jan 1 2027: ODOT refused, and the card said there were none)
   for (const [id, who, down] of [['willamette', 'ODOT', /oregon-roads/], ['snoqualmie', 'WSDOT', /RoadAlerts\/FeatureServer\/2/], ['m-whistler-blackcomb', 'DriveBC', /open511|bc-roads/], ['willamette', '', null]]) job(who ? `${who} closures unreadable` : 'closures readable', id, { down }, async (p, say) => {
     await p.evaluate(() => document.querySelector('[data-goto-nav="road"]').click()); await p.waitForTimeout(1500);
