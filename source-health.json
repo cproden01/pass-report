@@ -1,5 +1,5 @@
 {
- "at": 1798860879522,
+ "at": 1798864031968,
  "sources": {
   "ODOT TripCheck": {
    "fails": 0
@@ -17,14 +17,10 @@
    "fails": 0
   },
   "SNOTEL (USDA)": {
-   "fails": 1,
-   "since": 1798860879522,
-   "why": "could not connect"
+   "fails": 0
   },
   "NOAA tides": {
-   "fails": 1,
-   "since": 1798860879522,
-   "why": "HTTP 504"
+   "fails": 0
   },
   "Hoodoo snow report": {
    "fails": 0

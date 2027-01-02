@@ -1,24 +1,24 @@
 {
- "at": 1798860879483,
+ "at": 1798864031934,
  "passes": {
   "Willamette Pass": {
    "pave": "Bare Pavement",
    "rule": "Carry Chains or Traction Tires",
    "weather": "Overcast",
    "temp": 40,
-   "roadT": 29.9,
+   "roadT": 29.6,
    "ice": false,
    "s": 1,
    "band": "good",
    "step": 0,
-   "show": 1,
+   "show": 2,
    "place": "willamette"
   },
   "Willamette Pass east side": {
    "pave": "Packed Snow",
    "rule": "Carry Chains or Traction Tires",
-   "weather": "Overcast",
-   "temp": 28,
+   "weather": "Clear, no precipitation",
+   "temp": 26,
    "roadT": null,
    "ice": false,
    "s": 6,
@@ -57,7 +57,7 @@
    "rule": "Carry Chains or Traction Tires",
    "weather": "Clear, no precipitation",
    "temp": 30,
-   "roadT": 29.3,
+   "roadT": 27.7,
    "ice": false,
    "s": 6,
    "band": "bad",
@@ -80,7 +80,7 @@
   "Snoqualmie Pass": {
    "pave": "Bare and wet",
    "rule": "No restrictions",
-   "weather": "Partly Cloudy",
+   "weather": "Partly cloudy",
    "temp": null,
    "roadT": null,
    "ice": false,
