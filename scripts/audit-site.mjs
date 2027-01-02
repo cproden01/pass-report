@@ -117,7 +117,7 @@ for (const pl of PLACES) {
             if (d != null) compared.push(`${pl} snow depth: app ${o.depth}", SNOTEL ${d.now}"${o.faulty ? ' (the app says the sensor is misreading)' : ''}`);
             if (d == null) notes.push(`${pl}: SNOTEL ${o.st} had no recent depth`);
             // when the app says the sensor is misreading, its number must still be one the sensor gave this week, and the newest one must look wrong
-            else if (o.faulty ? !d.all.some((x) => Math.abs(x - o.depth) <= 1) || Math.abs(d.now - o.depth) < 4 : Math.abs(d.now - o.depth) > 2) bad(pl, 'snow · Snow on the ground', `app says ${o.depth}" at ${o.st}${o.faulty ? ' and that the sensor is misreading' : ''}, SNOTEL's latest reading is ${d.now}"`);
+            else if (o.faulty ? !d.all.some((x) => Math.abs(x - o.depth) <= 1) || (Math.abs(d.now - o.depth) < 4 && d.all.filter((x) => Math.abs(x - o.depth) > 15).length < 3) : Math.abs(d.now - o.depth) > 2) bad(pl, 'snow · Snow on the ground', `app says ${o.depth}" at ${o.st}${o.faulty ? ' and that the sensor is misreading' : ''}, SNOTEL's latest reading is ${d.now}"`);
             if (d?.water > 2 && o.depth > 40 && d.water / o.depth < 0.08) bad(pl, 'snow · Snow on the ground', `app says ${o.depth}" at ${o.st}, too deep for ${d.water}" of water`);
           } catch (e) { notes.push(`${pl}: SNOTEL check skipped (${e.message})`); }
         } else notes.push(`${pl}: couldn't read the snow depth or sensor name off the card, SNOTEL check skipped`);

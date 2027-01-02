@@ -59,7 +59,7 @@ async function open(id, { mood, crew, crewAge, bc, down, slow, jump, phone, shut
     let b = hit.b;
     if (mood && /\/gridpoints\/[A-Z]+\/\d+,\d+$/.test(bare(u))) { const j = JSON.parse(b), P = j.properties; for (const [k, v] of Object.entries(MOODS[mood])) P[k] = Array.isArray(v) ? { ...P[k], values: v } : v; b = JSON.stringify(j); }
     if (jump && /usda\.gov/.test(u)) { // a depth sensor that fails for its last 9 hours
-      const j = JSON.parse(b); for (const e of j[0]?.data || []) if (e.stationElement.elementCode === 'SNWD') { const v = e.values.filter((x) => x.value != null); v.slice(-9).forEach((x, i) => { x.value = [88, 31, 90, 64, 120, 84, 7, 95, 100][i]; }); } b = JSON.stringify(j);
+      const j = JSON.parse(b); for (const e of j[0]?.data || []) if (e.stationElement.elementCode === 'SNWD') { const v = e.values.filter((x) => x.value != null); (jump === 'earlier' ? v.slice(-14, -3) : v.slice(-9)).forEach((x, i) => { x.value = [88, 31, 90, 64, 120, 84, 7, 95, 100, 110, 6][i]; }); } b = JSON.stringify(j);
     }
     if (shut && /oregon-roads/.test(u)) { const j = JSON.parse(b), [route, lat, lon] = shut; j.incidents.push({ route, where: `${route}, test closure`, sub: 'Landslide', type: 'Hazard', text: 'The road is closed.', closed: true, seasonal: false, severity: '', updated: new Date(NOW - 36e5).toISOString(), lat, lon }); b = JSON.stringify(j); }
     if (shut && /RoadAlerts\/FeatureServer\/2/.test(u)) { const [route, lat, lon] = shut; b = JSON.stringify({ features: [{ attributes: { HeadlineMessage: `${route} is closed by a slide (test).`, RoadClosedFlag: 1, Road: route, EventCategoryDescription: 'Closure', EventPriorityID: 1 }, geometry: { paths: [[[lon, lat], [lon + 0.01, lat]]] } }] }); }
@@ -193,9 +193,10 @@ if (!REC && !ALL) {
     await p.evaluate(() => document.querySelector('.cvx').click()); if (await p.evaluate(() => document.querySelectorAll('.cvimg iframe').length)) say('the video keeps playing after closing');
   });
   job('mountain cameras: none at the beach', 'bellsbeach', { mood: 'calm' }, async (p, say) => { if (await p.evaluate(() => !document.getElementById('s-mtcams').hidden)) say('shows ski area cameras'); });
-  job('snow sensor misreading', 'willamette', { jump: true }, async (p, say) => {
+  // Jan 1 2027: "gained 2 in" from a sensor that had read 6 to 120 in all day, with no new water weighed
+  for (const jump of [true, 'earlier']) job(`snow sensor misreading${jump === true ? '' : ' earlier today'}`, 'willamette', { jump }, async (p, say) => {
     const t = await p.evaluate(() => ({ obs: document.querySelector('#s-obs')?.textContent || '', tile: document.querySelector('#s-tiles')?.textContent || '' })), d = num(/On the ground\s*([\d.]+) in/, t.obs), q = num(/· ([\d.]+)″ on the ground/, t.tile);
-    if (!/depth sensor is misreading/.test(t.obs)) say('does not say the depth sensor is misreading'); if (d == null || d > 45 || q !== d) say(`shows ${d} in (tile ${q}) from a sensor that is misreading`);
+    if (!/depth sensor is misreading/.test(t.obs)) say('does not say the depth sensor is misreading'); if (d == null || d > 45 || q !== d) say(`shows ${d} in (tile ${q}) from a sensor that is misreading`); if (/gained [\d.]+ in of snow/.test(await p.evaluate(() => document.body.textContent))) say('quotes a gain from a sensor that is misreading');
   });
   job('tides never answer', 'bellsbeach', { slow: /tidesandcurrents/ }, async (p, say) => {
     await p.evaluate(() => document.querySelector('[data-goto-nav="coast"]')?.click()); await p.waitForTimeout(5000);

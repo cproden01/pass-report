@@ -1873,7 +1873,9 @@ async function loadSnotel(p, t) {
     if (!raw.length || !sd.length || age(raw[raw.length - 1]) > 36 * 3600e3) throw new Error('no data');
     const tbNow = age(tb[tb.length - 1]) <= 3 * 3600e3;
     // the sensor's newest readings can't be right: show the last one that can be, say so, and leave its changes out
-    const last = sd[sd.length - 1], newest = raw[raw.length - 1], depthBad = age(last) - age(newest) > 2.5 * 3600e3, tooOld = age(last) > 4 * 864e5;
+    const last = sd[sd.length - 1], newest = raw[raw.length - 1], stuck = age(last) - age(newest) > 2.5 * 3600e3,
+      // or it has been jumping about today (4 or more readings that can't be right): the depth may hold, but a gain of an inch or two means nothing
+      wild = raw.filter((v) => age(v) - age(newest) <= 24 * 3600e3 && !sd0.includes(v)).length, depthBad = stuck || wild >= 4, tooOld = age(last) > 4 * 864e5;
     const lastAt = fmtIn(Date.now() - age(last), F.tz || 'America/Los_Angeles', { weekday: 'short', hour: 'numeric' });
     const back = (arr, h) => { const tl = new Date(arr[arr.length - 1].date.replace(' ', 'T')).getTime(); return arr.slice().reverse().find((v) => new Date(v.date.replace(' ', 'T')).getTime() <= tl - h * 3600e3); };
     const d24 = back(sd, 24), d72 = back(sd, 72);
@@ -1911,7 +1913,7 @@ async function loadSnotel(p, t) {
         <div><span class="k">Last 3 days</span><b>${esc(sign(c72))}</b></div>
         ${we.length ? `<div><span class="k">Water in snow</span><b>${esc(we[we.length - 1].value)} in</b></div>` : ''}
       </div>
-      ${depthBad ? `<p class="note">The depth sensor is misreading. Its newest number, ${esc(newest.value)} in, doesn't fit the ${we.length ? `${esc(we[we.length - 1].value)} in of water it weighs` : 'readings before it'}${tooOld ? ', and it has been wrong for days, so no depth is shown' : `, so this is its last believable reading, from ${esc(lastAt)}`}. Changes in depth are left out until it recovers. The water in the snow is still reliable.</p>` : ''}
+      ${depthBad ? `<p class="note">The depth sensor is misreading. ${!stuck ? `${wild} of its readings in the last 24 hours can't be right, so the depth is the last believable one, from ${esc(lastAt)}` : `Its newest number, ${esc(newest.value)} in, doesn't fit the ${we.length ? `${esc(we[we.length - 1].value)} in of water it weighs` : 'readings before it'}${tooOld ? ', and it has been wrong for days, so no depth is shown' : `, so this is its last believable reading, from ${esc(lastAt)}`}`}. Changes in depth are left out until it recovers. The water in the snow is still reliable.</p>` : ''}
       <p class="small">Measured by the <b>${esc(st.n)}</b> SNOTEL sensor (${esc(st.e.toLocaleString())} ft, ${esc(Math.round(st.d * 0.621))} mi away), last reading ${esc(newest.date)}. Changes show settling as well as new snow, so a drop doesn't always mean melting.</p>
       ${far ? `<p class="small"><b>Note:</b> this sensor is ${esc(far)}.</p>` : ''}
       <p class="small muted">Hourly sensor data is provisional (not yet checked by NRCS), and gauges catch 20–50% less snow than falls in strong wind.</p>`);
