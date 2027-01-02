@@ -1,4 +1,5 @@
-// Daily check of the live app, run by .github/workflows/audit.yml in a real browser.
+// Check of the live app four times a day, run by .github/workflows/audit.yml in a real browser (and, for the phone and Mac pages,
+// in Safari's engine).
 // For each pass it opens every page and looks for: script errors, cards that couldn't load, broken text (NaN, undefined…),
 // and three accuracy checks against the original sources:
 //   1. the snow on each Day by day tile vs the NWS gridded forecast it comes from (next 3 days)
@@ -7,7 +8,7 @@
 // At every built-in place it also checks that the cards don't contradict each other (consistency.mjs).
 // Writes $HISTORY_DIR/audit.json (shown on the Sources page through source-health.mjs) and pushes to ntfy when something is wrong.
 import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('playwright'); // CommonJS load, so a global install works too
+const { chromium, webkit } = createRequire(import.meta.url)('playwright'); // CommonJS load, so a global install works too
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { cardsAgree } from './consistency.mjs';
 
@@ -130,12 +131,15 @@ for (const pl of PLACES) {
   await c.close();
 }
 // 4. phone sizes: every page fits the screen (nothing slides sideways) and has no broken text
-await Promise.all([['iPhone', 393, 'bellsbeach'], ['Pixel', 412, 'snoqualmie'], ['small phone', 320, 'willamette']].map(async ([name, width, pl]) => {
-  const c = await b.newContext({ viewport: { width, height: 760 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' }), p = await c.newPage(), errs = [];
+// the newest Safari here, an older one in the gate: Safari 26 let the Road page slide sideways, 27 didn't (Jan 2 2027)
+const safari = await webkit.launch().catch((e) => { bad('Safari', 'loading', `its engine didn't start: ${e.message.split('\n')[0]}`); return null; });
+await Promise.all([['iPhone', 393, 'bellsbeach', safari], ['iPhone', 393, 'willamette', safari], ['Mac (Safari)', 1440, 'hoodoo', safari], ['Pixel', 412, 'snoqualmie', b], ['small phone', 320, 'willamette', b]].filter((x) => x[3]).map(async ([name, width, pl, br]) => {
+  const c = await br.newContext({ viewport: { width, height: 760 }, isMobile: width < 1000, hasTouch: width < 1000, deviceScaleFactor: 1, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' }), p = await c.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   try {
     await p.goto(`${SITE}?audit=${Date.now()}#${pl}`, { waitUntil: 'load', timeout: 60000 });
     await p.waitForTimeout(12000);
+    (await p.evaluate(cardsAgree)).out.forEach((o) => bad(name, `cards disagree (${pl})`, o));
     for (const v of ['today', 'road', 'weather', 'snow', 'avalanche', 'trip', 'coast', 'ask', 'sources']) {
       await p.evaluate((v) => document.querySelector(`[data-goto-nav="${v}"]`)?.click(), v);
       await p.waitForTimeout(v === 'coast' ? 8000 : 2500); checks++;
@@ -230,15 +234,18 @@ try {
   checks += links.length; compared.push(`${links.length} links checked, ${dead.length} dead`);
   if (dead.length) notes.push(`Dead links: ${dead.join(', ')}`);
 }
-await b.close();
+await b.close(); await safari?.close();
 
 if (!compared.length) bad('all', 'audit', 'none of the accuracy comparisons ran: the audit needs fixing');
-const out = { at: Date.now(), checks, problems, notes, compared };
-writeFileSync(OUT, JSON.stringify(out, null, 1));
 for (const [host, at] of refused) if (at.size >= 3) bad('sources', 'refused', `${host} did not answer the page at ${[...at].join(', ')}`); else notes.push(`${host} did not answer for a moment at ${[...at].join(', ')}`);
+// a problem is sent once, and again in the morning if it's still there. Between 9 PM and 7 AM it comes without a sound.
+const keyOf = (x) => `${x.place}|${x.where}|${x.what.replace(/[\d.]+/g, '#').slice(0, 60)}`, last = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : {};
+const known = new Set((last.problems || []).map(keyOf)), hour = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' }).format(Date.now());
+const night = hour >= 21 || hour < 7, morning = !!process.env.MORNING, tell = problems.filter((x) => morning || !known.has(keyOf(x)));
+writeFileSync(OUT, JSON.stringify({ at: Date.now(), checks, problems, notes, compared }, null, 1));
 console.log(`audit: ${checks} checks, ${problems.length} problems`); problems.forEach((x) => console.log(' ✗', x.place, '|', x.where, '|', x.what)); notes.forEach((n) => console.log(' ·', n)); compared.forEach((n) => console.log(' =', n));
-if (problems.length && TOPIC) {
-  const lines = problems.slice(0, 8).map((x) => `✗ ${x.place}, ${x.where}: ${x.what}`);
-  await fetch(`https://ntfy.sh/${encodeURIComponent(TOPIC)}`, { method: 'POST', body: `${lines.join('\n')}${problems.length > 8 ? `\n…and ${problems.length - 8} more` : ''}`,
-    headers: { Title: `Pass Report daily check: ${problems.length} problem${problems.length === 1 ? '' : 's'}`, Tags: 'mag', Click: `${SITE}#sources` } }).catch(() => {});
+if (tell.length && TOPIC) {
+  const lines = tell.slice(0, 8).map((x) => `✗ ${x.place}, ${x.where}: ${x.what}`);
+  await fetch(`https://ntfy.sh/${encodeURIComponent(TOPIC)}`, { method: 'POST', body: `${lines.join('\n')}${tell.length > 8 ? `\n…and ${tell.length - 8} more` : ''}`,
+    headers: { Title: `Pass Report check: ${tell.length} problem${tell.length === 1 ? '' : 's'}`, Priority: night ? '2' : '3', Tags: 'mag', Click: `${SITE}#sources` } }).catch(() => {});
 }

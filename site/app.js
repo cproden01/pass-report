@@ -239,6 +239,8 @@ function toMetric(root) {
   // headings without a number ("Wind gusts, mph") follow when their numbers did
   root.querySelectorAll?.('[title]').forEach((e) => { if (!e.closest(NOUNITS)) { const v = metricText(e.title); if (v !== e.title) e.title = v; } });
 }
+// redraw on the next frame: changing a size while Safari is still reporting one makes it log an error
+function onResize(f) { return new ResizeObserver(() => requestAnimationFrame(f)); }
 let unitObs = null;
 function watchUnits() {
   document.documentElement.classList.toggle('metric', SET.units === 'metric');
@@ -1079,13 +1081,21 @@ function feelsLike(T, wind, rh) {
 }
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const compass = (d) => (d == null ? '' : COMPASS[Math.round(((d % 360) + 360) % 360 / 22.5) % 16]);
+// The place's last midnight. Counting back the hours on the clock is an hour off on the days it changes (on March 14 2027 that made
+// Saturday "Today" all Sunday).
+function dayStart(t, tz) {
+  let x = Math.floor(t / 3600e3) * 3600e3 - localHour(t, tz) * 3600e3; const k = dayKey(t, tz);
+  while (dayKey(x, tz) < k) x += 3600e3;
+  while (dayKey(x - 3600e3, tz) === k) x -= 3600e3;
+  return x;
+}
 // Hours from local midnight today through 7 days out. NWS gridded forecast in the US, Open-Meteo elsewhere.
 async function buildHours(p) {
   const [grid, om] = await Promise.all([P.grid, P.meteo.catch(() => null)]); // quiet: no hours at all is caught as miss('hours') once everything has answered
   const tz = (await P.point)?.properties?.timeZone || om?.timezone;
   const elev = p.elevFt || (om?.elevation != null ? ft(om.elevation) : null);
   const now = Math.floor(Date.now() / 3600e3) * 3600e3;
-  const start = now - localHour(now, tz) * 3600e3;
+  const start = dayStart(now, tz);
   const code = new Map();
   if (om?.hourly?.time) om.hourly.time.forEach((s, i) => code.set(s * 1000, om.hourly.weather_code?.[i]));
   const hrs = [];
@@ -2177,7 +2187,7 @@ async function drawAvyMap(p, a) {
   // start on this spot close enough to see the steep slopes; zoom out for the zones. Zones tint lightly when zoomed in, so the slopes read
   const tint = () => { const zin = amap.getZoom() >= 11; zones.eachLayer((g) => g.setStyle({ fillOpacity: zin ? 0.1 : 0.4 })); };
   amap.on('zoomend', tint); tint();
-  new ResizeObserver(() => amap && amap.invalidateSize()).observe(box);
+  onResize(() => amap && amap.invalidateSize()).observe(box);
 }
 
 // ---------- road rating: 0 = dry road, 10 = closed ----------
@@ -2782,7 +2792,7 @@ async function drawRouteMap(R, segs, d, rev, rate) {
   fit();
   // the Road page may be hidden while this draws: fit again once the map has a size
   let w0 = box.clientWidth;
-  new ResizeObserver(() => { if (rmap && box.clientWidth && box.clientWidth !== w0) { w0 = box.clientWidth; fit(); } }).observe(box);
+  onResize(() => { if (rmap && box.clientWidth && box.clientWidth !== w0) { w0 = box.clientWidth; fit(); } }).observe(box);
 }
 document.addEventListener('change', (e) => {
   if (e.target.id === 'routeleave' || e.target.id === 'cmpleave') { routeLeave = +e.target.value; drawRoute(); drawCompare(); return; }
@@ -3795,8 +3805,8 @@ function healthHtml() {
   const au = h.audit;
   // one plain line for visitors; what it found is in the audit job's log and data/health.json
   if (au?.at) rows.push(au.problems.length
-    ? `<p class="small note">The daily check of this site found something to look at <span class="muted">· ${esc(ago(au.at))}</span></p>`
-    : `<p class="hok"><b>✓ Daily check of this site passed</b> <span class="small muted">· ${esc(ago(au.at))}</span></p>`);
+    ? `<p class="small note">The last full check of this site found something to look at <span class="muted">· ${esc(ago(au.at))}</span></p>`
+    : `<p class="hok"><b>✓ The last full check of this site passed</b> <span class="small muted">· ${esc(ago(au.at))}</span></p>`);
   if (mine.length) rows.push(`<p class="small note">On this device just now, couldn't load: ${esc(mine.join(', '))}. ${down.length || blip.length ? '' : 'The server check found those working, so it\'s probably this connection, or a brief blip.'}</p>`);
   return `<div class="health">${rows.join('')}</div>`;
 }
@@ -3897,7 +3907,7 @@ function fitWx() {
   else if (room <= 260 && inCol) (f.compareDocumentPosition(col) & 4 ? col : f).after(afd);
   afd.classList.toggle('incol', afd.parentElement === col);
 }
-{ const ro = new ResizeObserver(() => requestAnimationFrame(fitWx));
+{ const ro = onResize(() => fitWx());
   ['s-fcst', 's-alerts', 's-radar'].forEach((id) => { const e = document.getElementById(id); if (e) ro.observe(e); }); }
 // jump buttons (not links, so the #place in the address stays put)
 document.addEventListener('click', (e) => {
@@ -4739,7 +4749,7 @@ function drawSpread() {
   svg.addEventListener('mousemove', move); svg.addEventListener('touchmove', move, { passive: true }); svg.addEventListener('click', move);
 }
 let spreadW = 0;
-new ResizeObserver(() => { const w = document.querySelector('#s-spread .body')?.clientWidth || 0; if (spreadData && w && Math.abs(w - spreadW) > 4) { spreadW = w; drawSpread(); } }).observe(document.getElementById('s-spread'));
+onResize(() => { const w = document.querySelector('#s-spread .body')?.clientWidth || 0; if (spreadData && w && Math.abs(w - spreadW) > 4) { spreadW = w; drawSpread(); } }).observe(document.getElementById('s-spread'));
 
 // the map, powder board and trip page load only when their page is open
 let mapFor = null;
@@ -4794,7 +4804,7 @@ async function drawWxMap(p, t) {
     const w1 = wssiLayer(wmap, 1), w2 = wssiLayer(wmap, 2);
     L.control.layers({ Topo: topo, Satellite: sat }, { 'NWS warnings': warn, 'Winter impact, day 1': w1, 'Winter impact, day 2': w2 }, { position: 'topright' }).addTo(wmap);
     L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#1d4ed8', fillOpacity: 1 }).bindTooltip(esc(p.name)).addTo(wmap);
-    new ResizeObserver(() => wmap && wmap.invalidateSize()).observe(document.getElementById('wxmap'));
+    onResize(() => wmap && wmap.invalidateSize()).observe(document.getElementById('wxmap'));
     wmap.on('click', async (e) => {
       const { lat, lng } = e.latlng, pop = L.popup().setLatLng(e.latlng).setContent('<p class="small">Loading…</p>').openOn(wmap);
       try {
@@ -4904,7 +4914,7 @@ async function showTrip() {
       (SET.map === 'sat' ? sat : topo).addTo(tmap);
       L.control.layers({ Topo: topo, Satellite: sat }, {}, { position: 'topright' }).addTo(tmap);
       tmap.on('click', (e) => { Object.assign(TRIP, { lat: e.latlng.lat, lon: e.latlng.lng, name: `${e.latlng.lat.toFixed(3)}, ${e.latlng.lng.toFixed(3)}`, camp: null, moved: true }); $('#tripform [name=camp]').value = ''; showTrip(); });
-      new ResizeObserver(() => tmap && tmap.invalidateSize()).observe(document.getElementById('tripmap'));
+      onResize(() => tmap && tmap.invalidateSize()).observe(document.getElementById('tripmap'));
     }
     if (tmark) tmark.remove();
     tmark = L.marker([TRIP.lat, TRIP.lon], { title: 'Camp' }).addTo(tmap);

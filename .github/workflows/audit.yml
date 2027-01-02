@@ -1,8 +1,12 @@
-name: Daily check of the app in a real browser
+name: Check the live app in real browsers
 
 on:
   schedule:
+    # four times of day, because some mistakes only show at one of them (Jan 2 2027: as the hour and the day changed)
     - cron: "17 14 * * *"   # about 6-7 AM in Oregon, after the night's forecasts
+    - cron: "40 19 * * *"   # about noon
+    - cron: "40 1 * * *"    # about 6 PM
+    - cron: "57 7 * * *"    # just after midnight (GitHub starts a few minutes late)
   workflow_dispatch:
 
 permissions:
@@ -26,12 +30,13 @@ jobs:
           ref: history
           path: history
       - name: Install a browser
-        run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
+        run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium webkit
       - name: Open every page of every pass and compare it with the sources
         run: node scripts/audit-site.mjs
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           HISTORY_DIR: history
+          MORNING: ${{ github.event.schedule == '17 14 * * *' && '1' || '' }}
       - name: Save the result (the next publish shows it on the Sources page)
         run: |
           cd history
@@ -39,5 +44,5 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add audit.json
           git diff --cached --quiet && exit 0
-          git commit -m "Daily app check $(date -u +%F)"
+          git commit -m "App check $(date -u +%F)"
           for i in 1 2 3 4; do git pull --rebase -q origin history && git push -q origin HEAD:history && break; sleep 10; done
